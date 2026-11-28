@@ -48,3 +48,138 @@ def mapped(ref: "SourceRef") -> bool:
     if ref.category == "decision":
         return _DECISION.fullmatch(ref.ref.strip()) is not None
     return False
+
+
+class DecisionKunye(NamedTuple):
+    # The court as the künye writes it, without "Yargıtay" and without spaces, dots and commas:
+    # "9hd", "hgk", "ibk", "istanbulbam3hd".
+    court: str
+    esas: str
+    karar: str
+
+
+# "9. HD E.2016/28920 K.2017/17860", "Yargıtay 9. HD, E. 2016/28920 K. 2017/17860, 12.03.2017",
+# "HGK E. 2019/1 K. 2020/2": the court words, then the esas and karar numbers; what follows the
+# karar number (the date) is not part of the künye.
+_DECISION_NUMBERS = re.compile(
+    r"(?P<court>\S.*?)[\s,]+E\.\s?(?P<esas>\d{4}/\d+)[\s,]+K\.\s?(?P<karar>\d{4}/\d+)(?![\d/])"
+)
+
+
+def _fold(text: str) -> str:
+    return text.replace("İ", "i").replace("I", "ı").lower()
+
+
+def decision_kunye(ref: str) -> DecisionKunye | None:
+    """The court, esas and karar number of a decision's künye, in any of its writings; None for
+    a text that is not one. Decisions are matched by these three, as the retrieval eval does."""
+    found = _DECISION_NUMBERS.search(ref.strip())
+    if found is None:
+        return None
+    court = re.sub(r"[\s.,]+", "", _fold(found["court"]).replace("yargıtay", ""))
+    return DecisionKunye(court, found["esas"], found["karar"]) if court else None
+
+
+# The statutes a question may name by their name alone: only names that mean one law.
+_LAW_NAMES = {
+    "iş kanunu": "4857",
+    "sosyal sigortalar ve genel sağlık sigortası kanunu": "5510",
+}
+# A preceding word that makes "İş Kanunu" another law's name ("Basın İş Kanunu" is 5953).
+_OTHER_LAW_PREFIX = {"basın", "deniz", "gemi"}
+_ORDINAL = r"(?:nci|ncı|inci|ıncı|\.)?"
+
+
+def _article(n: str) -> str:
+    # An uppercase letter after the slash is part of the article ("18/A"); a Roman numeral or a
+    # lowercase letter names a clause of it, and the article is read whole.
+    return rf"(?P<article{n}>\d{{1,3}})(?:/(?P<suffix{n}>[A-Za-zÇĞİÖŞÜçğıöşü]{{1,4}}))?"
+
+
+# "m.102", "md. 102", "madde 102", or "102. madde", "102 nci maddesi": the article and its mark.
+_ARTICLE_MARKED = rf"(?:(?:m\.|md\.|madde)\s*{_article('1')}|{_article('2')}\s*{_ORDINAL}\s*madde)"
+_NUMBERED_STATUTE = re.compile(
+    r"(?<![\d/.\w])(?P<law>\d{4})(?!\d)"
+    r"(?:\s+(?:sayılı|s\.)(?:\s+\S+){0,8}?\s+(?:Kanun\w*|K\.))?\s*,?\s*" + _ARTICLE_MARKED,
+    re.IGNORECASE,
+)
+_NAMED_STATUTE = re.compile(
+    r"(?<!\w)(?P<name>sosyal\s+sigortalar\s+ve\s+genel\s+sağlık\s+sigortası\s+kanunu|iş\s+kanunu)"
+    r"(?:['’]\w+)?\s*,?\s*"
+    rf"(?:{_ARTICLE_MARKED}|{_article('3')}(?=/))",
+    re.IGNORECASE,
+)
+_ADMIN_NUMBER = r"(?<![\d/.])(?P<act>20\d{2}/\d{1,3})(?![\d/])"
+_ACT_BEFORE_WORD = re.compile(
+    _ADMIN_NUMBER + r"\s*(?:sayılı\s+)?(?:\w+\s+){0,2}?genelge\w*", re.IGNORECASE
+)
+_ACT_AFTER_WORD = re.compile(r"genelge\w*\s*(?:no|sayı)?\.?:?\s*" + _ADMIN_NUMBER, re.IGNORECASE)
+_SECTION = re.compile(r"(?:(?P<prefix>\S+-)?)(?P<head>\d+\.\d+)(?:\.\d+)+")
+
+
+def _statute_ref(law: str, match: re.Match[str]) -> str:
+    article = next(
+        match[g]
+        for g in ("article1", "article2", "article3")
+        if g in match.groupdict() and match[g]
+    )
+    suffix = next(
+        (
+            match[g]
+            for g in ("suffix1", "suffix2", "suffix3")
+            if g in match.groupdict() and match[g]
+        ),
+        None,
+    )
+    if suffix and len(suffix) == 1 and suffix.isupper() and suffix not in "IVX":
+        article = f"{article}/{suffix}"
+    return f"{law} m.{article}"
+
+
+def named_in_question(question: str) -> list["SourceRef"]:
+    """The statute articles and genelges the question names by künye ("5510 102. madde",
+    "5510 sayılı Kanunun 102. maddesi", "4857 m.18", "İş Kanunu 25/II", "2020/8 sayılı
+    genelge"), in the order they stand. Deterministic: a form not listed here is not read by
+    künye and is left to the search. A genelge number needs the word "genelge" next to it."""
+    from agent.topics import SourceRef
+
+    found: list[tuple[int, str, str]] = []
+    for match in _NUMBERED_STATUTE.finditer(question):
+        if 1900 <= int(match["law"]) < 2100:  # a year, not a law number
+            continue
+        ref = _statute_ref(match["law"], match)
+        found.append((match.start(), ref, "statute"))
+    for match in _NAMED_STATUTE.finditer(question):
+        before = question[: match.start()].split()
+        if (
+            _fold(match["name"]).startswith("iş")
+            and before
+            and _fold(before[-1]) in _OTHER_LAW_PREFIX
+        ):
+            continue
+        law = _LAW_NAMES[" ".join(_fold(match["name"]).split())]
+        found.append((match.start(), _statute_ref(law, match), "statute"))
+    for pattern in (_ACT_BEFORE_WORD, _ACT_AFTER_WORD):
+        for match in pattern.finditer(question):
+            found.append((match.start("act"), match["act"], "admin_act"))
+    refs: list[SourceRef] = []
+    for _, ref, category in sorted(found):
+        if all(r.ref != ref for r in refs):
+            refs.append(SourceRef(ref=ref, category=category))
+    return refs
+
+
+_SECTION_REF = re.compile(r"(?P<act>\d{4}/\d+)\b.*?\bm\.(?P<section>\S+)$")
+
+
+def parent_section(ref: str) -> str | None:
+    """The künye of the parent section of a genelge section: "2020/8 m.2.5.1.6" -> "2020/8 m.2.5"
+    (the first two levels of a numbered heading, also after a prefix: "K2-B3-2.1.3" ->
+    "K2-B3-2.1"). None for a section with no more than two levels, or not a section."""
+    found = _SECTION_REF.search(ref.strip())
+    if found is None:
+        return None
+    head = _SECTION.fullmatch(found["section"])
+    if head is None:
+        return None
+    return f"{found['act']} m.{head['prefix'] or ''}{head['head']}"

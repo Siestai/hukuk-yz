@@ -448,8 +448,9 @@ async def test_a_topic_with_all_facts_known_does_not_stop() -> None:
     answer = only(events, AnswerEvent).answer
     assert answer.status == "definite"
     # The sections of 2020/8 the template names for the reductions and for this act (işe giriş
-    # bildirgesi), read whole; those of the other acts are not read.
-    assert kb.sections_read == ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.1.1"]
+    # bildirgesi), read whole; those of the other acts are not read. The parent of the section
+    # the search found (2.1.1) is tried once, though two reads of the search find it.
+    assert kb.sections_read == ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.1.1", "2020/8 m.2.1"]
     assert answer.read_sources.admin_acts == 3
     assert [e.node for e in events if isinstance(e, StepEvent)] == [
         "intake",
@@ -1489,3 +1490,36 @@ async def test_the_second_turn_of_ib_001_asks_nothing_the_first_question_gave() 
     }
     assert not asked_first & given
     assert not asked_second & given
+
+
+async def test_the_parent_of_a_section_the_search_finds_is_read_once() -> None:
+    sections = [
+        _section("2020/8 m.2.5.1.6", "işyeri bildirgesi süresi"),
+        _section("2020/8 m.2.5", "işyeri bildirgesi verme yükümlülüğü genel"),
+    ]
+    kb = FakeKb([*labour_law_hits(), *sections])
+    graph = make_graph(Script(), kb)
+    thread = unique_thread()
+    await turn(graph, RunRequest(thread_id=thread, text="işyeri bildirgesi süresi nedir"))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    refs = [s["ref"] for s in state["read"]]
+    assert refs.count("2020/8 m.2.5") == 1
+    assert "2020/8 m.2.5.1.6" in refs
+    assert kb.sections_read.count("2020/8 m.2.5") <= 1
+
+
+async def test_a_kunye_named_in_the_question_is_a_must_read() -> None:
+    kb = FakeKb()
+    graph = make_graph(Script(), kb)
+    thread = unique_thread()
+
+    await turn(graph, RunRequest(thread_id=thread, text="4857 m.17 ve 2020/8 sayılı genelge?"))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    must_read = [r["ref"] for r in state["plan"]["must_read"]]
+    assert must_read.count("4857 m.17") == 1
+    assert "2020/8" in must_read

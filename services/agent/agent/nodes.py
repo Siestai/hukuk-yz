@@ -2,7 +2,7 @@
 pure module (facts, plan, holding, gate) or a model, asks the knowledge base, and writes the
 result back. The legal rules live in those modules, not here."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Protocol, TypedDict
@@ -36,7 +36,7 @@ from agent.gate import (
 from agent.holding import Verified, holding_feedback, verify_rows
 from agent.insufficient import source_gap
 from agent.kb import KbClient, Unreadable
-from agent.kunye import admin_act_section, mapped
+from agent.kunye import admin_act_section, mapped, parent_section
 from agent.llm import Llm
 from agent.llm_schemas import HoldingDraft, IntakeOutput, draft_output_type
 from agent.plan import Plan, make_plan
@@ -71,7 +71,7 @@ from hukuk_models.chat import (
 # too, told all of it at once; then those rows drop.
 DRAFT_ATTEMPTS = 2
 # Hits of a free search that are read.
-SEARCH_LIMIT = 5
+SEARCH_LIMIT = 8
 # The sections of a genelge named as a whole ("2020/8") that are read, of those the search finds.
 WHOLE_ACT_SECTIONS = 6
 
@@ -148,8 +148,35 @@ def _missing(ref: str, reason: MissingReason) -> Missing:
     return {"ref": ref, "reason": reason}
 
 
+async def _read_parents(
+    kb: KbClient,
+    found: Sequence[ReadSource],
+    as_of: date,
+    tried: set[str],
+    have: Iterable[ReadSource] = (),
+) -> list[ReadSource]:
+    """The parent sections of the genelge sections `found` ("2.5.1.6": "2.5"), read whole. One
+    that is already read (`have`, `found`) or was tried (`tried`, which this adds to), or cannot
+    be read, is left out: a parent is read for the context it gives, it is not a source the
+    template required."""
+    seen = tried | {s.ref for s in [*have, *found]}
+    parents = []
+    for source in found:
+        parent = parent_section(source.ref) if source.category == "admin_act" else None
+        if parent is None or parent in seen:
+            continue
+        seen.add(parent)
+        tried.add(parent)
+        read = await kb.read_section(parent, as_of)
+        if isinstance(read, Unreadable):
+            continue
+        if (section := as_read_source(read)) is not None and valid_on(section, as_of):
+            parents.append(section)
+    return parents
+
+
 async def _read_sections(
-    kb: KbClient, ref: str, as_of: date, queries: Sequence[str]
+    kb: KbClient, ref: str, as_of: date, queries: Sequence[str], tried: set[str]
 ) -> tuple[list[ReadSource], list[Missing]]:
     """The genelge sections `ref` names, each read whole. A künye of the whole act ("2020/8")
     names the first `WHOLE_ACT_SECTIONS` sections of it that the search finds for `queries`;
@@ -177,11 +204,17 @@ async def _read_sections(
             sources.append(source)
     if whole_act and not sources:
         missing.insert(0, _missing(ref, "not_found"))
+    if whole_act:
+        sources += await _read_parents(kb, sources, as_of, tried)
     return sources, missing
 
 
 async def _read_ref(
-    kb: KbClient, ref: SourceRef, as_of: date, queries: Sequence[str] = ()
+    kb: KbClient,
+    ref: SourceRef,
+    as_of: date,
+    queries: Sequence[str] = (),
+    tried: set[str] | None = None,
 ) -> tuple[list[ReadSource], list[Missing]]:
     """Reads the source `ref` names, in the version in force on `as_of`: the whole article or
     genelge section, or the passages of a decision the search returns. The second value names
@@ -189,7 +222,7 @@ async def _read_ref(
     if not mapped(ref):
         return [], [_missing(ref.ref, "unmapped")]
     if ref.category == "admin_act":
-        return await _read_sections(kb, ref.ref, as_of, queries)
+        return await _read_sections(kb, ref.ref, as_of, queries, set() if tried is None else tried)
     # The künye of the article, so that the hit holds its other paragraphs too.
     if ref.category == "statute":
         hits = await kb.read_article(split_ref(ref.ref)[0], as_of)
@@ -357,8 +390,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             unread = []
             missing: list[Missing] = []
             named: set[str] = set()
+            tried_parents: set[str] = set()
             for ref in made.must_read:
-                sources, not_read = await _read_ref(deps.kb, ref, made.as_of, made.queries)
+                sources, not_read = await _read_ref(
+                    deps.kb, ref, made.as_of, made.queries, tried_parents
+                )
                 if not sources:
                     unread.append(ref.ref)
                 if _named(ref):
@@ -367,7 +403,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 read = merge(read, sources)
             for query in made.queries:
                 hits = await deps.kb.search(query, as_of=made.as_of, limit=SEARCH_LIMIT)
-                read = merge(read, [s for h in hits if (s := as_read_source(h)) is not None])
+                found = [s for h in hits if (s := as_read_source(h)) is not None]
+                read = merge(read, found)
+                read = merge(
+                    read, await _read_parents(deps.kb, found, made.as_of, tried_parents, read)
+                )
             cut = [
                 shown(s, MAX_NAMED_SOURCE_CHARS if s.source_id in named else MAX_SOURCE_CHARS)
                 for s in read
