@@ -38,6 +38,9 @@ class IntakeOutput(LlmModel):
     topic: str
     title: str
     event_date: date | None = None
+    # The question asks what a rule, a penalty or its basis is and gives no fact of a case; the
+    # second signal of `facts.is_rule_question`, after its question pattern.
+    asks_rule: bool = False
     facts: list[IntakeFact]
 
 

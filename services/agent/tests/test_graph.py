@@ -1414,3 +1414,78 @@ async def test_an_answer_that_opens_no_branch_goes_on_to_the_answer() -> None:
 
     assert not any(isinstance(e, ClarificationEvent) for e in events)
     only(events, AnswerEvent)
+
+
+IB002_QUESTION = "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir"
+
+
+async def test_a_rule_question_is_not_asked_about_a_case_and_the_draft_is_told_so() -> None:
+    """#127, IB-002: the question gives no fact and asks for the rule: no clarification, the
+    sections of the işyeri bildirgesi are read, and the draft is told to write the branches
+    conditionally."""
+    script = Script(
+        intake={"topic": "idari_para_cezasi", "title": "İşyeri bildirgesi cezası", "facts": []},
+        holding={"rows": [row("statute:5510:m102", M102_5)]},
+    )
+    kb = FakeKb([*labour_law_hits(), _section("2020/8 m.2.5", "İşyeri bildirgesi cezası")])
+    graph = make_graph(script, kb)
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=IB002_QUESTION))
+
+    assert not any(isinstance(e, ClarificationEvent) for e in events)
+    assert "2020/8 m.2.5" in kb.sections_read
+    assert "kuralın kendisini sormaktadır" in script.of("draft")[0]
+
+
+async def test_a_question_that_gives_a_fact_is_still_asked_what_it_leaves_open() -> None:
+    script = Script(intake=INTAKE_SB016)
+    graph = make_graph(script)
+
+    events = await turn(
+        graph, RunRequest(thread_id=unique_thread(), text="Belge 30 günde verildi, ceza nedir")
+    )
+
+    assert any(isinstance(e, ClarificationEvent) for e in events)
+
+
+async def test_the_second_turn_of_ib_001_asks_nothing_the_first_question_gave() -> None:
+    """#127, IB-001: "Soruyu tekrar düzgün algıla" after the first question: the facts of turn 1
+    are not asked again."""
+    from test_facts import Q_IB001
+
+    first_intake = {
+        "topic": "olum_yaslilik_aylik",
+        "title": "Yaşlılık aylığı",
+        "event_date": "2013-07-23",
+        "facts": [
+            {"key": "sigortalilik_hali", "value": "4c", "option": "4c", "status": "known"},
+            {"key": "ilk_sigortalilik_tarihi", "value": "01.02.2008", "status": "known"},
+        ],
+    }
+    script = Script(intake=first_intake)
+    graph = make_graph(script)
+    thread = unique_thread()
+
+    first = await turn(graph, RunRequest(thread_id=thread, text=Q_IB001))
+    asked_first = {
+        q.fact_key
+        for e in first
+        if isinstance(e, ClarificationEvent)
+        for q in e.clarification.questions
+    }
+    script.intake = {
+        "topic": "olum_yaslilik_aylik",
+        "title": "Yaşlılık aylığı",
+        "facts": [{"key": "ilk_sigortalilik_tarihi", "status": "unknown"}],
+    }
+    second = await turn(graph, RunRequest(thread_id=thread, text="Soruyu tekrar düzgün algıla"))
+
+    given = {"sigortalilik_hali", "ilk_sigortalilik_tarihi"}
+    asked_second = {
+        q.fact_key
+        for e in second
+        if isinstance(e, ClarificationEvent)
+        for q in e.clarification.questions
+    }
+    assert not asked_first & given
+    assert not asked_second & given

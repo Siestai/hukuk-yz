@@ -40,8 +40,15 @@ etme.
 söylemekte ise option alanına yaz, tarihi soruda yazıldığı gibi value alanına yaz, tahmin etme.
 - Bir olgunun uygulanmadığını kullanıcı açıkça söylediyse status "assumed_never"; söylemediyse \
 bunu asla varsayma.
-- event_date: yalnız soruda açıkça yazılı bir olay tarihi varsa (YYYY-MM-DD); bugünün tarihini \
-yazma.
+- event_date: yalnız olayın kendisinin tarihi (fesih, bildirim, ölüm, kaza, tespit, ceza, \
+Kuruma başvuru) soruda açıkça yazılı ise (YYYY-MM-DD); bugünün tarihini yazma. İşe giriş, işe \
+başlama, ilk sigortalılık, tescil veya statü değişikliği (örneğin 4/c'ye geçiş) tarihi olay \
+tarihi DEĞİLDİR; bunları event_date alanına yazma (konunun tarih olgusu varsa o olguya yaz). \
+Emeklilik veya yaşlılık aylığı şartlarını soran soruda olay tarihi yoktur, event_date boş kalır.
+- asks_rule: soru bir olay anlatmadan kuralın kendisini sormakta ise ("... cezası nedir", \
+"dayanak madde nedir", "... ne kadardır") true; olgu veya olay anlatmakta ise false.
+- Önceki mesajlardan bilinen olguları yeniden yazma, değiştirme; yalnız kullanıcının bu mesajda \
+düzelttiği veya eklediği olguyu yaz. "Soruyu tekrar algıla" gibi bir mesaj olguları silmez.
 - title: 2-5 kelimelik, en fazla 40 karakterlik Türkçe isim öbeği: konu ve ayırt edici olgu \
 (örnekler: "İşe iade, 5 ay kıdem", "4/c ölüm toptan ödemesi", "Devamsızlık nedeniyle fesih"). \
 Tarih, tutar ve kişi adı yazma; sonunda nokta olmasın.
@@ -210,6 +217,7 @@ def draft_prompt(
     feedback: list[str],
     *,
     question: str,
+    rule_question: bool = False,
 ) -> str:
     holding = [
         {
@@ -230,6 +238,13 @@ def draft_prompt(
         f"Tuzaklar ve ayrımlar:\n{traps_block(topic)}",
         f"Kaynaklar:\n{sources_block(read)}",
     ]
+    if rule_question:
+        parts.append(
+            "Soru bir olayı değil kuralın kendisini sormaktadır ve kullanıcıya eksik olgu "
+            "sorulmamıştır: kuralı (ceza, tutar, dayanak madde) kaynaktan olduğu gibi yaz; "
+            "olguya bağlı dalları (fiil, defter türü, kendiliğinden verme gibi) ayrı ve koşullu "
+            "yaz, olgu varsaymadan."
+        )
     if unread:
         parts.append("Okunamayan kaynaklar (bunlara dayanma): " + ", ".join(unread))
     if feedback:
