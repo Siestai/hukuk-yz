@@ -261,5 +261,50 @@
         "ref": "5510 m.102"
       }
     ]
+  },
+  {
+    "id": "IB-001",
+    "card": "IB-001",
+    "question": "1.2.2008 tarihinde ilk defa sigortalı oldum, 23.07.2013 tarihinde 4/c kapsamına geçtim. Emeklilik şartlarım nedir?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 m.28"
+      },
+      {
+        "category": "statute",
+        "ref": "5510 m.38"
+      }
+    ]
+  },
+  {
+    "id": "IB-001b",
+    "card": "IB-001",
+    "question": "Yaşlılık aylığı hak kazanma koşulları nelerdir?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 m.28"
+      }
+    ]
+  },
+  {
+    "id": "IB-002",
+    "card": "IB-002",
+    "question": "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 m.102"
+      },
+      {
+        "category": "statute",
+        "ref": "5510 m.11"
+      },
+      {
+        "category": "admin_act",
+        "ref": "2020/8 m.2.5"
+      }
+    ]
   }
 ]

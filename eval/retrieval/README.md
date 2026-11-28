@@ -1,9 +1,9 @@
 # Retrieval eval (task 14)
 
-`questions.json`: 15 questions from the partners' question bank. `expected` lists the sources the
+`questions.json`: 15 questions from the partners' question bank plus 3 from İbrahim's test loop (IB-001, IB-001b, IB-002; task 24). `expected` lists the sources the
 topic card's "Hüküm haritası" names, restricted to what the search index holds in v1: 4857 and
 5510 articles (`ref` as the index writes it: `4857 m.18`) and Yargıtay decisions (chamber, esas,
-karar). 6356, 1475, 7036 and regulations are left out until they are indexed (task 14b).
+karar). A genelge section is `{"category": "admin_act", "ref": "2020/8 m.2.5"}`; it is found by that `ref` or by a section below it (`2020/8 m.2.5.1`), as the rule may sit in a subsection. 6356, 1475, 7036 and regulations are left out until they are indexed (task 14b).
 
     python -m app.eval.retrieval [--file eval/retrieval/questions.json] [--limit 10]
 

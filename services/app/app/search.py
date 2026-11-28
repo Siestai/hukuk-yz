@@ -24,7 +24,7 @@ from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import ColumnElement, and_, func, literal_column, or_, select, text
+from sqlalchemy import ColumnElement, and_, case, func, literal, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_acts import readable_section_ids
@@ -47,8 +47,22 @@ MATCHES_PER_RECORD = 3
 # Candidates per ranking: enough records after grouping, never more than the HNSW scan returns
 # (`hnsw.ef_search`).
 EF_SEARCH = 200
-_TOKEN_RE = re.compile(r"\w{3,}")
+_TOKEN_RE = re.compile(r"\w+")
 _MAX_TOKENS = 16
+# Question and function words of a Turkish legal question that say nothing about the passage
+# wanted (already case-folded: no "İ", "I"). Dropped from the full-text query; a plain list on
+# purpose, so a change to it is a visible diff. Numbers are never dropped ("5510 102"), nor is
+# any word that names a legal notion ("madde", "kanun", "ceza").
+STOP_WORDS = frozenset(
+    """
+    nedir nelerdir neler nasıl nasil hangi hangisi kaç kac kim ne neden niçin niye nerede
+    mı mi mu mü mıdır midir mudur müdür
+    ve ile veya ya ama fakat ancak de da ki için icin göre gore olan olarak olur olabilir
+    bir bu şu o bunun şunun bunu şunu bunlar şunlar
+    var yok ise gibi kadar daha çok en her hem
+    acaba lütfen açıkla acikla
+    """.split()
+)
 # Turkish case folding for the two letters Python's `lower()` gets wrong ('İ' becomes 'i' plus
 # U+0307, which `\w` drops; 'I' becomes 'i', not 'ı'); the database's locale does not fold them.
 _TURKISH_LOWER = str.maketrans({"İ": "i", "I": "ı"})
@@ -59,8 +73,15 @@ _BAND = Extraction.confidence["band"].as_string()
 def _tsquery(q: str) -> str:
     """The words of the question joined by OR: a natural-language question rarely has all its
     words in one passage, so the ranking (not the match) separates good from poor."""
+    return " | ".join(_query_words(q))
+
+
+def _query_words(q: str) -> list[str]:
+    """Distinct words of the question, in order: without `STOP_WORDS` and one-character parts
+    (numbers of any length stay: "28" is the article)."""
     words = _TOKEN_RE.findall(q.translate(_TURKISH_LOWER).lower())
-    return " | ".join(dict.fromkeys(words[:_MAX_TOKENS]))
+    kept = [w for w in words if len(w) > 1 and w not in STOP_WORDS]
+    return list(dict.fromkeys(kept))[:_MAX_TOKENS]
 
 
 def _unreviewed(bands: Sequence[TestBand]) -> ColumnElement[bool]:
@@ -122,15 +143,25 @@ def _filters(
 async def _fulltext_ranking(
     db: AsyncSession, q: str, conditions: list[ColumnElement[bool]], limit: int
 ) -> list[uuid.UUID]:
-    tokens = _tsquery(q)
-    if not tokens:
+    words = _query_words(q)
+    if not words:
         return []
-    query = func.to_tsquery(literal_column("'turkish_unaccent'"), tokens)
+    config: ColumnElement[Any] = literal_column("'turkish_unaccent'")
+    query = func.to_tsquery(config, " | ".join(words))
+    # How many of the words the chunk has: ts_rank_cd alone barely tells a chunk with all of
+    # them from one with the one common word, so the rank is scaled by the share found.
+    found = sum(
+        (case((Chunk.tsv.op("@@")(func.to_tsquery(config, w)), 1), else_=0) for w in words),
+        literal(0),
+    )
+    # Normalization 2 | 32: rank / length, then rank / (rank + 1): a long chunk does not
+    # win by length alone, and the score stays in [0, 1).
+    score = func.ts_rank_cd(Chunk.tsv, query, 34) * found / len(words)
     rows = await db.execute(
         select(Chunk.id)
         .join(Source, Source.id == Chunk.source_id)
         .where(*conditions, Chunk.tsv.op("@@")(query))
-        .order_by(func.ts_rank_cd(Chunk.tsv, query).desc(), Chunk.id)
+        .order_by(score.desc(), Chunk.id)
         .limit(limit)
     )
     return list(rows.scalars())
