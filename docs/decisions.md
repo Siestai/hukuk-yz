@@ -347,3 +347,9 @@
 - **Sorgu sözcükleri:** 1 karakterlik parçalar atılır, **2 karakterlik sözcükler kalır** (şartname 1-2 karakter diyordu): "iş", "ek" gibi konu sözcükleri olabilir. `STOP_WORDS`'te "ne" durur: Postgres'in Türkçe sözlüğü de zaten atar, "ne bis in idem" "bis in idem" olarak aranır, kaybı yok.
 - **Maliyet:** `found` ve `ts_rank_cd` yalnız düz `@@` eşleşmesinin `ts_rank` ile en iyi 200 adayında (`RANK_CANDIDATES`) hesaplanır; OR sorgusu bir sık sözcükle tabloyu eşleştirse de sözcük başına sorgu ve `ts_rank_cd` en çok 200 satırda çalışır.
 - **Migration 0021 canlıda:** chunk tablosu ~47 bin satır + HNSW. Yeniden hesap 5000'lik id gruplarında, her grup ayrı transaction'da (`autocommit_block`). Sentetik ölçüm (47 bin satır, 1024 boyutlu embedding, HNSW): upgrade 90 s, downgrade 74 s. Deploy `alembic upgrade` koşar; canlıda birkaç dakika beklenir, yazma yapan yükleyiciler o sırada çalıştırılmaz.
+
+### 2026-11-29 — Olay tarihi ve kural sorusu (Görev 24a, Orhan)
+
+- **Olay tarihi:** olay tarihi olayın kendi tarihidir (fesih, ölüm, kaza, tespit, ceza, başvuru); işe giriş, ilk sigortalılık veya statü değişikliği tarihi olay tarihi sayılmaz. Karar kodda verilir (`facts.py`), prompt'ta değil: uygulanacak kanun sürümünü model belirleyemez (md. 4). Anahtar sözcükler sözcük başından eşleşir ("dava" ≠ "davalı"); "işe giriş bildirgesi" başlangıçtır.
+- **Kullanıcının verdiği olgu:** model sessizce "bilinmiyor" yazarsa önceki tur olgusu silinmez; yalnız kullanıcının kendi sözü siler ("bilmiyorum", "tarihi yok"). Mesajın başka yerindeki "yok" ("ihbar öneli yok") silmez.
+- **Kural sorusu:** olgu vermeyen ve kuralın kendisini soran soruya (ceza, kanun, madde, dayanak anılan "nedir" / "ne kadar", ya da "dayanağı", "hangi madde") soru sorulmaz; cevap kuraldır, olguya bağlı dallar koşullu yazılır (İbrahim, IB-002). Hesap sorusu ("kıdem tazminatı hesabım ne kadar") kural sorusu değildir; eksik olguları sorulur.

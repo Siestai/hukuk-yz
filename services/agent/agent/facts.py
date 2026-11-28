@@ -37,7 +37,12 @@ def _matching_option(fact: TopicFact, value: str) -> Option | None:
 
 
 # The user's own words that a date is not known (any of these in the question keeps an "unknown").
-_DENIAL = re.compile(r"bilmiyor|bilinmiyor|hatırlam|bilgim yok|belirsiz|\byok\b|geçersiz")
+# "yok" and "geçersiz" count only next to the word "tarih" ("tarihi yok"): "ihbar öneli yok" says
+# nothing about a date given before.
+_DENIAL = re.compile(
+    r"bilmiyor|bilinmiyor|hatırlam|bilgim yok|belirsiz"
+    r"|tarih\w*\s+(?:\w+\s+){0,2}?(?:yok|geçersiz)\b|\b(?:yok|geçersiz)\s+tarih"
+)
 
 
 def _supplied_value(found: IntakeFact | None) -> bool:
@@ -83,46 +88,19 @@ ISTANBUL = ZoneInfo("Europe/Istanbul")
 # application), never the day a job, an insurance or a status began (#127). The rule is in code:
 # a prompt the model may not obey cannot decide which version of the law applies (md. 4).
 # Words near a date in the question that say it is the day something began or changed ...
-_BEGINNING = (
-    "başla",
-    "girdi",
-    "giriş",
-    "göreve",
-    "atan",
-    "geçti",
-    "geçiş",
-    "tescil",
-    "sigortalı ol",
-    "sigortalandı",
-    "ilk sigorta",
-    "ssk lı",
-    "intisap",
+# (matched from the start of a word, so a stem takes Turkish suffixes but never sits inside
+# another word: "dava" is not "davalı", "kaza" is not "kazanç".)
+_BEGINNING = re.compile(
+    r"(?<!\w)(?:başla|girdi|giriş|göreve|atan|geçti|geçiş|tescil|sigortalı ol|sigortalandı"
+    r"|ilk sigorta|ssk lı|intisap)"
 )
 # ... and words that say it is the event, which win when both are near.
-_EVENT = (
-    "fesih",
-    "feshed",
-    "çıkar",
-    "çıkış",
-    "ayrıl",
-    "istifa",
-    "ölüm",
-    "öldü",
-    "ölen",
-    "vefat",
-    "kaza",
-    "tespit",
-    "ceza",
-    "başvur",
-    "bildirim",
-    "tebliğ",
-    "dava",
-    "denetim",
-    "karar",
-    "bildirge",
-    "verilme",
-    "verildi",
+_EVENT = re.compile(
+    r"(?<!\w)(?:fesih|feshed|çıkar|çıkış|ayrıl|istifa|ölüm|öldü|ölen|vefat|kaza(?!n)|tespit|ceza"
+    r"|başvur|bildirim|tebliğ|dava(?!l)|denetim|karar|bildirge|verilme|verildi)"
 )
+# "işe giriş bildirgesi" is the hire declaration: it names a beginning, not an event.
+_HIRE_DECLARATION = re.compile(r"(?<!\w)giriş\s+bildirge\w*")
 _NEXT_DATE = re.compile(r"\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{4}|\d{4}-\d{1,2}-\d{1,2}")
 
 
@@ -148,7 +126,7 @@ def _marks_a_beginning(day: date, question: str) -> bool:
             after = after[: nxt.start()]
         before = text[max(0, start - 25) : start]
         near = f"{before} {after}"
-        if any(w in near for w in _BEGINNING) and not any(w in near for w in _EVENT):
+        if _BEGINNING.search(near) and not _EVENT.search(_HIRE_DECLARATION.sub(" ", near)):
             return True
     return False
 
@@ -186,18 +164,25 @@ def _stated_event_date(extracted: IntakeOutput, question: str, today: date) -> d
 # the answer is the rule, with the fact-dependent branches written conditionally, and nothing is
 # asked (İbrahim, IB-002). The pattern decides; the intake model's `asks_rule` is a second signal
 # that only counts when the question gives no fact either.
-_RULE_QUESTION = re.compile(
-    r"\bnedir\b|\bne kadar\b|\bnekadar\b|dayanağı|dayanak\s+madde|\bhangi\s+madde"
-    r"|\bhangi\s+kanun|\bkaç\s+(?:gün|ay|yıl|lira|tl)\b"
-)
+_RULE_ASK = re.compile(r"\bnedir\b|\bne kadar\b|\bnekadar\b|\bkaç\s+(?:gün|ay|yıl|lira|tl)\b")
+# What makes "nedir" / "ne kadar" a question for the rule itself: a penalty, a statute or a basis
+# is named. "Kıdem tazminatı hesabım ne kadar" has none: it is a case, and its facts are asked.
+_RULE_CUE = re.compile(r"ceza|yaptırım|dayanak|\bmadde|kanun|mevzuat|yönetmelik|tebliğ")
+_RULE_BASIS = re.compile(r"dayanağı|dayanak\s+madde|\bhangi\s+madde|\bhangi\s+kanun")
 
 
 def is_rule_question(question: str, facts: CaseFacts, extracted: IntakeOutput) -> bool:
     """True when no fact of a case is known (this turn or before) and the question asks for the
-    rule itself: the question pattern, or the model's `asks_rule`."""
+    rule itself: it asks for a basis, or asks "nedir" / "ne kadar" about a penalty or a statute, or
+    the model's `asks_rule` says so."""
     if any(f.status != "unknown" for f in facts.facts) or facts.event_date is not None:
         return False
-    return extracted.asks_rule or _RULE_QUESTION.search(_norm(question)) is not None
+    text = _norm(question)
+    return (
+        extracted.asks_rule
+        or _RULE_BASIS.search(text) is not None
+        or (_RULE_ASK.search(text) is not None and _RULE_CUE.search(text) is not None)
+    )
 
 
 def build_facts(
@@ -235,12 +220,11 @@ def build_facts(
                 day is None or (day > today and not tf.allow_future) or not stated_in(day, question)
             ):
                 fact = None
-            beginning = (
+            if (
                 tf.key == topic.event_date_fact
                 and day is not None
                 and _not_an_event(day, question, other_dates)
-            )
-            if beginning:
+            ):
                 fact, supplied_date = None, False
             if tf.key == topic.event_date_fact and extracted.event_date is not None:
                 if not supplied_date and stated_event is not None:

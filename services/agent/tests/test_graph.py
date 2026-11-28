@@ -1446,3 +1446,46 @@ async def test_a_question_that_gives_a_fact_is_still_asked_what_it_leaves_open()
     )
 
     assert any(isinstance(e, ClarificationEvent) for e in events)
+
+
+async def test_the_second_turn_of_ib_001_asks_nothing_the_first_question_gave() -> None:
+    """#127, IB-001: "Soruyu tekrar düzgün algıla" after the first question: the facts of turn 1
+    are not asked again."""
+    from test_facts import Q_IB001
+
+    first_intake = {
+        "topic": "olum_yaslilik_aylik",
+        "title": "Yaşlılık aylığı",
+        "event_date": "2013-07-23",
+        "facts": [
+            {"key": "sigortalilik_hali", "value": "4c", "option": "4c", "status": "known"},
+            {"key": "ilk_sigortalilik_tarihi", "value": "01.02.2008", "status": "known"},
+        ],
+    }
+    script = Script(intake=first_intake)
+    graph = make_graph(script)
+    thread = unique_thread()
+
+    first = await turn(graph, RunRequest(thread_id=thread, text=Q_IB001))
+    asked_first = {
+        q.fact_key
+        for e in first
+        if isinstance(e, ClarificationEvent)
+        for q in e.clarification.questions
+    }
+    script.intake = {
+        "topic": "olum_yaslilik_aylik",
+        "title": "Yaşlılık aylığı",
+        "facts": [{"key": "ilk_sigortalilik_tarihi", "status": "unknown"}],
+    }
+    second = await turn(graph, RunRequest(thread_id=thread, text="Soruyu tekrar düzgün algıla"))
+
+    given = {"sigortalilik_hali", "ilk_sigortalilik_tarihi"}
+    asked_second = {
+        q.fact_key
+        for e in second
+        if isinstance(e, ClarificationEvent)
+        for q in e.clarification.questions
+    }
+    assert not asked_first & given
+    assert not asked_second & given

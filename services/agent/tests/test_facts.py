@@ -746,6 +746,40 @@ def test_a_hire_or_status_change_date_is_never_the_event_date(
     assert event_date_of(PENSION, facts.facts) == expected
 
 
+@pytest.mark.parametrize(
+    ("question", "event", "expected"),
+    [
+        # The hire declaration names a beginning, though it is a "bildirge".
+        (
+            "01.03.2020 tarihli işe giriş bildirgesi var, şartlarım nedir",
+            date(2020, 3, 1),
+            None,
+        ),
+        # An event word wins over a beginning word near a date.
+        (
+            "Sigortalı 03.05.2020 tarihinde öldü, süre geçti mi",
+            date(2020, 5, 3),
+            date(2020, 5, 3),
+        ),
+        ("Dava 10.02.2024 tarihinde açıldı", date(2024, 2, 10), date(2024, 2, 10)),
+        ("Karar 10.02.2024 tarihinde verildi", date(2024, 2, 10), date(2024, 2, 10)),
+        # A keyword inside another word is no keyword: "davalı" is not "dava".
+        (
+            "Davalı işyerinde 23.07.2013 tarihinde işe girdim, şartlarım nedir",
+            date(2013, 7, 23),
+            None,
+        ),
+        ("Kazancım düşük, 23.07.2013 tarihinde işe girdim", date(2013, 7, 23), None),
+    ],
+)
+def test_the_event_keywords_are_whole_words_in_borderline_phrasings(
+    question: str, event: date, expected: date | None
+) -> None:
+    facts = build(PENSION, pension(event=event), None, question)
+
+    assert facts.event_date == expected
+
+
 def test_a_start_date_the_model_wrote_as_the_event_date_fact_is_no_event_date_either() -> None:
     out = pension(known("olay_tarihi", "23.07.2013"))
 
@@ -843,6 +877,17 @@ def test_a_denied_date_is_still_unknown_but_a_silent_unknown_is_no_denial() -> N
     assert "ilk_sigortalilik_tarihi" not in _values(denied)
 
 
+def test_a_yok_elsewhere_in_the_message_does_not_wipe_a_given_date() -> None:
+    first = build(PENSION, T1_IB001, None, Q_IB001)
+    unknown = pension(IntakeFact(key="ilk_sigortalilik_tarihi", status="unknown"))
+
+    kept = build(PENSION, unknown, first, "İhbar öneli yok, şartlarım nedir")
+    denied = build(PENSION, unknown, first, "İlk sigortalılık tarihi yok")
+
+    assert _values(kept)["ilk_sigortalilik_tarihi"] == "01.02.2008"
+    assert "ilk_sigortalilik_tarihi" not in _values(denied)
+
+
 def test_facts_move_by_key_into_the_template_a_correction_changes_the_topic_to() -> None:
     genel = get_topic("genel")
     fesih = get_topic("hakli_fesih_devamsizlik")
@@ -876,6 +921,10 @@ def test_facts_move_by_key_into_the_template_a_correction_changes_the_topic_to()
         ),
         ("İşyeri bildirgesi cezası ne kadar", False, True),
         ("Bu cezanın dayanağı hangi madde", False, True),
+        # "nedir" / "ne kadar" alone is a case, not a rule question: no penalty or statute cue.
+        ("Kıdem tazminatı hesabım ne kadar, 5 yıl çalıştım", False, False),
+        ("Kıdem tazminatı nedir", False, False),
+        ("4857 kanunda ihbar süresi nedir", False, True),
         ("Bir şey sormak istiyorum", True, True),  # the model's signal, no fact given
         ("Bir şey sormak istiyorum", False, False),
         ("5 ay kıdemli işçi işe iade davası açabilir mi", False, False),
