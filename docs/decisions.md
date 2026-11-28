@@ -348,7 +348,7 @@
 - **Maliyet:** `found` ve `ts_rank_cd` yalnız düz `@@` eşleşmesinin `ts_rank` ile en iyi 200 adayında (`RANK_CANDIDATES`) hesaplanır; OR sorgusu bir sık sözcükle tabloyu eşleştirse de sözcük başına sorgu ve `ts_rank_cd` en çok 200 satırda çalışır.
 - **Migration 0021 canlıda:** chunk tablosu ~47 bin satır + HNSW. Yeniden hesap 5000'lik id gruplarında, her grup ayrı transaction'da (`autocommit_block`). Sentetik ölçüm (47 bin satır, 1024 boyutlu embedding, HNSW): upgrade 90 s, downgrade 74 s. Deploy `alembic upgrade` koşar; canlıda birkaç dakika beklenir, yazma yapan yükleyiciler o sırada çalıştırılmaz.
 
-### 2026-11-29 — Olay tarihi ve kural sorusu (Görev 24a, Orhan)
+### 2026-11-29 — Olay tarihi ve kural sorusu (Görev 24a, Themis)
 
 - **Olay tarihi:** olay tarihi olayın kendi tarihidir (fesih, ölüm, kaza, tespit, ceza, başvuru); işe giriş, ilk sigortalılık veya statü değişikliği tarihi olay tarihi sayılmaz. Karar kodda verilir (`facts.py`), prompt'ta değil: uygulanacak kanun sürümünü model belirleyemez (md. 4). Anahtar sözcükler sözcük başından eşleşir ("dava" ≠ "davalı"); "işe giriş bildirgesi" başlangıçtır.
 - **Kullanıcının verdiği olgu:** model sessizce "bilinmiyor" yazarsa önceki tur olgusu silinmez; yalnız kullanıcının kendi sözü siler ("bilmiyorum", "tarihi yok"). Mesajın başka yerindeki "yok" ("ihbar öneli yok") silmez.
