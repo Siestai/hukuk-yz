@@ -12,6 +12,7 @@ from datetime import date
 from pydantic import BaseModel
 
 from agent.kb import KbHit
+from agent.kunye import decision_kunye
 from hukuk_models import Band
 from hukuk_models.chat import (
     CitationCategory,
@@ -103,7 +104,10 @@ def kunye_sub(written: str) -> str | None:
 
 
 def covers(hit_ref: str, wanted: str) -> bool:
-    """`hit_ref` is the künye wanted or a part of it ("4857 m.18" covers "4857 m.18/1")."""
+    """`hit_ref` is the künye wanted or a part of it ("4857 m.18" covers "4857 m.18/1"). A
+    decision künye is the same decision by its court, esas and karar number, however written."""
+    if (want_decision := decision_kunye(wanted)) is not None:
+        return decision_kunye(hit_ref) == want_decision
     hit, want = _key(hit_ref), _key(split_ref(wanted)[0])
     return hit == want or hit.startswith((want + "/", want + " "))
 

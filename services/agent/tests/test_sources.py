@@ -2,6 +2,7 @@
 
 from datetime import date
 
+import pytest
 from agent_fakes import M18_1, M18_4, hit
 
 from agent.sources import (
@@ -48,6 +49,35 @@ def test_split_ref_separates_the_article_from_the_paragraph() -> None:
         "9. HD E.2016/28920 K.2017/17860",
         "",
     )
+
+
+@pytest.mark.parametrize(
+    ("hit_ref", "wanted", "expected"),
+    [
+        (
+            "Yargıtay 9. HD, E. 2016/28920 K. 2017/17860, 12.03.2017",
+            "9. HD E.2016/28920 K.2017/17860",
+            True,
+        ),
+        (
+            "Yargıtay 9. HD, E. 2016/28920 K. 2017/17860",
+            "Yargıtay 9. HD, E. 2016/28920 K. 2017/17860, 12.03.2017",
+            True,
+        ),
+        ("Yargıtay HGK, E. 2019/1 K. 2020/2, 01.02.2020", "HGK E. 2019/1 K. 2020/2", True),
+        ("Yargıtay İBK, E. 2019/1 K. 2020/2", "İBK E.2019/1 K.2020/2", True),
+        ("Yargıtay 9. HD, E. 2016/28920 K. 2017/17860", "22. HD E.2016/28920 K.2017/17860", False),
+        ("Yargıtay 9. HD, E. 2016/28920 K. 2017/17860", "9. HD E.2016/28921 K.2017/17860", False),
+        ("Yargıtay 9. HD, E. 2016/28920 K. 2017/17860", "9. HD E.2016/28920 K.2017/17861", False),
+        ("Yargıtay 9. HD, E. 2016/28920 K. 2017/17860", "9. HD E.2016/28920 K.2017/1786", False),
+        ("Yargıtay 19. HD, E. 2016/28920 K. 2017/17860", "9. HD E.2016/28920 K.2017/17860", False),
+        ("4857 m.18", "9. HD E.2016/28920 K.2017/17860", False),
+    ],
+)
+def test_a_decision_is_covered_by_its_court_esas_and_karar_in_any_writing(
+    hit_ref: str, wanted: str, expected: bool
+) -> None:
+    assert covers(hit_ref, wanted) is expected
 
 
 def test_a_hit_covers_the_reference_it_is_or_contains() -> None:
