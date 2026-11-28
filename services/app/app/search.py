@@ -47,6 +47,8 @@ MATCHES_PER_RECORD = 3
 # Candidates per ranking: enough records after grouping, never more than the HNSW scan returns
 # (`hnsw.ef_search`).
 EF_SEARCH = 200
+# Full-text matches that get the full score (see `_fulltext_ranking`).
+RANK_CANDIDATES = 200
 _TOKEN_RE = re.compile(r"\w+")
 _MAX_TOKENS = 16
 # Question and function words of a Turkish legal question that say nothing about the passage
@@ -148,21 +150,31 @@ async def _fulltext_ranking(
         return []
     config: ColumnElement[Any] = literal_column("'turkish_unaccent'")
     query = func.to_tsquery(config, " | ".join(words))
-    # How many of the words the chunk has: ts_rank_cd alone barely tells a chunk with all of
-    # them from one with the one common word, so the rank is scaled by the share found.
-    found = sum(
-        (case((Chunk.tsv.op("@@")(func.to_tsquery(config, w)), 1), else_=0) for w in words),
-        literal(0),
-    )
-    # Normalization 2 | 32: rank / length, then rank / (rank + 1): a long chunk does not
-    # win by length alone, and the score stays in [0, 1).
-    score = func.ts_rank_cd(Chunk.tsv, query, 34) * found / len(words)
-    rows = await db.execute(
-        select(Chunk.id)
+    # The plain match is cheap (GIN); the scoring below is not (one `@@` and `ts_rank_cd` per
+    # row and word), and the OR query matches most of the table once a common word is in it.
+    # So only the best `RANK_CANDIDATES` matches by the cheap `ts_rank` are scored.
+    candidates = (
+        select(Chunk.id, Chunk.tsv)
         .join(Source, Source.id == Chunk.source_id)
         .where(*conditions, Chunk.tsv.op("@@")(query))
-        .order_by(score.desc(), Chunk.id)
-        .limit(limit)
+        .order_by(func.ts_rank(Chunk.tsv, query, 34).desc(), Chunk.id)
+        .limit(RANK_CANDIDATES)
+        .subquery()
+    )
+    # How many of the words the chunk has: ts_rank_cd alone barely tells a chunk with all of
+    # them from one with the one common word, so the rank is scaled by the share found. Only
+    # words that make a lexeme count: the dictionary drops some ("ise", "de") that match
+    # nothing, and they must not lower the share of every chunk alike.
+    word_queries = [func.to_tsquery(config, w) for w in words]
+    found = sum(
+        (case((candidates.c.tsv.op("@@")(q), 1), else_=0) for q in word_queries), literal(0)
+    )
+    countable = sum((case((func.numnode(q) > 0, 1), else_=0) for q in word_queries), literal(0))
+    # Normalization 34 = 2 | 32: rank / length, then rank / (rank + 1), so a long chunk does not
+    # win by length alone and the score stays in [0, 1).
+    score = func.ts_rank_cd(candidates.c.tsv, query, 34) * found / func.greatest(countable, 1)
+    rows = await db.execute(
+        select(candidates.c.id).order_by(score.desc(), candidates.c.id).limit(limit)
     )
     return list(rows.scalars())
 
