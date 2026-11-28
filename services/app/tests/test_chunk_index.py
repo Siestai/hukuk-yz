@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.chunk_index import (
+    EMBED_INPUT_MAX_CHARS,
     EXTRACTION,
     STATUTE_ARTICLE,
     embed_pending,
@@ -304,3 +305,64 @@ async def test_a_failing_batch_is_counted_and_left_for_the_next_run(kb_factory: 
     stored = await chunks(kb_factory)
     assert (report.chunks, report.failed) == (0, len(stored))
     assert all(c.embedding is None for c in stored)
+
+
+class InputLimitEmbedder(FakeEmbedder):
+    """Rejects, like the API, a request with an input over `limit` characters (a 400)."""
+
+    def __init__(self, limit: int) -> None:
+        super().__init__()
+        self.limit = limit
+
+    async def embed(self, texts: Any) -> Any:
+        if any(len(t) > self.limit for t in texts):
+
+            class BadRequest(Exception):
+                status_code = 400
+
+            raise BadRequest("maximum input length is 8192 tokens")
+        return await super().embed(texts)
+
+
+async def test_the_embedding_input_is_cut_below_the_model_limit(kb_factory: Factory) -> None:
+    source_id = await load_decision(kb_factory, full_text="....." * 30_000)
+    embedder = InputLimitEmbedder(EMBED_INPUT_MAX_CHARS)
+    async with kb_factory() as session:
+        await sync_decision(session, source_id)
+        await session.commit()
+        report = await embed_pending(session, embedder)
+    stored = await chunks(kb_factory)
+    assert any(len(c.text) > EMBED_INPUT_MAX_CHARS for c in stored)  # the text is whole
+    assert report.failed == 0 and all(c.embedding is not None for c in stored)
+    assert max(len(t) for call in embedder.calls for t in call) == EMBED_INPUT_MAX_CHARS
+
+
+async def test_a_batch_with_one_rejected_input_embeds_the_others(
+    kb_factory: Factory, capsys: Any
+) -> None:
+    source_id = await load_decision(kb_factory)
+    async with kb_factory() as session:
+        await sync_decision(session, source_id)
+        await session.commit()
+    stored = await chunks(kb_factory)
+    assert len(stored) > 1
+    bad = stored[0]
+    embedder = InputLimitEmbedder(10_000)
+    embedder.limit = 10_000
+    original = embedder.embed
+
+    async def embed(texts: Any) -> Any:
+        if any(bad.text in t for t in texts):
+            embedder.limit = 0
+        else:
+            embedder.limit = 10_000
+        return await original(texts)
+
+    embedder.embed = embed  # type: ignore[method-assign]
+    async with kb_factory() as session:
+        report = await embed_pending(session, embedder)
+    after = {c.id: c for c in await chunks(kb_factory)}
+    assert report.failed == 1 and report.chunks == len(stored) - 1
+    assert after[bad.id].embedding is None
+    assert all(c.embedding is not None for i, c in after.items() if i != bad.id)
+    assert str(bad.id) in capsys.readouterr().out

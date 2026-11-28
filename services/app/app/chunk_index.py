@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.embeddings import Embedder
+from app.embeddings import Embedded, Embedder
 from app.models.chunk import Chunk
 from app.models.common import (
     ADMIN_ACT_PARSER_NAME,
@@ -65,6 +65,15 @@ INDEXED_STATUSES = (RecordStatus.analyzed, RecordStatus.approved, RecordStatus.p
 # input and 300.000 per request.
 EMBED_BATCH = 64
 EMBED_BATCH_TOKENS = 60_000
+# The embedding input (header + text) is cut to this many characters before it is sent: the model
+# takes 8.191 tokens per input and rejects the whole request over it. The word-based
+# `estimate_tokens` cannot see a long run without spaces (dot leaders, OCR noise, a table), so the
+# cap is in characters: 8.000 tokens at a conservative 2.5 characters per token (Turkish prose
+# is about 3 to 3.5; `tiktoken` was not available to measure it). Only the input to the model is
+# cut: `chunk.text` and the full-text index keep the whole chunk.
+EMBED_INPUT_MAX_TOKENS = 8_000
+EMBED_CHARS_PER_TOKEN = 2.5
+EMBED_INPUT_MAX_CHARS = int(EMBED_INPUT_MAX_TOKENS * EMBED_CHARS_PER_TOKEN)
 
 
 @dataclass(frozen=True)
@@ -501,7 +510,8 @@ async def embed_pending(
     session: AsyncSession, embedder: Embedder, *, source_ids: Sequence[uuid.UUID] | None = None
 ) -> EmbedReport:
     """Embed the chunks (of `source_ids`, if given) that have no vector of the current model, in
-    batches, committing after each; a batch that fails is counted and left for the next run."""
+    batches, committing after each; a batch that fails is counted and left for the next run (one
+    rejected with a 400 is retried item by item, so only the bad input stays without a vector)."""
     report = EmbedReport()
     pending = (
         select(Chunk.id, Chunk.header, Chunk.text)
@@ -514,31 +524,44 @@ async def embed_pending(
     batch: list[tuple[uuid.UUID, str]] = []
     batch_tokens = 0
 
+    async def store(items: list[tuple[uuid.UUID, str]], result: Embedded) -> None:
+        await session.execute(
+            update(Chunk),
+            [
+                {"id": chunk_id, "embedding": vector, "embedding_model": embedder.model_id}
+                for (chunk_id, _), vector in zip(items, result.vectors, strict=True)
+            ],
+        )
+        await session.commit()
+        report.chunks += len(items)
+        report.tokens += result.tokens
+
     async def flush() -> None:
         nonlocal batch, batch_tokens
-        if not batch:
+        items, batch, batch_tokens = batch, [], 0
+        if not items:
             return
         try:
-            result = await embedder.embed([text for _, text in batch])
+            await store(items, await embedder.embed([text for _, text in items]))
+            return
         except Exception as error:  # the client has retried already: report, go on
-            report.failed += len(batch)
             print(f"embedding batch failed: {type(error).__name__}: {error}")
-        else:
-            await session.execute(
-                update(Chunk),
-                [
-                    {"id": chunk_id, "embedding": vector, "embedding_model": embedder.model_id}
-                    for (chunk_id, _), vector in zip(batch, result.vectors, strict=True)
-                ],
-            )
-            await session.commit()
-            report.chunks += len(batch)
-            report.tokens += result.tokens
-        batch, batch_tokens = [], 0
+            if len(items) == 1 or getattr(error, "status_code", None) != 400:
+                report.failed += len(items)
+                if len(items) == 1:
+                    print(f"embedding failed for chunk {items[0][0]}")
+                return
+        # a 400 names an input, not the batch: one by one, so the healthy ones get their vectors
+        for item in items:
+            try:
+                await store([item], await embedder.embed([item[1]]))
+            except Exception as error:
+                report.failed += 1
+                print(f"embedding failed for chunk {item[0]}: {type(error).__name__}: {error}")
 
     for chunk_id, header, text in todo:
-        content = embedding_input(header or "", text)
-        tokens = estimate_tokens(content)
+        content = embedding_input(header or "", text)[:EMBED_INPUT_MAX_CHARS]
+        tokens = min(estimate_tokens(content), EMBED_INPUT_MAX_TOKENS)
         if batch and (len(batch) >= EMBED_BATCH or batch_tokens + tokens > EMBED_BATCH_TOKENS):
             await flush()
         batch.append((chunk_id, content))
