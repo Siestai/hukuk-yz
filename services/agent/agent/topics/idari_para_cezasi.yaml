@@ -6,6 +6,10 @@
 # kritiktir: bilinmiyorsa kendisi ve indirim olguları (ceza_turu, kendiliginden; SB-016) sorulur,
 # cevabı bir alt bende girerse o bendin olguları ek netleştirmede sorulur.
 # onceki_tespit_tarihi ve muafiyet_siniri vakaların must_ask'inde olmadığından kritik değildir.
+# #127 (IB-002): işyeri bildirgesi cezası (m.102/1-b) fiil seçeneklerinde ayrı yer alır; önceden
+# yalnız `diger` vardı ve ceza_turu ile kendiliginden gereksiz yere sorulurdu. Ceza tutarı defter
+# durumuna göredir (2020/8 m.2.5); bu dalda ek olgu sorulmaz, indirim sorulursa cevap kuralı
+# koşullu yazar. Olgu vermeyen kural sorusunda hiçbir soru sorulmaz (facts.is_rule_question).
 id: idari_para_cezasi
 title: SGK idari para cezası ve indirimler
 description: >-
@@ -62,9 +66,11 @@ facts:
         tespiti veya kamu idaresi belgesinden anlaşılması (m.102/1-a-2), defter ve belgelerin
         ihtara rağmen on beş gün içinde ibraz edilmemesi (m.102/1-e-1, e-2, e-3), ücret tediye
         bordrosunun zorunlu unsurlardan birini içermemesi (m.102/1-e-5), muhtasar ve prim hizmet
-        beyannamesinde yalnız prime esas kazancın eksik bildirilmesi (m.102/1-m-4-ç).
+        beyannamesinde yalnız prime esas kazancın eksik bildirilmesi (m.102/1-m-4-ç), işyeri
+        bildiriminin şekle ve usule uygun, süresinde verilmemesi (m.102/1-b; 2020/8 m.2.5).
       kind: choice
       options:
+        - {value: isyeri_bildirgesi, label: "İşyeri bildirgesi süresinde verilmedi (m.102/1-b)"}
         - {value: ise_giris_gec, label: "İşe giriş bildirgesi süresinden sonra verildi"}
         - {value: ise_giris_tespit, label: "İşe giriş bildirgesinin verilmediği denetim, mahkeme kararı veya kamu idaresi belgesiyle anlaşıldı"}
         - {value: defter_ibraz, label: "Defter ve belgeler istenen sürede ibraz edilmedi"}
@@ -75,6 +81,7 @@ facts:
         - {ref: "5510 m.102/1-a", category: statute}
         - {ref: "5510 m.102/1-e", category: statute}
         - {ref: "5510 m.102/1-m-4", category: statute}
+        - {ref: "5510 m.102/1-b", category: statute}
   - key: onceki_tespit_tarihi
     label: Aynı işyerinde önceki tespitin tarihi
     question:
@@ -209,6 +216,8 @@ must_read:
   - {ref: "2020/8 m.3.1", category: admin_act}
   - {ref: "2020/8 m.3.2", category: admin_act}
   - {ref: "2020/8 m.2.1.1", category: admin_act, when: {fiil: [ise_giris_gec, ise_giris_tespit]}}
+  # İşyeri bildirgesi cezası ve tutarı (#127, IB-002); fiil bilinmiyorsa (kural sorusu) da okunur.
+  - {ref: "2020/8 m.2.5", category: admin_act, when: {fiil: [isyeri_bildirgesi, unknown]}}
   - {ref: "2020/8 m.2.8.1", category: admin_act, when: {fiil: [bordro_gecersiz]}}
   - {ref: "2020/8 m.2.8.3", category: admin_act, when: {fiil: [bordro_gecersiz]}}
   - {ref: "2020/8 m.2.6.2.5", category: admin_act, when: {fiil: [yalniz_kazanc_eksik]}}

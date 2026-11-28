@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
-from agent.llm_schemas import IntakeOutput
+from agent.llm_schemas import IntakeFact, IntakeOutput
 from agent.topics import UNKNOWN, Option, Topic, TopicFact, parse_date
 from hukuk_models.chat import (
     CaseFacts,
@@ -34,6 +34,14 @@ def _matching_option(fact: TopicFact, value: str) -> Option | None:
         (o for o in fact.choices if _norm(value) in (_norm(o.value), _norm(o.label))),
         None,
     )
+
+
+# The user's own words that a date is not known (any of these in the question keeps an "unknown").
+_DENIAL = re.compile(r"bilmiyor|bilinmiyor|hatırlam|bilgim yok|belirsiz|\byok\b|geçersiz")
+
+
+def _supplied_value(found: IntakeFact | None) -> bool:
+    return found is not None and found.status != "unknown" and bool((found.value or "").strip())
 
 
 def _extracted(fact: TopicFact, extracted: IntakeOutput) -> Fact | None:
@@ -71,6 +79,100 @@ def stated_in(day: date, question: str) -> bool:
 
 ISTANBUL = ZoneInfo("Europe/Istanbul")
 
+# The event date is the date of the event itself (termination, death, accident, finding, penalty,
+# application), never the day a job, an insurance or a status began (#127). The rule is in code:
+# a prompt the model may not obey cannot decide which version of the law applies (md. 4).
+# Words near a date in the question that say it is the day something began or changed ...
+_BEGINNING = (
+    "başla",
+    "girdi",
+    "giriş",
+    "göreve",
+    "atan",
+    "geçti",
+    "geçiş",
+    "tescil",
+    "sigortalı ol",
+    "sigortalandı",
+    "ilk sigorta",
+    "ssk lı",
+    "intisap",
+)
+# ... and words that say it is the event, which win when both are near.
+_EVENT = (
+    "fesih",
+    "feshed",
+    "çıkar",
+    "çıkış",
+    "ayrıl",
+    "istifa",
+    "ölüm",
+    "öldü",
+    "ölen",
+    "vefat",
+    "kaza",
+    "tespit",
+    "ceza",
+    "başvur",
+    "bildirim",
+    "tebliğ",
+    "dava",
+    "denetim",
+    "karar",
+    "bildirge",
+    "verilme",
+    "verildi",
+)
+_NEXT_DATE = re.compile(r"\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{4}|\d{4}-\d{1,2}-\d{1,2}")
+
+
+def _date_spans(day: date, question: str) -> list[tuple[int, int]]:
+    text = _norm(question)
+    day_no, month_no = rf"0?{day.day}", rf"0?{day.month}"
+    patterns = (
+        rf"(?<!\d){day_no}\s*[./-]\s*{month_no}\s*[./-]\s*{day.year}(?!\d)",
+        rf"(?<!\d){day.year}-{month_no}-{day_no}(?!\d)",
+        rf"(?<!\d){day_no}\s+{_MONTHS[day.month - 1]}\s+{day.year}(?!\d)",
+    )
+    return [m.span() for p in patterns for m in re.finditer(p, text)]
+
+
+def _marks_a_beginning(day: date, question: str) -> bool:
+    """The question names `day` only as the day something began or changed: the words after it
+    (up to the next date, 45 characters) or just before it (25) say "başladım", "girdim",
+    "geçtim" and the like, and none says what the event is."""
+    text = _norm(question)
+    for start, end in _date_spans(day, question):
+        after = text[end : end + 45]
+        if (nxt := _NEXT_DATE.search(after)) is not None:
+            after = after[: nxt.start()]
+        before = text[max(0, start - 25) : start]
+        near = f"{before} {after}"
+        if any(w in near for w in _BEGINNING) and not any(w in near for w in _EVENT):
+            return True
+    return False
+
+
+def _supplied_dates(
+    topic: Topic, extracted: IntakeOutput, earlier: Mapping[str, Fact]
+) -> set[date]:
+    """The dates given as template facts other than the event date (first insurance, hire, ...):
+    they are those facts' dates, never the event date."""
+    dates: set[date] = set()
+    for tf in topic.facts:
+        if tf.key == topic.event_date_fact or tf.question is None or tf.question.kind != "date":
+            continue
+        given = next((f.value for f in extracted.facts if f.key == tf.key), None)
+        kept = earlier.get(tf.key)
+        for value in (given, kept.value if kept else None):
+            if value and (day := parse_date(value)) is not None:
+                dates.add(day)
+    return dates
+
+
+def _not_an_event(day: date, question: str, other_dates: set[date]) -> bool:
+    return day in other_dates or _marks_a_beginning(day, question)
+
 
 def _stated_event_date(extracted: IntakeOutput, question: str, today: date) -> date | None:
     """The event date the intake model gave, if the question names it and it is not in the future;
@@ -78,6 +180,24 @@ def _stated_event_date(extracted: IntakeOutput, question: str, today: date) -> d
     unknown and is asked."""
     day = extracted.event_date
     return day if day and day <= today and stated_in(day, question) else None
+
+
+# A rule question asks what the rule, the penalty or its basis is, and gives no fact of a case:
+# the answer is the rule, with the fact-dependent branches written conditionally, and nothing is
+# asked (İbrahim, IB-002). The pattern decides; the intake model's `asks_rule` is a second signal
+# that only counts when the question gives no fact either.
+_RULE_QUESTION = re.compile(
+    r"\bnedir\b|\bne kadar\b|\bnekadar\b|dayanağı|dayanak\s+madde|\bhangi\s+madde"
+    r"|\bhangi\s+kanun|\bkaç\s+(?:gün|ay|yıl|lira|tl)\b"
+)
+
+
+def is_rule_question(question: str, facts: CaseFacts, extracted: IntakeOutput) -> bool:
+    """True when no fact of a case is known (this turn or before) and the question asks for the
+    rule itself: the question pattern, or the model's `asks_rule`."""
+    if any(f.status != "unknown" for f in facts.facts) or facts.event_date is not None:
+        return False
+    return extracted.asks_rule or _RULE_QUESTION.search(_norm(question)) is not None
 
 
 def build_facts(
@@ -88,11 +208,18 @@ def build_facts(
     question: str,
     today: date,
 ) -> CaseFacts:
-    """The facts of the template, from this question first, then from the earlier turns of the
-    same topic; what neither says is unknown."""
+    """The facts of the template, from this question first, then from the earlier turns, matched by
+    key (also when the topic changed: a fact the user gave stays given, and is not asked again);
+    what neither says is unknown."""
     earlier = {f.key: f for f in previous.facts} if previous else {}
     supplied = {f.key: f for f in extracted.facts}
+    other_dates = _supplied_dates(topic, extracted, earlier)
+    # An event date that is a hire, first-insurance or status-change date is no event date at all:
+    # it counts as not given (earlier turns' event date stays), whatever the model wrote.
     stated_event = _stated_event_date(extracted, question, today)
+    if stated_event is not None and _not_an_event(stated_event, question, other_dates):
+        stated_event = None
+        extracted = extracted.model_copy(update={"event_date": None})
     facts = []
     for tf in topic.facts:
         fact = _extracted(tf, extracted)
@@ -108,6 +235,13 @@ def build_facts(
                 day is None or (day > today and not tf.allow_future) or not stated_in(day, question)
             ):
                 fact = None
+            beginning = (
+                tf.key == topic.event_date_fact
+                and day is not None
+                and _not_an_event(day, question, other_dates)
+            )
+            if beginning:
+                fact, supplied_date = None, False
             if tf.key == topic.event_date_fact and extracted.event_date is not None:
                 if not supplied_date and stated_event is not None:
                     fact = Fact(
@@ -116,8 +250,21 @@ def build_facts(
                 elif stated_event is None or day != stated_event:
                     fact = None
                 supplied_date = True
+            kept = earlier.get(tf.key)
+            # The model repeating the date an earlier turn gave, or writing "unknown" for it in a
+            # message that does not deny it ("Soruyu tekrar düzgün algıla"), corrects nothing: only
+            # the user's own word ("bilmiyorum") or another date replaces what they gave.
+            if kept is not None and kept.status == "known":
+                same = day is not None and day == parse_date(kept.value or "")
+                silent = (
+                    tf.key in supplied
+                    and not _supplied_value(supplied[tf.key])
+                    and not (tf.key == topic.event_date_fact and extracted.event_date is not None)
+                )
+                if same or (silent and _DENIAL.search(_norm(question)) is None):
+                    supplied_date = False
             if not supplied_date:
-                fact = earlier.get(tf.key)
+                fact = kept
         else:
             fact = fact or earlier.get(tf.key)
             # A fact with options is known only as one of them: anything else tells no option

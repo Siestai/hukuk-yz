@@ -19,6 +19,7 @@ from agent.facts import (
     clarification_for,
     critical_unknown,
     follow_up,
+    is_rule_question,
     today_tr,
 )
 from agent.gate import (
@@ -103,6 +104,8 @@ class State(TypedDict, total=False):
     source_gap: dict[str, Any] | None
     # Whether the answers of this question already got their one follow-up clarification.
     followed_up: bool
+    # The question asks for a rule and gives no fact: nothing is asked, the answer is conditional.
+    rule_question: bool
     gate: dict[str, Any]
     # The dropped rows as the model wrote them; only with `Deps.keep_dropped_text`.
     dropped_text: list[dict[str, str]]
@@ -248,18 +251,23 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 prompts.intake_prompt(question, topics, earlier),
             )
             topic = get_topic(out.topic)
-            # Facts of another topic are not this question's facts.
-            facts = build_facts(
-                topic,
-                out,
-                earlier if state.get("topic") == topic.id else None,
-                question=question,
-                today=deps.today(),
+            # What the user gave in earlier turns stays given, in this topic or, by key, in the
+            # one they were moved to (a correction changes the fact it corrects, nothing else).
+            facts = build_facts(topic, out, earlier, question=question, today=deps.today())
+            rule_question = is_rule_question(question, facts, out)
+            # A rule question is answered with the rule, not with questions about a case it has not.
+            sources = (
+                {}
+                if rule_question
+                else await _question_sources(
+                    deps.kb, topic, critical_unknown(topic, facts), facts.event_date or deps.today()
+                )
             )
-            sources = await _question_sources(
-                deps.kb, topic, critical_unknown(topic, facts), facts.event_date or deps.today()
+            clarification = (
+                None
+                if rule_question
+                else clarification_for(topic, facts, sources, today=deps.today())
             )
-            clarification = clarification_for(topic, facts, sources, today=deps.today())
             _facts_event(facts)
             if clarification:
                 # Here, not in `clarify`: that node runs again when the user answers.
@@ -282,6 +290,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "source_gap": None,
                 "gate": {},
                 "followed_up": False,
+                "rule_question": rule_question,
             }
 
     async def clarify(state: State) -> dict[str, Any]:
@@ -472,6 +481,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                             state["unread"],
                             issues,
                             question=state["question"],
+                            rule_question=state.get("rule_question", False),
                         ),
                     )
                     if forms := progressive_in(output):

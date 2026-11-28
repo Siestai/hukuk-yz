@@ -224,7 +224,7 @@ STATED: dict[str, dict[str, str]] = {
         "ilk_sigortalilik_tarihi": "01.02.2008",
         "talep_turu": "yaslilik_ayligi",
     },
-    "IB-002": {"ceza_turu": "bildirge"},
+    "IB-002": {"fiil": "isyeri_bildirgesi"},
 }
 # Asked beyond the case's must_ask, and why it is not out of place.
 ALSO_ASKED: dict[str, set[str]] = {
@@ -234,11 +234,6 @@ ALSO_ASKED: dict[str, set[str]] = {
     "SB-014": {"fiil", "kendiliginden"},
     # The act the fine is for decides which sub-clause facts follow; the question does not say.
     "SB-016": {"fiil"},
-    # Known bug, not a justified question (#125, follow-up #127): İbrahim says the question is
-    # answerable without questions. The `fiil` options of idari_para_cezasi.yaml lack the workplace
-    # declaration (5510 m.102/1-b), only `diger`, so the template cannot place this question and
-    # asks both. Tripwire: the test fails when the template is fixed; remove this entry then.
-    "IB-002": {"fiil", "kendiliginden"},
     # The six workdays of m.26 run from the day the employer learnt of the absence.
     "SB-027": {"olay_tarihi"},
 }
@@ -403,6 +398,7 @@ def test_the_fine_template_reads_the_genelge_sections_of_its_branch_not_the_whol
         "2020/8 m.3.1": {},
         "2020/8 m.3.2": {},
         "2020/8 m.2.1.1": {"fiil": ["ise_giris_gec", "ise_giris_tespit"]},
+        "2020/8 m.2.5": {"fiil": ["isyeri_bildirgesi", "unknown"]},
         "2020/8 m.2.8.1": {"fiil": ["bordro_gecersiz"]},
         "2020/8 m.2.8.3": {"fiil": ["bordro_gecersiz"]},
         "2020/8 m.2.6.2.5": {"fiil": ["yalniz_kazanc_eksik"]},

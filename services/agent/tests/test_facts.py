@@ -444,7 +444,9 @@ def test_free_text_for_any_choice_fact_is_unknown_and_so_asked_in_its_branch() -
         ("ise_giris_tespit", ["2020/8 m.3.1", "2020/8 m.2.1.1", "2020/8 m.3.2"]),
         ("defter_ibraz", ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8"]),
         ("diger", ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8"]),
-        (None, ["2020/8 m.3.1", "2020/8 m.3.2"]),
+        # An unknown act (the rule question of IB-002 gives none) reads m.2.5 too (#127).
+        (None, ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.5"]),
+        ("isyeri_bildirgesi", ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.5"]),
     ],
 )
 def test_the_plan_reads_a_must_read_only_in_its_branch(
@@ -677,3 +679,224 @@ def test_today_is_the_turkish_calendar_day_not_the_servers() -> None:
     assert today_tr(datetime(2026, 11, 27, 20, 59, tzinfo=UTC)) == date(2026, 11, 27)
     assert today_tr(datetime(2026, 11, 27, 21, 0, tzinfo=UTC)) == date(2026, 11, 28)
     assert today_tr() == today_tr(datetime.now(UTC))
+
+
+# --- #127: the event date is the event's own date; what a user gave stays given -----------------
+
+PENSION = get_topic("olum_yaslilik_aylik")
+Q_IB001 = (
+    "1.2.2008 tarihinde ssk lı olarak işr başladım. Sonrasında 23.07.2013 tarihinde 4c li olarak "
+    "işe başladım ve hala 4c devam ediyorum. 4a günüm 250. Emeklilik şartlarım nedir"
+)
+
+
+def pension(*facts: IntakeFact, event: date | None = None, asks_rule: bool = False) -> IntakeOutput:
+    return IntakeOutput(
+        topic=PENSION.id,
+        title="Yaşlılık aylığı",
+        event_date=event,
+        asks_rule=asks_rule,
+        facts=list(facts),
+    )
+
+
+def known(key: str, value: str, option: str | None = None) -> IntakeFact:
+    return IntakeFact(key=key, value=value, option=option, status="known")
+
+
+@pytest.mark.parametrize(
+    ("question", "event", "expected"),
+    [
+        # The day a job, an insurance or a status began or changed is no event date, whatever the
+        # model wrote (the code decides, not the prompt).
+        ("23.07.2013 tarihinde işe başladım. Emeklilik şartlarım nedir", date(2013, 7, 23), None),
+        ("Kıdemim 5 yıl, 23.07.2013 tarihinde işe girdim.", date(2013, 7, 23), None),
+        ("23.07.2013 tarihinde 4/c statüsüne geçtim, şartlarım nedir", date(2013, 7, 23), None),
+        ("İlk sigortalılığım 23 Temmuz 2013, şartlarım nedir", date(2013, 7, 23), None),
+        # The event's own date is kept: termination, death.
+        (
+            "İş sözleşmem 15.03.2024 tarihinde feshedildi, kıdem hakkım var mı",
+            date(2024, 3, 15),
+            date(2024, 3, 15),
+        ),
+        (
+            "Sigortalı 03.05.2020 tarihinde öldü, hak sahibi kimdir",
+            date(2020, 5, 3),
+            date(2020, 5, 3),
+        ),
+        # Both in one question: a start date is dropped only when it is the one named as the event.
+        (
+            "2013 yılında işe başladım, 15.03.2024 tarihinde işten çıkarıldım",
+            date(2024, 3, 15),
+            date(2024, 3, 15),
+        ),
+        (
+            "Işe 01.01.2013 tarihinde girdim, 15.03.2024 tarihinde işten çıkarıldım",
+            date(2013, 1, 1),
+            None,
+        ),
+    ],
+)
+def test_a_hire_or_status_change_date_is_never_the_event_date(
+    question: str, event: date, expected: date | None
+) -> None:
+    facts = build(PENSION, pension(event=event), None, question)
+
+    assert facts.event_date == expected
+    assert event_date_of(PENSION, facts.facts) == expected
+
+
+def test_a_start_date_the_model_wrote_as_the_event_date_fact_is_no_event_date_either() -> None:
+    out = pension(known("olay_tarihi", "23.07.2013"))
+
+    facts = build(PENSION, out, None, "23.07.2013 tarihinde 4c li olarak işe başladım")
+
+    assert facts.event_date is None
+    assert statuses(facts)["olay_tarihi"] == "unknown"
+
+
+def test_a_date_given_as_another_template_fact_is_never_copied_into_the_event_date() -> None:
+    # No word near the date says it began anything: the other fact decides.
+    question = "Sigortalılığım 01.02.2008, şartlarım nedir"
+    out = pension(known("ilk_sigortalilik_tarihi", "01.02.2008"), event=date(2008, 2, 1))
+
+    facts = build(PENSION, out, None, question)
+
+    assert facts.event_date is None
+    assert next(f for f in facts.facts if f.key == "ilk_sigortalilik_tarihi").value == "01.02.2008"
+
+
+def test_a_wrong_event_date_in_a_later_turn_leaves_the_earlier_one() -> None:
+    first = build(PENSION, pension(event=date(2020, 5, 3)), None, "03.05.2020 tarihinde öldü")
+    assert first.event_date == date(2020, 5, 3)
+
+    again = build(
+        PENSION, pension(event=date(2013, 7, 23)), first, "23.07.2013 tarihinde işe başladım"
+    )
+
+    assert again.event_date == date(2020, 5, 3)
+
+
+def test_an_entitlement_question_without_an_event_date_applies_todays_law() -> None:
+    from agent.plan import make_plan
+
+    out = pension(known("ilk_sigortalilik_tarihi", "01.02.2008"), event=date(2013, 7, 23))
+    facts = build(PENSION, out, None, Q_IB001)
+
+    plan = make_plan(PENSION, Q_IB001, facts, TODAY)
+
+    assert (plan.as_of, plan.as_of_assumed) == (TODAY, True)
+
+
+T1_IB001 = pension(
+    known("sigortalilik_hali", "4c", option="4c"),
+    known("ilk_sigortalilik_tarihi", "01.02.2008"),
+    event=date(2013, 7, 23),  # the live mistake of 2 runs in 3
+)
+# "Soruyu tekrar düzgün algıla": the model drifts to the death lump sum, reads nothing else, and
+# writes the date of the first turn as unknown.
+T2_IB001 = pension(
+    known("talep_turu", "ölüm toptan ödemesi", option="olum_toptan_odemesi"),
+    IntakeFact(key="ilk_sigortalilik_tarihi", status="unknown"),
+)
+# "Doğrusu yaşlılık aylığı": only the corrected fact.
+T3_IB001 = pension(known("talep_turu", "yaşlılık aylığı", option="yaslilik_ayligi"))
+
+
+def _values(facts: CaseFacts) -> dict[str, str | None]:
+    return {f.key: f.value for f in facts.facts if f.status != "unknown"}
+
+
+def test_the_three_turns_of_ib_001_keep_what_the_first_question_gave() -> None:
+    first = build(PENSION, T1_IB001, None, Q_IB001)
+    second = build(PENSION, T2_IB001, first, "Soruyu tekrar düzgün algıla")
+    third = build(PENSION, T3_IB001, second, "Doğrusu yaşlılık aylığı")
+
+    # Turn 1: the status-change date is no event date; the first insurance date is kept.
+    assert first.event_date is None
+    assert _values(first)["ilk_sigortalilik_tarihi"] == "01.02.2008"
+    # Turn 2: the drifted topic is the model's, the facts of turn 1 stay.
+    assert _values(second)["talep_turu"] == "Ölüm toptan ödemesi"
+    assert _values(second)["ilk_sigortalilik_tarihi"] == "01.02.2008"
+    assert _values(second)["sigortalilik_hali"] == _values(first)["sigortalilik_hali"]
+    # Turn 3: only the corrected fact changed.
+    assert _values(third)["talep_turu"] == "Yaşlılık aylığı"
+    assert {k: v for k, v in _values(third).items() if k != "talep_turu"} == {
+        k: v for k, v in _values(second).items() if k != "talep_turu"
+    }
+    assert third.event_date is None
+    # A known fact is never asked again, in any turn.
+    for facts in (first, second, third):
+        clarification = clarification_for(PENSION, facts, {})
+        asked = {q.fact_key for q in clarification.questions} if clarification else set()
+        assert not asked & {"ilk_sigortalilik_tarihi", "sigortalilik_hali"}
+
+
+def test_a_denied_date_is_still_unknown_but_a_silent_unknown_is_no_denial() -> None:
+    first = build(PENSION, T1_IB001, None, Q_IB001)
+    unknown = pension(IntakeFact(key="ilk_sigortalilik_tarihi", status="unknown"))
+
+    silent = build(PENSION, unknown, first, "Soruyu tekrar düzgün algıla")
+    denied = build(PENSION, unknown, first, "İlk sigortalılık tarihimi bilmiyorum")
+
+    assert _values(silent)["ilk_sigortalilik_tarihi"] == "01.02.2008"
+    assert "ilk_sigortalilik_tarihi" not in _values(denied)
+
+
+def test_facts_move_by_key_into_the_template_a_correction_changes_the_topic_to() -> None:
+    genel = get_topic("genel")
+    fesih = get_topic("hakli_fesih_devamsizlik")
+    first = build(
+        genel,
+        IntakeOutput(topic="genel", title="Genel", facts=[known("olay_tarihi", "03.05.2024")]),
+        None,
+        "03.05.2024 tarihinde işten çıkarıldım",
+    )
+    assert first.event_date == date(2024, 5, 3)
+
+    moved = build(
+        fesih,
+        IntakeOutput(topic=fesih.id, title="Fesih", facts=[]),
+        first,
+        "Soruyu tekrar düzgün algıla",
+    )
+
+    assert moved.event_date == date(2024, 5, 3)
+    assert _values(moved)["olay_tarihi"] == "03.05.2024"
+    assert {f.key for f in moved.facts} == {f.key for f in fesih.facts}
+
+
+@pytest.mark.parametrize(
+    ("question", "asks_rule", "expected"),
+    [
+        (
+            "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir",
+            False,
+            True,
+        ),
+        ("İşyeri bildirgesi cezası ne kadar", False, True),
+        ("Bu cezanın dayanağı hangi madde", False, True),
+        ("Bir şey sormak istiyorum", True, True),  # the model's signal, no fact given
+        ("Bir şey sormak istiyorum", False, False),
+        ("5 ay kıdemli işçi işe iade davası açabilir mi", False, False),
+    ],
+)
+def test_a_rule_question_is_one_that_gives_no_fact_and_asks_for_the_rule(
+    question: str, asks_rule: bool, expected: bool
+) -> None:
+    from agent.facts import is_rule_question
+
+    topic = get_topic("idari_para_cezasi")
+    out = IntakeOutput(topic=topic.id, title="Ceza", asks_rule=asks_rule, facts=[])
+    facts = build(topic, out, None, question)
+
+    assert is_rule_question(question, facts, out) is expected
+
+
+def test_a_question_that_gives_a_fact_is_no_rule_question_even_when_it_asks_what_is() -> None:
+    from agent.facts import is_rule_question
+
+    out = pension(known("ilk_sigortalilik_tarihi", "01.02.2008"))
+    facts = build(PENSION, out, None, Q_IB001)
+
+    assert is_rule_question(Q_IB001, facts, out) is False
