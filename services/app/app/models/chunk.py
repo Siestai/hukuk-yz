@@ -62,5 +62,6 @@ class Chunk(UuidPkMixin, Base):
     valid_to: Mapped[date | None]
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
     embedding_model: Mapped[str | None]
-    # Maintained by trigger chunk_tsv_refresh (see migration 0002).
+    # Maintained by trigger chunk_tsv_refresh (0002; weighted by 0021: ref and title A, header B,
+    # body D).
     tsv: Mapped[str | None] = mapped_column(TSVECTOR)

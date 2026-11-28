@@ -25,13 +25,17 @@ KS = (5, 10)
 
 
 def matches(expected: dict[str, Any], result: dict[str, Any]) -> bool:
-    """Does the search result stand for the expected source? A statute by its `ref`; a decision
-    by the chamber and the esas and karar numbers in its `ref`."""
+    """Does the search result stand for the expected source? A statute by its `ref`; a genelge
+    section (`admin_act`) by its `ref` or by a section below it ("2020/8 m.2.5.1" stands for the
+    expected "2020/8 m.2.5": the rule may sit in a subsection, as with the agent's `covers`);
+    a decision by the chamber and the esas and karar numbers in its `ref`."""
     if result["category"] != expected["category"]:
         return False
     ref = result.get("ref") or ""
     if expected["category"] == "statute":
         return bool(ref == expected["ref"])
+    if expected["category"] == "admin_act":
+        return ref == expected["ref"] or ref.startswith(expected["ref"] + ".")
     return bool(
         re.search(rf"(?<!\d){re.escape(expected['chamber'])},", ref) is not None
         and f"E. {expected['esas']} " in f"{ref} "
@@ -59,7 +63,7 @@ def report(
         for e in missed:
             label = (
                 e["ref"]
-                if e["category"] == "statute"
+                if e["category"] in {"statute", "admin_act"}
                 else (f"{e['chamber']} E. {e['esas']} K. {e['karar']}")
             )
             lines.append(f"  {q['id']}: {label}")

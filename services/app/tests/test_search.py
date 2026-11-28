@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.auth import hash_password
@@ -33,7 +33,8 @@ from app.models.common import (
     Source,
 )
 from app.models.user import AppUser, UserRole
-from app.search import _tsquery
+from app.search import STOP_WORDS, _query_words, _tsquery
+from app.search import search as search_kb
 from app.settings import Settings, get_settings
 from tests.conftest import FakeEmbedder
 from tests.test_chunk_index import SUMMARY, load_decision
@@ -474,3 +475,167 @@ async def test_a_genelge_section_the_newest_load_no_longer_has_is_not_searched(
         client, headers, q="bildirge on gün içinde idari para cezaları", category="admin_act"
     )
     assert {r["ref"] for r in found} == {"2020/8 m.1", "2020/8 m.2"}
+
+
+def test_question_words_and_short_parts_leave_the_query_but_numbers_stay() -> None:
+    assert _tsquery("5510 102. Maddesine göre işyeri bildirgesi cezası nedir") == (
+        "5510 | 102 | maddesine | işyeri | bildirgesi | cezası"
+    )
+    assert _query_words("Yaşlılık aylığı hak kazanma koşulları nelerdir?") == [
+        "yaşlılık",
+        "aylığı",
+        "hak",
+        "kazanma",
+        "koşulları",
+    ]
+    assert _query_words("4857 m.18 a ve 28 mi") == ["4857", "18", "28"]
+    assert _query_words("nedir? mı bu şu") == []
+    assert STOP_WORDS.isdisjoint({"madde", "kanun", "ceza", "5510"})
+    # Two-character tokens are kept: "iş", "sm", "ek" can be the subject.
+    assert _query_words("iş ek") == ["iş", "ek"]
+
+
+# The ranking tests set the chunk ids: the last tie-break is `Chunk.id`, so the row that must
+# LOSE gets the smaller id (and is inserted first). If the ranks tied, it would win; only the
+# ranking can put the other row first.
+LOSER, WINNER = uuid.UUID(int=1), uuid.UUID(int=2)
+
+
+async def _rank_source(factory: Factory) -> uuid.UUID:
+    async with factory() as session:
+        found = await session.execute(
+            text(
+                "INSERT INTO source (category, title, source_rank, status) "
+                "VALUES ('statute', 's', 'official_primary', 'approved') RETURNING id"
+            )
+        )
+        await session.commit()
+        return uuid.UUID(str(found.scalar_one()))
+
+
+async def _add_chunk(
+    factory: Factory,
+    source_id: uuid.UUID,
+    chunk_id: uuid.UUID,
+    *,
+    ref: str,
+    title: str,
+    body: str,
+    header: str | None = None,
+) -> None:
+    async with factory() as session:
+        await session.execute(
+            text(
+                "INSERT INTO chunk (id, category, parent_kind, parent_id, source_id, kind, "
+                "license, ordinal, char_start, char_end, header, text, text_hash, title, ref) "
+                "VALUES (:id, 'statute', 'statute_article', gen_random_uuid(), :s, 'body', "
+                "'public', 0, 0, 5, :h, :t, 'h', :ti, :r)"
+            ),
+            {"id": chunk_id, "s": source_id, "h": header, "t": body, "ti": title, "r": ref},
+        )
+        await session.commit()
+
+
+async def _refs(factory: Factory, q: str) -> list[str | None]:
+    async with factory() as session:
+        found = await search_kb(session, None, q=q, unreviewed_bands=())
+    return [r.ref for r in found.results]
+
+
+async def test_a_title_word_ranks_before_a_body_only_match(kb_factory: Factory) -> None:
+    source = await _rank_source(kb_factory)
+    await _add_chunk(
+        kb_factory,
+        source,
+        LOSER,
+        ref="9 m.1",
+        title="Konu A",
+        body="Fazla çalışma ücreti hakkında.",
+    )
+    await _add_chunk(
+        kb_factory, source, WINNER, ref="9 m.2", title="Fazla çalışma", body="Başka bir konu."
+    )
+    assert await _refs(kb_factory, "fazla çalışma") == ["9 m.2", "9 m.1"]
+
+
+async def test_a_question_with_the_article_number_finds_that_article_first(
+    kb_factory: Factory,
+) -> None:
+    source = await _rank_source(kb_factory)
+    body = "İşyeri bildirgesi ve sigortalı işe giriş bildirgesi verilmesi ceza idari para."
+    await _add_chunk(
+        kb_factory, source, uuid.UUID(int=1), ref="5510 m.11", title="5510 m.11", body=body
+    )
+    await _add_chunk(
+        kb_factory, source, uuid.UUID(int=2), ref="5510 m.12", title="5510 m.12", body=body
+    )
+    await _add_chunk(
+        kb_factory,
+        source,
+        uuid.UUID(int=4),
+        ref="5510 m.102",
+        title="5510 m.102 · İdari para cezaları",
+        body="Bildirge verilmezse ceza uygulanır.",
+    )
+    await _add_chunk(
+        kb_factory,
+        source,
+        uuid.UUID(int=3),
+        ref="4857 m.102",
+        title="4857 m.102",
+        body="Başka kanun.",
+    )
+    assert (await _refs(kb_factory, "5510 102. madde"))[0] == "5510 m.102"
+    got = await _refs(kb_factory, "5510 102. Maddesine göre işyeri bildirgesi ceza nedir")
+    assert got[0] == "5510 m.102"
+
+
+async def test_a_long_generic_chunk_does_not_beat_a_short_exact_one(kb_factory: Factory) -> None:
+    source = await _rank_source(kb_factory)
+    sparse = "işçi işveren sözleşme fesih süre ücret izin iş yeri çalışma saat hafta gün " * 4
+    filler = " ".join([f"{sparse} kıdem tazminatı ihbar tazminatı"] * 6)
+    await _add_chunk(kb_factory, source, LOSER, ref="x m.1", title="Genel", body=filler)
+    await _add_chunk(
+        kb_factory,
+        source,
+        WINNER,
+        ref="x m.2",
+        title="Kısa",
+        body="Kıdem tazminatı ihbar tazminatı.",
+    )
+    assert (await _refs(kb_factory, "kıdem tazminatı ihbar tazminatı"))[0] == "x m.2"
+
+
+async def test_more_matched_words_beat_one_repeated_word(kb_factory: Factory) -> None:
+    source = await _rank_source(kb_factory)
+    await _add_chunk(kb_factory, source, LOSER, ref="y m.1", title="A", body="işçi " * 10)
+    await _add_chunk(
+        kb_factory, source, WINNER, ref="y m.2", title="B", body="işçi ücret izin konu"
+    )
+    assert (await _refs(kb_factory, "işçi ücret izin"))[0] == "y m.2"
+
+
+async def test_words_the_dictionary_drops_do_not_count_in_the_share_found(
+    kb_factory: Factory,
+) -> None:
+    # "diye" and "belki" make no lexeme, so they can match nothing. If they counted, the share
+    # found would be 1/3 for both chunks alike; the order must not depend on them, and the
+    # chunk with both real words still comes first.
+    source = await _rank_source(kb_factory)
+    await _add_chunk(kb_factory, source, LOSER, ref="w m.1", title="A", body="ücret ücret ücret")
+    await _add_chunk(kb_factory, source, WINNER, ref="w m.2", title="B", body="ücret izin")
+    assert (await _refs(kb_factory, "ücret izin diye belki"))[0] == "w m.2"
+    assert await _refs(kb_factory, "ücret izin diye belki") == await _refs(kb_factory, "ücret izin")
+
+
+async def test_the_trigger_follows_ref_title_and_header(kb_factory: Factory) -> None:
+    source = await _rank_source(kb_factory)
+    await _add_chunk(
+        kb_factory, source, LOSER, ref="z m.1", title="Eski", body="gövde", header="başlık"
+    )
+    async with kb_factory() as session:
+        await session.execute(text("UPDATE chunk SET title = 'Yeni ad', header = 'yeniüstbilgi'"))
+        await session.commit()
+        tsv = (await session.execute(text("SELECT tsv::text FROM chunk"))).scalar_one()
+    assert "'ad':" in tsv and "'yeniustbilgi':10B" in tsv
+    assert "'eski'" not in tsv

@@ -737,3 +737,60 @@ def test_the_journal_scan_migration_rejects_bad_rows_and_downgrades_to_0018(
         command.upgrade(alembic_config, "head")
         asyncio.run(run("DELETE FROM journal_scan RETURNING 1"))
         asyncio.run(run("DELETE FROM ingest_job RETURNING 1"))
+
+
+def _sql(url: str, statement: str) -> list[tuple[Any, ...]]:
+    async def run() -> list[tuple[Any, ...]]:
+        engine = make_engine(url)
+        try:
+            async with engine.begin() as connection:
+                result = await connection.execute(text(statement))
+                return [tuple(r) for r in result] if result.returns_rows else []
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(run())
+
+
+def test_the_chunk_tsv_migration_recomputes_in_batches_and_downgrades_to_0020(
+    alembic_config: Config, database_url: str
+) -> None:
+    # More rows than one batch (5000), so the loop crosses a batch boundary.
+    rows = 5003
+    command.upgrade(alembic_config, "head")
+    _sql(database_url, "TRUNCATE source CASCADE")
+    _sql(
+        database_url,
+        "WITH s AS (INSERT INTO source (category, title, source_rank, status) "
+        "VALUES ('statute', 's', 'official_primary', 'approved') RETURNING id) "
+        "INSERT INTO chunk (category, parent_kind, parent_id, source_id, kind, license, ordinal, "
+        "char_start, char_end, text, text_hash, title, ref) SELECT 'statute', 'statute_article', "
+        f"gen_random_uuid(), s.id, 'body', 'public', g, 0, 5, 'gövde sözü', 'h' || g, 'Ceza', "
+        f"'5510 m.102' FROM s, generate_series(1, {rows}) AS g",
+    )
+    new = "'102':6A '5510':1A,4A 'ceza':3A,7A 'govde':8 'm.102':2A 'madde':5A 'soz':9"
+    old = "'govde':1 'soz':2"
+
+    def count(tsv: str) -> list[tuple[Any, ...]]:
+        # Escaped colons: a tsvector literal's ":6A" must not be read as a bind parameter.
+        literal = tsv.replace("'", "''").replace(":", "\\:")
+        return _sql(database_url, f"SELECT count(*) FROM chunk WHERE tsv::text = '{literal}'")
+
+    try:
+        assert count(new) == [(rows,)]
+        command.downgrade(alembic_config, "0020")
+        assert count(old) == [(rows,)]
+        assert not _sql(database_url, "SELECT 1 FROM pg_proc WHERE proname = 'chunk_tsv'")
+        # The old trigger follows the text only.
+        _sql(database_url, "UPDATE chunk SET text = 'başka söz' WHERE ordinal = 1")
+        assert _sql(database_url, "SELECT tsv::text FROM chunk WHERE ordinal = 1") == [
+            ("'baska':1 'soz':2",)
+        ]
+    finally:
+        command.upgrade(alembic_config, "head")
+    # The row edited under the old trigger is recomputed too: new weights, its new body.
+    assert count(new) == [(rows - 1,)]
+    assert _sql(database_url, "SELECT tsv::text FROM chunk WHERE ordinal = 1") == [
+        ("'102':6A '5510':1A,4A 'baska':8 'ceza':3A,7A 'm.102':2A 'madde':5A 'soz':9",)
+    ]
+    _sql(database_url, "TRUNCATE source CASCADE")
