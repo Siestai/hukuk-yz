@@ -70,10 +70,15 @@ from hukuk_models.chat import (
 # the template does not have, a quote not in the text read, an "-iyor" form) is made once more
 # too, told all of it at once; then those rows drop.
 DRAFT_ATTEMPTS = 2
-# Hits of a free search that are read.
+# Hits of a free search that are read. Raised from 5 to 8 so that the sections of a genelge the
+# search finds are not crowded out by other categories; the per-source and total character budgets
+# (`sources.py`) are unchanged, and the parents these hits bring are capped by `PARENT_READS`.
 SEARCH_LIMIT = 8
 # The sections of a genelge named as a whole ("2020/8") that are read, of those the search finds.
 WHOLE_ACT_SECTIONS = 6
+# The parent sections read in one retrieval, whatever the number of hits: a parent is context, not a
+# source the template required, so it does not grow the read budget.
+PARENT_READS = WHOLE_ACT_SECTIONS
 
 STEP_LABELS = {
     "intake": "Olay kaydediliyor",
@@ -158,13 +163,15 @@ async def _read_parents(
     """The parent sections of the genelge sections `found` ("2.5.1.6": "2.5"), read whole. One
     that is already read (`have`, `found`) or was tried (`tried`, which this adds to), or cannot
     be read, is left out: a parent is read for the context it gives, it is not a source the
-    template required."""
+    template required. At most `PARENT_READS` are tried in all (`tried` counts them)."""
     seen = tried | {s.ref for s in [*have, *found]}
     parents = []
     for source in found:
         parent = parent_section(source.ref) if source.category == "admin_act" else None
         if parent is None or parent in seen:
             continue
+        if len(tried) >= PARENT_READS:
+            break
         seen.add(parent)
         tried.add(parent)
         read = await kb.read_section(parent, as_of)
@@ -204,8 +211,7 @@ async def _read_sections(
             sources.append(source)
     if whole_act and not sources:
         missing.insert(0, _missing(ref, "not_found"))
-    if whole_act:
-        sources += await _read_parents(kb, sources, as_of, tried)
+    sources += await _read_parents(kb, sources, as_of, tried)
     return sources, missing
 
 

@@ -86,6 +86,13 @@ def test_every_kunye_of_the_templates_maps() -> None:
         ("Sosyal Sigortalar ve Genel Sağlık Sigortası Kanunu m.11", ["5510 m.11"]),
         ("2020/8 sayılı genelge", ["2020/8"]),
         ("2018/38 genelgesi", ["2018/38"]),
+        ("4857 sayılı Kanun md. 18/A", ["4857 m.18/A"]),
+        ("2020/8 m.2.5 ne diyor", ["2020/8 m.2.5"]),
+        ("2020/8 sayılı genelgenin 2.5 maddesi", ["2020/8 m.2.5"]),
+        ("2020/8 sayılı genelge m.2.5.1.6", ["2020/8 m.2.5.1.6"]),
+        ("genelge 2020/8 madde 2.5", ["2020/8 m.2.5"]),
+        ("2020/8 sayılı genelge 2.5 kat", ["2020/8"]),
+        ("2020/8 sayılı genelge ve 4857 m.18", ["2020/8", "4857 m.18"]),
         ("SGK genelgesi 2020/8 gereği", ["2020/8"]),
         ("5510 m.102 ve 2020/8 sayılı SGK genelgesi", ["5510 m.102", "2020/8"]),
         ("5510 m.102 ve 5510 sayılı Kanunun 102. maddesi", ["5510 m.102"]),
@@ -151,6 +158,14 @@ def test_a_genelge_section_has_its_two_level_section_as_parent(
             DecisionKunye("9hd", "2016/28920", "2017/17860"),
         ),
         ("HGK E. 2019/1 K. 2020/2", DecisionKunye("hgk", "2019/1", "2020/2")),
+        (
+            "Yargıtay 9. Hukuk Dairesi E. 2016/28920 K. 2017/17860",
+            DecisionKunye("9hd", "2016/28920", "2017/17860"),
+        ),
+        (
+            "Hukuk Genel Kurulu E. 2019/1 K. 2020/2",
+            DecisionKunye("hgk", "2019/1", "2020/2"),
+        ),
         ("Yargıtay HGK, E. 2019/1 K. 2020/2, 01.02.2020", DecisionKunye("hgk", "2019/1", "2020/2")),
         ("İBK E. 2019/1 K. 2020/2", DecisionKunye("ibk", "2019/1", "2020/2")),
         (

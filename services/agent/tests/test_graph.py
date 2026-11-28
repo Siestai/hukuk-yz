@@ -29,6 +29,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from agent.api import Graph, RunRequest
 from agent.graph import build_graph
 from agent.kb import KbHit
+from agent.kunye import parent_section
 from agent.llm import Llm, Models, Tier
 from agent.llm_schemas import DraftOutput
 from agent.nodes import Deps
@@ -450,6 +451,7 @@ async def test_a_topic_with_all_facts_known_does_not_stop() -> None:
     # The sections of 2020/8 the template names for the reductions and for this act (işe giriş
     # bildirgesi), read whole; those of the other acts are not read. The parent of the section
     # the search found (2.1.1) is tried once, though two reads of the search find it.
+    # The first three are sources of the template; "2020/8 m.2.1" is a fourth read, the parent.
     assert kb.sections_read == ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.1.1", "2020/8 m.2.1"]
     assert answer.read_sources.admin_acts == 3
     assert [e.node for e in events if isinstance(e, StepEvent)] == [
@@ -586,9 +588,10 @@ async def test_a_section_named_in_the_must_read_is_shown_far_beyond_the_common_l
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
     assert "2020/8 m.2.8.1" not in state["unread"]
     assert len(state["rows"]) == 1
-    # The künye of the whole act reads at most six of the sections the search finds, each one
-    # at the common limit.
-    assert kb.sections_read[1:] == [f"2020/8 m.9.{n}" for n in range(6)]
+    # The parent of the named section (2.8) is tried first, though the knowledge base has none;
+    # then the künye of the whole act reads at most six of the sections the search finds, each
+    # one at the common limit.
+    assert kb.sections_read[1:] == ["2020/8 m.2.8"] + [f"2020/8 m.9.{n}" for n in range(6)]
     by_ref = {s["ref"]: s for s in state["read"]}
     assert len(by_ref["2020/8 m.9.0"]["passages"][0]["text"]) == MAX_SOURCE_CHARS
 
@@ -1492,12 +1495,22 @@ async def test_the_second_turn_of_ib_001_asks_nothing_the_first_question_gave() 
     assert not asked_second & given
 
 
+class _ChildOnlyKb(FakeKb):
+    """A knowledge base whose search never finds a section that is another one's parent (it can
+    still be read by its künye)."""
+
+    async def search(self, q, **kwargs):  # type: ignore[no-untyped-def]
+        found = await super().search(q, **kwargs)
+        parents = {parent_section(h.ref) for h in self.hits}
+        return [h for h in found if h.ref not in parents]
+
+
 async def test_the_parent_of_a_section_the_search_finds_is_read_once() -> None:
     sections = [
         _section("2020/8 m.2.5.1.6", "işyeri bildirgesi süresi"),
         _section("2020/8 m.2.5", "işyeri bildirgesi verme yükümlülüğü genel"),
     ]
-    kb = FakeKb([*labour_law_hits(), *sections])
+    kb = _ChildOnlyKb([*labour_law_hits(), *sections])
     graph = make_graph(Script(), kb)
     thread = unique_thread()
     await turn(graph, RunRequest(thread_id=thread, text="işyeri bildirgesi süresi nedir"))
@@ -1508,7 +1521,52 @@ async def test_the_parent_of_a_section_the_search_finds_is_read_once() -> None:
     refs = [s["ref"] for s in state["read"]]
     assert refs.count("2020/8 m.2.5") == 1
     assert "2020/8 m.2.5.1.6" in refs
-    assert kb.sections_read.count("2020/8 m.2.5") <= 1
+    assert kb.sections_read == ["2020/8 m.2.5"]
+
+
+async def test_the_parent_of_a_section_the_question_names_is_read_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from agent import nodes
+
+    monkeypatch.setattr(nodes, "make_plan", _plan_reading(("2020/8 m.2.5.1.6", "admin_act")))
+    kb = FakeKb(
+        [
+            *labour_law_hits(),
+            _section("2020/8 m.2.5.1.6", "işyeri bildirgesi süresi"),
+            _section("2020/8 m.2.5", "genel"),
+        ]
+    )
+    graph = make_graph(Script(), kb)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert kb.sections_read[:2] == ["2020/8 m.2.5.1.6", "2020/8 m.2.5"]
+    assert "2020/8 m.2.5" in [s["ref"] for s in state["read"]]
+
+
+async def test_parent_reads_stay_within_their_cap_whatever_the_number_of_hits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from agent import nodes
+
+    monkeypatch.setattr(nodes, "make_plan", _plan_reading(("2020/8 m.2.8.1", "admin_act")))
+    children = [_section(f"2020/8 m.{n}.1.1", "bildirge süresi nedir") for n in range(3, 11)]
+    parents = [_section(f"2020/8 m.{n}.1", "bildirge süresi genel") for n in range(3, 11)]
+    kb = _ChildOnlyKb(
+        [*labour_law_hits(), _section("2020/8 m.2.8.1", "bildirge"), *children, *parents]
+    )
+    graph = make_graph(Script(), kb)
+    thread = unique_thread()
+    await turn(graph, RunRequest(thread_id=thread, text="bildirge süresi nedir"))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    parent_reads = [r for r in kb.sections_read if r.count(".") == 2 and r != "2020/8 m.2.8.1"]
+    assert 0 < len(parent_reads) <= nodes.PARENT_READS
 
 
 async def test_a_kunye_named_in_the_question_is_a_must_read() -> None:
