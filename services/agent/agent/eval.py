@@ -19,7 +19,7 @@ import json
 import math
 import sys
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -33,7 +33,7 @@ from pydantic_ai.messages import ModelResponse
 from agent import llm as llm_module
 from agent.api import Graph, RunRequest, turn_events
 from agent.graph import build_graph
-from agent.kb import HttpKbClient, KbClient, KbHit, KbMatch, Unreadable
+from agent.kb import GROUP_CATEGORIES, Domain, HttpKbClient, KbClient, KbHit, KbMatch, Unreadable
 from agent.llm import Llm, Models, Tier, _model_name
 from agent.llm_schemas import IntakeOutput
 from agent.nodes import Deps
@@ -43,6 +43,7 @@ from agent.trace import NodeRecord, Trace, Tracing, current_record
 from hukuk_models.chat import (
     Answer,
     AnswerEvent,
+    CitationCategory,
     CitationRef,
     Clarification,
     ClarificationAnswer,
@@ -132,6 +133,23 @@ class FixtureKb:
             and rank(h) > 0
         ]
         return sorted(found, key=rank, reverse=True)[:limit]
+
+    async def search_grouped(
+        self,
+        q: str,
+        *,
+        quotas: Mapping[CitationCategory, int],
+        as_of: date | None = None,
+        domain: Domain | None = None,
+    ) -> list[KbHit]:
+        """Per-category quotas over the fixtures; they carry no domain, so `domain` is ignored."""
+        found: list[KbHit] = []
+        for category in GROUP_CATEGORIES:
+            if quotas.get(category, 0) > 0:
+                found += await self.search(
+                    q, categories=[category], as_of=as_of, limit=quotas[category]
+                )
+        return found
 
     async def read_article(self, ref: str, as_of: date) -> list[KbHit]:
         return await self.search(ref, categories=["statute"], as_of=as_of)

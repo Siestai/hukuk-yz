@@ -8,9 +8,10 @@ from typing import Any
 import pytest
 from agent_fakes import M18_1, M18_4, hit, row
 
-from agent.holding import Verified, verify_rows
+from agent.holding import CHARS_PER_TOKEN, Verified, verify_rows
 from agent.llm_schemas import HoldingDraft
-from agent.sources import as_read_source
+from agent.sources import ReadSource, as_read_source, citation
+from hukuk_models.chat import HoldingResult, HoldingRow
 
 READ = [
     s
@@ -446,3 +447,184 @@ def test_a_listed_verdict_form_is_a_conclusion(value: str) -> None:
     rows, dropped, _, _ = verify({**row("statute:4857:m18", M18_4), "fact_value": value})
 
     assert (rows, dropped) == ([], {"conclusion": 1})
+
+
+def _holding_row(
+    source_id: str, quote: str, *, condition: str = "Şart", result: HoldingResult = "met"
+) -> HoldingRow:
+    source = next(s for s in READ if s.source_id == source_id)
+    return HoldingRow(
+        condition=condition,
+        condition_quote=quote,
+        citation=citation(source, quote=quote),
+        fact_value=None,
+        result=result,
+    )
+
+
+def test_the_union_of_two_drafts_has_each_row_once_and_the_correction_first() -> None:
+    from agent.holding import union_verified
+
+    mended = _holding_row("statute:4857:m18", M18_1, condition="Düzeltilmiş şart")
+    same = _holding_row("statute:4857:m18", M18_1.replace(" ", "  "), condition="Şart")
+    other = _holding_row("statute:4857:m18", M18_4)
+    first = Verified([same, other], {}, 0, [])
+    second = Verified([mended], {"quote_not_found": 1}, 0, [])
+
+    union = union_verified(first, second)
+
+    # The same source and quote is one row (spacing aside); the correction's wording wins.
+    assert [r.condition for r in union.rows] == ["Düzeltilmiş şart", "Şart"]
+    assert [r.condition_quote for r in union.rows] == [M18_1, M18_4]
+    assert union.dropped_by == {"quote_not_found": 1}
+
+
+def test_a_correction_that_has_no_valid_row_keeps_the_rows_of_the_first_draft() -> None:
+    from agent.holding import union_verified
+
+    first = Verified([_holding_row("statute:4857:m18", M18_1)], {}, 0, [])
+
+    union = union_verified(first, Verified([], {"quote_not_found": 2}, 0, []))
+
+    assert len(union.rows) == 1
+
+
+def _source(ref: str, category: str, chars: int, source_id: str | None = None) -> ReadSource:
+    found = as_read_source(hit(source_id or ref, ref, ref, "x" * chars, category=category))
+    assert found is not None
+    return found
+
+
+def test_the_holding_input_is_in_the_order_must_read_statute_genelge_decision() -> None:
+    from agent.holding import holding_input
+    from agent.topics import SourceRef
+
+    read = [
+        _source("9. HD E.2016/1 K.2017/2", "decision", 100),
+        _source("2020/8 m.3.1", "admin_act", 100),
+        _source("4857 m.99", "statute", 100),
+        _source("4857 m.18", "statute", 100),
+        _source("2020/8 m.2.1", "admin_act", 100),
+    ]
+    required = [SourceRef(ref="2020/8 m.2.1", category="admin_act")]
+
+    shown = holding_input(read, required)
+
+    assert [s.ref for s in shown.sources] == [
+        "2020/8 m.2.1",
+        "4857 m.99",
+        "4857 m.18",
+        "2020/8 m.3.1",
+        "9. HD E.2016/1 K.2017/2",
+    ]
+    assert shown.cut == []
+    assert shown.tokens == 500 // CHARS_PER_TOKEN
+
+
+def test_a_source_over_its_limit_is_cut_and_the_cut_is_recorded() -> None:
+    from agent.holding import HOLDING_FREE_CHARS, HOLDING_MUST_READ_CHARS, Cut, holding_input
+    from agent.topics import SourceRef
+
+    read = [
+        _source("4857 m.18", "statute", HOLDING_MUST_READ_CHARS + 500),
+        _source("4857 m.99", "statute", HOLDING_FREE_CHARS + 500),
+    ]
+
+    shown = holding_input(read, [SourceRef(ref="4857 m.18", category="statute")])
+
+    assert shown.cut == [
+        Cut("4857 m.18", "statute", HOLDING_MUST_READ_CHARS + 500, HOLDING_MUST_READ_CHARS),
+        Cut("4857 m.99", "statute", HOLDING_FREE_CHARS + 500, HOLDING_FREE_CHARS),
+    ]
+    assert [sum(len(p.text) for p in s.passages) for s in shown.sources] == [
+        HOLDING_MUST_READ_CHARS,
+        HOLDING_FREE_CHARS,
+    ]
+
+
+def test_when_the_total_runs_out_the_last_in_order_are_cut_first() -> None:
+    from agent.holding import (
+        HOLDING_FREE_CHARS,
+        HOLDING_INPUT_CHARS,
+        HOLDING_INPUT_TOKENS,
+        HOLDING_MUST_READ_CHARS,
+        holding_input,
+    )
+    from agent.topics import SourceRef
+
+    required = [
+        _source(f"4857 m.{n}", "statute", HOLDING_MUST_READ_CHARS, f"req{n}") for n in range(1, 6)
+    ]
+    # 5 required sources use 75k of the 90k; the free ones of 4k want 28k: three fit, the fourth
+    # is cut to what is left (3k), the rest go.
+    free = [
+        _source(f"2020/8 m.{n}", "admin_act", HOLDING_FREE_CHARS, f"adm{n}") for n in range(1, 6)
+    ] + [
+        _source("9. HD E.2016/1 K.2017/2", "decision", HOLDING_FREE_CHARS),
+        _source("9. HD E.2016/3 K.2017/4", "decision", HOLDING_FREE_CHARS),
+    ]
+    must_read = [SourceRef(ref=f"4857 m.{n}", category="statute") for n in range(1, 6)]
+
+    shown = holding_input([*free, *required], must_read)
+
+    total = sum(sum(len(p.text) for p in s.passages) for s in shown.sources)
+    assert total <= HOLDING_INPUT_CHARS
+    assert shown.tokens <= HOLDING_INPUT_TOKENS
+    kept = [s.ref for s in shown.sources]
+    assert kept[:5] == [f"4857 m.{n}" for n in range(1, 6)]
+    assert kept[5:] == ["2020/8 m.1", "2020/8 m.2", "2020/8 m.3", "2020/8 m.4"]
+    assert [(c.ref, c.after) for c in shown.cut] == [
+        ("2020/8 m.4", 3_000),
+        ("2020/8 m.5", 0),
+        ("9. HD E.2016/1 K.2017/2", 0),
+        ("9. HD E.2016/3 K.2017/4", 0),
+    ]
+    assert shown.tokens == HOLDING_INPUT_TOKENS
+
+
+def test_a_quote_that_contains_the_other_is_the_same_row_and_the_correction_wins() -> None:
+    from agent.holding import union_verified
+
+    longer = _holding_row("statute:4857:m18", M18_1, condition="Düzeltilmiş şart")
+    shorter_quote = " ".join(M18_1.split()[:-1])
+    shorter = _holding_row("statute:4857:m18", shorter_quote, condition="Şart")
+    assert shorter.condition_quote != longer.condition_quote
+
+    union = union_verified(Verified([shorter], {}, 0, []), Verified([longer], {}, 0, []))
+
+    assert [r.condition for r in union.rows] == ["Düzeltilmiş şart"]
+
+
+def test_required_sources_that_alone_exceed_the_total_share_it_and_the_free_ones_go() -> None:
+    from agent.holding import HOLDING_INPUT_CHARS, HOLDING_MUST_READ_CHARS, holding_input
+    from agent.topics import SourceRef
+
+    required = [
+        _source(f"4857 m.{n}", "statute", HOLDING_MUST_READ_CHARS, f"req{n}") for n in range(1, 15)
+    ]
+    free = [_source("2020/8 m.1", "admin_act", 4_000, "adm1")]
+    must_read = [SourceRef(ref=f"4857 m.{n}", category="statute") for n in range(1, 15)]
+
+    shown = holding_input([*free, *required], must_read)
+
+    assert shown.left_out == []
+    assert [s.ref for s in shown.sources] == [f"4857 m.{n}" for n in range(1, 15)]
+    assert sum(sum(len(p.text) for p in s.passages) for s in shown.sources) <= HOLDING_INPUT_CHARS
+    assert any(c.ref == "2020/8 m.1" and c.after == 0 for c in shown.cut)
+    assert all(c.after > 0 for c in shown.cut if c.category == "statute")
+
+
+def test_a_required_source_with_no_room_at_all_is_listed_as_left_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import agent.holding as holding
+    from agent.topics import SourceRef
+
+    monkeypatch.setattr(holding, "HOLDING_INPUT_CHARS", 2_500)
+    required = [_source(f"4857 m.{n}", "statute", 5_000, f"req{n}") for n in range(1, 5)]
+    must_read = [SourceRef(ref=f"4857 m.{n}", category="statute") for n in range(1, 5)]
+
+    shown = holding.holding_input(required, must_read)
+
+    assert [s.ref for s in shown.sources] == ["4857 m.1", "4857 m.2"]
+    assert shown.left_out == ["4857 m.3", "4857 m.4"]

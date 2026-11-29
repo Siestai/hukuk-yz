@@ -12,6 +12,7 @@ from typing import Annotated, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from agent.kb import Domain
 from agent.kunye import admin_act_section
 from hukuk_models.chat import CitationCategory, InputKind
 
@@ -121,6 +122,9 @@ class Topic(TopicModel):
     # Tells the intake model what the topic covers.
     description: str
     facts: list[TopicFact]
+    # The field of law of the topic, when it is one: a decision search is limited to it (task 25c).
+    # Set for the social security templates; unset, decisions of every field are searched.
+    domain: Domain | None = None
     # The fact whose date is the event date (md. 4), if the topic has one.
     event_date_fact: str | None = None
     must_read: list[MustRead] = []

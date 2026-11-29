@@ -8,6 +8,7 @@
 #   olmaktan çıkarmaktadır (nodes.retrieve -> gate unread_source). Karar teyit edilip KB'ye
 #   yüklendiğinde basis ve must_read'e geri eklenir.
 id: hizmet_tespiti
+domain: sosyal_guvenlik
 title: Hizmet tespiti ve geriye dönük hizmet
 description: >-
   Bildirilmemiş veya eksik bildirilmiş sigortalı çalışmanın tespiti: mahkeme ilamı yolu (5510 m.86/9,

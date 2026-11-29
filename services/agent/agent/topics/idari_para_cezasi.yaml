@@ -11,6 +11,7 @@
 # durumuna göredir (2020/8 m.2.5); bu dalda ek olgu sorulmaz, indirim sorulursa cevap kuralı
 # koşullu yazar. Olgu vermeyen kural sorusunda hiçbir soru sorulmaz (facts.is_rule_question).
 id: idari_para_cezasi
+domain: sosyal_guvenlik
 title: SGK idari para cezası ve indirimler
 description: >-
   5510 m.102 kapsamındaki idari para cezaları: belgenin kendiliğinden verilmesi indirimi (m.102/2),

@@ -11,6 +11,7 @@
 # dayanak ve must_read olarak kullanılmamıştır. SSİY, 2013/11 ve 2020/20 Genelgeleri KB'de
 # yoktur; vaka dosyalarında missing_in_kb altında listelenmiştir.
 id: sgk_bildirim_prim
+domain: sosyal_guvenlik
 title: SGK bildirimleri, eksik gün ve prim ödeme gün sayısı
 description: >-
   4/a sigortalılarının Kuruma bildirimi: sigortalı işe giriş bildirgesinin verilme süresi ve

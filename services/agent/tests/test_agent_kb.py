@@ -67,6 +67,50 @@ async def test_no_filter_is_sent_when_none_is_given() -> None:
     assert set(seen[0].url.params) == {"q", "limit"}
 
 
+async def test_a_grouped_search_sends_the_quotas_and_the_domain() -> None:
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=BODY)
+
+    hits = await client(httpx.MockTransport(handle)).search_grouped(
+        "4857 m.18",
+        quotas={"statute": 3, "decision": 1},
+        as_of=date(2026, 10, 3),
+        domain="sosyal_guvenlik",
+    )
+
+    params = seen[0].url.params
+    assert params["group_by_category"] == "true"
+    # A category with no quota is sent as 0: the server's own default is not used.
+    assert (params["limit_statute"], params["limit_admin_act"], params["limit_decision"]) == (
+        "3",
+        "0",
+        "1",
+    )
+    assert (params["as_of"], params["domain"]) == ("2026-10-03", "sosyal_guvenlik")
+    assert "limit" not in params
+    assert [h.source_id for h in hits] == ["statute:4857:m18"]
+
+
+async def test_a_grouped_search_without_a_domain_sends_none() -> None:
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"results": []})
+
+    await client(httpx.MockTransport(handle)).search_grouped("q", quotas={"statute": 2})
+    assert set(seen[0].url.params) == {
+        "q",
+        "group_by_category",
+        "limit_statute",
+        "limit_admin_act",
+        "limit_decision",
+    }
+
+
 @pytest.mark.parametrize(
     "response",
     [

@@ -2,6 +2,7 @@
 pure module (facts, plan, holding, gate) or a model, asks the knowledge base, and writes the
 result back. The legal rules live in those modules, not here."""
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -33,7 +34,14 @@ from agent.gate import (
     progressive_in,
     progressive_sentences,
 )
-from agent.holding import Verified, holding_feedback, verify_rows
+from agent.holding import (
+    CHARS_PER_TOKEN,
+    Verified,
+    holding_feedback,
+    holding_input,
+    union_verified,
+    verify_rows,
+)
 from agent.insufficient import source_gap
 from agent.kb import KbClient, Unreadable
 from agent.kunye import admin_act_section, mapped, parent_section
@@ -74,6 +82,14 @@ DRAFT_ATTEMPTS = 2
 # search finds are not crowded out by other categories; the per-source and total character budgets
 # (`sources.py`) are unchanged, and the parents these hits bring are capped by `PARENT_READS`.
 SEARCH_LIMIT = 8
+# The sources a query's free search adds to the read, over all queries (task 25c; before it,
+# IB-001 read 40 of them and the holding map got 53 sources). What the template requires
+# (`must_read`) and what the question names by künye are read first and do not count; a free hit
+# on a source already read costs nothing either. The per-type quotas of one query are in `plan.py`.
+# The cap is split per source type, so the raw-question query (the first, and the one that finds
+# most) cannot starve the topic queries after it; within a type the read order is kept.
+FREE_PER_CATEGORY = 5
+FREE_SEARCH_SOURCES = 3 * FREE_PER_CATEGORY
 # The sections of a genelge named as a whole ("2020/8") that are read, of those the search finds.
 WHOLE_ACT_SECTIONS = 6
 # The parent sections read in one retrieval, whatever the number of hits: a parent is context, not a
@@ -384,6 +400,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 state["question"],
                 CaseFacts.model_validate(state["facts"]),
                 deps.today(),
+                rule_question=state.get("rule_question", False),
             )
             rec.output = {"as_of": made.as_of, "must_read": [r.ref for r in made.must_read]}
             return {"plan": made.model_dump(mode="json")}
@@ -407,9 +424,24 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     named |= {s.source_id for s in sources}
                 missing += [m for m in not_read if m not in missing]
                 read = merge(read, sources)
+            free: dict[str, ReadSource] = {}
             for query in made.queries:
-                hits = await deps.kb.search(query, as_of=made.as_of, limit=SEARCH_LIMIT)
-                found = [s for h in hits if (s := as_read_source(h)) is not None]
+                hits = await deps.kb.search_grouped(
+                    query, quotas=made.quotas, as_of=made.as_of, domain=made.domain
+                )
+                have = {s.source_id for s in read}
+                found = []
+                for source in (as_read_source(h) for h in hits):
+                    if source is None:
+                        continue
+                    if source.source_id not in have | free.keys():
+                        if (
+                            sum(f.category == source.category for f in free.values())
+                            >= FREE_PER_CATEGORY
+                        ):
+                            continue
+                        free[source.source_id] = source
+                    found.append(source)
                 read = merge(read, found)
                 read = merge(
                     read, await _read_parents(deps.kb, found, made.as_of, tried_parents, read)
@@ -430,6 +462,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     missing.append(_missing(ref.ref, "truncated"))
             rec.output = {
                 "read": [s.ref for s in read],
+                "free_search": dict(Counter(s.category for s in free.values())),
+                "free_search_cap": FREE_SEARCH_SOURCES,
                 "unreviewed": [
                     {"ref": s.ref, "band": s.band} for s in read if s.review_status == "analyzed"
                 ],
@@ -441,12 +475,16 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         topic = get_topic(state["topic"])
         facts = CaseFacts.model_validate(state["facts"])
         read = [ReadSource.model_validate(s) for s in state["read"]]
-        applied_on = Plan.model_validate(state["plan"]).as_of
+        plan_made = Plan.model_validate(state["plan"])
+        applied_on = plan_made.as_of
+        # The model is shown, and its rows are checked against, the sources within the budget.
+        shown_to_model = holding_input(read, plan_made.must_read)
         async with trace().node("holding_map", {"sources": len(read)}) as rec:
             _step("holding_map")
             verified = Verified([], {}, 0, [])
             feedback: list[str] = []
-            if read:
+            first_rows = 0
+            if shown_to_model.sources:
 
                 async def made(feedback: list[str]) -> HoldingDraft:
                     return await deps.llm.run(
@@ -454,15 +492,25 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                         HoldingDraft,
                         prompts.HOLDING_INSTRUCTIONS,
                         prompts.holding_prompt(
-                            topic, facts, read, question=state["question"], feedback=feedback
+                            topic,
+                            facts,
+                            shown_to_model.sources,
+                            question=state["question"],
+                            feedback=feedback,
                         ),
                     )
 
                 draft = await made([])
-                # Corrected once; the rows that still fail drop below.
-                if feedback := holding_feedback(draft, read, applied_on, facts):
+                verified = verify_rows(draft, shown_to_model.sources, applied_on, facts=facts)
+                first_rows = len(verified.rows)
+                # Corrected once; the rows that still fail drop below. The correction adds to the
+                # rows of the first draft and cannot take one away.
+                if feedback := holding_feedback(draft, shown_to_model.sources, applied_on, facts):
                     draft = await made(feedback)
-                verified = verify_rows(draft, read, applied_on, facts=facts)
+                    verified = union_verified(
+                        verified,
+                        verify_rows(draft, shown_to_model.sources, applied_on, facts=facts),
+                    )
             dropped = sum(verified.dropped_by.values())
             rec.output = {
                 "rows": len(verified.rows),
@@ -470,6 +518,14 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "dropped_by": verified.dropped_by,
                 "dropped_rows": [d.trace for d in verified.dropped_rows],
                 "corrected": bool(feedback),
+                "first_draft_rows": first_rows,
+                "sources_shown": len(shown_to_model.sources),
+                "input_tokens_est": shown_to_model.tokens,
+                "left_out": shown_to_model.left_out,
+                "cut": [
+                    {"ref": c.ref, "category": c.category, "before": c.before, "after": c.after}
+                    for c in shown_to_model.cut
+                ],
             }
             update: dict[str, Any] = {
                 "rows": _dumps(list(verified.rows)),
@@ -479,6 +535,18 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     "subs_dropped": verified.subs_dropped,
                 },
             }
+            if shown_to_model.left_out:
+                # A required source with no room in the holding input was not read for the rows:
+                # the answer is flagged source-insufficient, not only traced.
+                unread = list(state["unread"])
+                missing: list[Any] = list(state.get("missing", []))
+                for ref in shown_to_model.left_out:
+                    if ref not in unread:
+                        unread.append(ref)
+                    if (m := _missing(ref, "truncated")) not in missing:
+                        missing.append(m)
+                update["unread"] = unread
+                update["missing"] = missing
             if deps.keep_dropped_text:
                 update["dropped_text"] = [
                     {
@@ -596,6 +664,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             }
             rec.output = {k: v for k, v in gate.items() if k != "issues"}
             rec.output["issue_counts"] = issue_counts
+            # The draft sees every source read, unbudgeted in v1 (docs/tasks/25, "draft input
+            # budget: follow-up"); its size is traced next to the holding input's.
+            draft_chars = sum(len(p.text) for s in read for p in s.passages)
+            rec.output["input_chars"] = draft_chars
+            rec.output["input_tokens_est"] = draft_chars // CHARS_PER_TOKEN
             gap = answer.source_gap
             return {
                 "answer": answer.model_dump(mode="json"),
