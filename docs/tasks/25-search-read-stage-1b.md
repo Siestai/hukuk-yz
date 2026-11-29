@@ -15,10 +15,10 @@ Bugünkü ölçü (`app.eval.retrieval`) tek sayı veriyor: kalabalığı, okuna
 ## Kapsam (üç PR, sırayla merge)
 
 ### 25a (PR-A): ölçümü onar, davranış değişikliği yok
-1. `python -m app.eval.retrieval`: tarih verir (varsayılan bugün), künye başına tek sonuç sayar; tür başına R@5, R@10, MRR; "okunamayan beklenti" sayısı (beklenen madde/bölüm high+medium bantta değilse); ilk 10'un tür dağılımı; `--category` ve `--per-category` seçenekleri; `--json PATH` çıktısı.
-2. `matches` genelge (`admin_act`, ref + bölüm önek kuralı) beklentisini destekler (24c'de eklendiyse korunur).
-3. Testler: saf `recall`, `mrr`, tür ayrımı, okunamayan sayımı.
-4. Kabul: canlıda bugünkü ayarla R@10 0,074 ± 0,01, okunamayan beklenti 9/42 civarı, tür içi kanun R@10 0,50 ± 0,03 raporlanır (sonuç `eval/results/2026-11-29-retrieval-t25a.md`).
+- [x] 1. `python -m app.eval.retrieval`: tarih verir (varsayılan bugün), künye başına tek sonuç sayar; tür başına R@5, R@10, MRR; "okunamayan beklenti" sayısı (beklenen madde/bölüm high+medium bantta değilse); ilk 10'un tür dağılımı; `--category` ve `--per-category` seçenekleri; `--json PATH` çıktısı.
+- [x] 2. `matches` genelge (`admin_act`, ref + bölüm önek kuralı) beklentisini destekler (24c'de eklendiyse korunur).
+- [x] 3. Testler: saf `recall`, `mrr`, tür ayrımı, okunamayan sayımı (+ `expectation_status` DB testleri, `_run` / `main` testleri).
+- [ ] 4. Kabul (canlı koşu merge sonrası yapılır: `eval/results/2026-11-29-retrieval-t25a.md` canlı koşudan sonra eklenir): canlıda bugünkü ayarla R@10 0,074 ± 0,01, okunamayan beklenti 9/42 civarı, tür içi kanun R@10 0,50 ± 0,03 raporlanır (sonuç `eval/results/2026-11-29-retrieval-t25a.md`).
 
 ### 25b (PR-B): tür başına arama + karar alanı
 1. `/kb/search?group_by_category=true`: her tür (statute, admin_act, decision) kendi filtresiyle aranır (TM + vektör, ağırlıklı RRF TM:vektör 1:3, tür başına aday 200), cevapta tür başına ayrı liste ve tür başına `limit_<cat>` kotası. Künye başına tek sonuç (aynı madde/bölüm/kararın en iyi parçası). Varsayılan (tek liste) davranış değişmez.

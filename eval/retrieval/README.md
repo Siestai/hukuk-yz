@@ -21,7 +21,8 @@ Needs `DATABASE_URL`, an index built by `python -m app.loaders.chunks` and `OPEN
 query is embedded). Run it against the live index, with the live `KB_TEST_SOURCE_BANDS` setting.
 
 The first lines are the old report (task 14): recall@5 and recall@10 per question averaged over the
-questions, then the misses at 10. Below it comes the report of task 25a:
+questions, then the misses at 10. These lines are over the raw, uncollapsed results, so they are not
+comparable with the collapsed metrics below nor with older recall@5/10 reports. Below it comes the report of task 25a:
 
 - `--as-of` (default today) is the day the law is read on: the search returns the statute version
   in force then, as the agent's search does. (Before 25a the eval had no date and old versions of an

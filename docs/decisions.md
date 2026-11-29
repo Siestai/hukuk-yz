@@ -353,3 +353,9 @@
 - **Olay tarihi:** olay tarihi olayın kendi tarihidir (fesih, ölüm, kaza, tespit, ceza, başvuru); işe giriş, ilk sigortalılık veya statü değişikliği tarihi olay tarihi sayılmaz. Karar kodda verilir (`facts.py`), prompt'ta değil: uygulanacak kanun sürümünü model belirleyemez (md. 4). Anahtar sözcükler sözcük başından eşleşir ("dava" ≠ "davalı"); "işe giriş bildirgesi" başlangıçtır.
 - **Kullanıcının verdiği olgu:** model sessizce "bilinmiyor" yazarsa önceki tur olgusu silinmez; yalnız kullanıcının kendi sözü siler ("bilmiyorum", "tarihi yok"). Mesajın başka yerindeki "yok" ("ihbar öneli yok") silmez.
 - **Kural sorusu:** olgu vermeyen ve kuralın kendisini soran soruya (ceza, kanun, madde, dayanak anılan "nedir" / "ne kadar", ya da "dayanağı", "hangi madde") soru sorulmaz; cevap kuraldır, olguya bağlı dallar koşullu yazılır (İbrahim, IB-002). Hesap sorusu ("kıdem tazminatı hesabım ne kadar") kural sorusu değildir; eksik olguları sorulur.
+
+### 2026-11-29 — Görev 25a: arama ölçümü (Themis)
+
+- **Olay tarihi (as-of):** eval artık bir tarihle (varsayılan bugün) arar; ajanın aramasındaki gibi o gün yürürlükteki sürüm döner. Önceden tarihsiz olduğundan bir maddenin eski sürümleri listeyi dolduruyordu.
+- **Künye başına tek sonuç:** aynı tür ve `ref`'in en iyi sıradaki sonucu sayılır; sonraki parçalar ve sürümler atılır (`ref`'i boş olan sonuçlar ayrı sayılır). R@5/10/20 ve MRR bu listeden hesaplanır. Eski `recall@5/10` satırları ham sonuç üzerindedir; yeni ölçülerle karşılaştırılamaz.
+- **Okunabilir beklenti sayımı:** beklenen kaynak o gün aramanın döndürebildiği bandda değilse (`missing` / `not_readable`) "okunamayan beklenti" olarak ayrı raporlanır; tür içi metrikler yalnız okunabilir beklentileri sayar. Arama koduna dokunulmadı.

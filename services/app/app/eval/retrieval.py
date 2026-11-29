@@ -27,6 +27,9 @@ from app.db import make_engine, make_session_factory
 from app.embeddings import make_embedder
 from app.models.chunk import Chunk
 from app.models.common import Source
+
+# `_filters` is private to the search: the eval reads with the search's own filters. Task 25b keeps
+# this name; rename it there and here together.
 from app.search import _filters, search
 from app.settings import TestBand, get_settings
 
@@ -75,10 +78,12 @@ def collapse(results: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     seen: set[tuple[str, str]] = set()
     out: list[dict[str, Any]] = []
     for r in results:
-        key = (r["category"], r.get("ref") or "")
-        if key not in seen:
-            seen.add(key)
-            out.append(r)
+        ref = r.get("ref") or ""
+        if ref:  # a result without a ref has no künye: each counts separately
+            if (r["category"], ref) in seen:
+                continue
+            seen.add((r["category"], ref))
+        out.append(r)
     return out
 
 
@@ -154,7 +159,8 @@ def report(
     lines: list[str] = []
     for k in KS[:2]:
         mean = sum(recall(q["expected"], r, k) for q, r in zip(questions, ranked, strict=True))
-        lines.append(f"recall@{k}: {mean / len(questions):.3f} ({len(questions)} questions)")
+        share = mean / len(questions) if questions else 0.0
+        lines.append(f"recall@{k}: {share:.3f} ({len(questions)} questions)")
     lines.append("misses at the last k:")
     for q, r in zip(questions, ranked, strict=True):
         missed = [e for e in q["expected"] if not any(matches(e, x) for x in r[: KS[1]])]
@@ -210,6 +216,8 @@ async def expectation_status(
     status: dict[tuple[str, int], str] = {}
     for q in questions:
         for i, e in enumerate(q["expected"]):
+            # SQL prefilters only narrow the rows (a `_` in a ref is a LIKE wildcard and may
+            # over-select); `matches()` below is the exact test.
             if e["category"] == "decision":
                 cond = Chunk.ref.contains(f"E. {e['esas']}")
             elif e["category"] == "admin_act":
@@ -296,6 +304,13 @@ async def _run(args: argparse.Namespace) -> int:
             for q in questions
         ]
         questions = [q for q in questions if q["expected"]]
+    if not questions:
+        print(
+            "no question left to run"
+            + (f" for --category {args.category}" if args.category else "")
+            + f" in {args.file}"
+        )
+        return 2
     bands = settings.kb_test_source_bands
     engine = make_engine(settings.database_url)
     try:
@@ -345,7 +360,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--category", choices=CATEGORIES, help="only this source type")
     parser.add_argument("--json", help="write the full result as JSON to this path")
-    return asyncio.run(_run(parser.parse_args(argv)))
+    args = parser.parse_args(argv)
+    if args.limit < KS[-1]:
+        parser.error(f"--limit must be at least {KS[-1]} (recall@{KS[-1]} needs that many results)")
+    return asyncio.run(_run(args))
 
 
 if __name__ == "__main__":
