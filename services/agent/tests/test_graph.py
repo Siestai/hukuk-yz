@@ -3,7 +3,9 @@ gives a conditional answer; the gate drops what it must; what cannot pass ends i
 
 import hashlib
 import json
+from collections.abc import Mapping
 from datetime import date
+from typing import Any
 
 import pytest
 from agent_fakes import (
@@ -28,7 +30,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from agent.api import Graph, RunRequest
 from agent.graph import build_graph
-from agent.kb import KbHit
+from agent.kb import Domain, KbHit
 from agent.kunye import parent_section
 from agent.llm import Llm, Models, Tier
 from agent.llm_schemas import DraftOutput
@@ -37,6 +39,7 @@ from hukuk_models.chat import (
     Answer,
     AnswerEvent,
     CaseFacts,
+    CitationCategory,
     Clarification,
     ClarificationAnswer,
     ClarificationEvent,
@@ -690,7 +693,9 @@ async def test_holding_rejection_logs_counts_and_keeps_private_text_out(
     outputs = {r.getMessage(): r.fields["output"] for r in records}  # type: ignore[attr-defined]
     # The row was sent back once and stayed informal: only its code reaches the trace.
     assert len(script.of("holding")) == 2
-    assert outputs["node holding_map"] == {
+    holding_out = dict(outputs["node holding_map"])
+    assert 0 < holding_out.pop("input_tokens_est") < 1000
+    assert holding_out == {
         "rows": 1,
         "dropped": 2,
         "dropped_by": {"progressive": 1, "quote_not_found": 1},
@@ -712,6 +717,9 @@ async def test_holding_rejection_logs_counts_and_keeps_private_text_out(
             },
         ],
         "corrected": True,
+        "first_draft_rows": 1,
+        "sources_shown": 2,
+        "cut": [],
     }
     assert outputs["node draft"]["issue_counts"] == {}
     assert outputs["node draft"]["rows_dropped"] == 2
@@ -1581,3 +1589,224 @@ async def test_a_kunye_named_in_the_question_is_a_must_read() -> None:
     must_read = [r["ref"] for r in state["plan"]["must_read"]]
     assert must_read.count("4857 m.17") == 1
     assert "2020/8" in must_read
+
+
+def _node_outputs(caplog: pytest.LogCaptureFixture) -> dict[str, dict[str, Any]]:
+    """The output of each node as the trace logged it."""
+    return {
+        r.getMessage(): r.fields["output"]  # type: ignore[attr-defined]
+        for r in caplog.records
+        if r.name == "agent.trace"
+    }
+
+
+class _GroupedKb(FakeKb):
+    """A free search that finds new sources for every query: `statute` / `admin_act` / `decision`
+    hits as many as the quotas allow, so that only the read budget can stop it."""
+
+    async def search_grouped(
+        self,
+        q: str,
+        *,
+        quotas: Mapping[CitationCategory, int],
+        as_of: date | None = None,
+        domain: Domain | None = None,
+    ) -> list[KbHit]:
+        self.grouped_calls.append({"q": q, "quotas": dict(quotas), "domain": domain})
+        n = len(self.grouped_calls)
+        found = [
+            hit(f"grp-{c}-{n}-{i}", f"{c} {n}.{i}", f"{c} {n}.{i}", f"metin {n} {i}", category=c)
+            for c in ("statute", "admin_act", "decision")
+            for i in range(quotas.get(c, 0))
+        ]
+        return found
+
+
+async def test_a_free_search_adds_at_most_fifteen_sources_after_the_required_ones(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    from agent.nodes import FREE_SEARCH_SOURCES
+
+    caplog.set_level(logging.INFO)
+    kb = _GroupedKb()
+    graph = make_graph(Script(), kb)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert len(kb.grouped_calls) > 1
+    assert all(
+        c["quotas"] == {"statute": 3, "admin_act": 3, "decision": 2} for c in kb.grouped_calls
+    )
+    assert all(c["domain"] is None for c in kb.grouped_calls)
+    refs = [s["ref"] for s in state["read"]]
+    # The required sources the knowledge base has are read first and are outside the count.
+    assert refs[:2] == ["4857 m.17", "4857 m.18"]
+    free = [s for s in state["read"] if s["source_id"].startswith("grp-")]
+    assert len(free) == FREE_SEARCH_SOURCES == 15
+    assert len(state["read"]) == 2 + 15
+    # The first query's 8 hits come first, one source type after the other.
+    assert [s["category"] for s in free[:8]] == ["statute"] * 3 + ["admin_act"] * 3 + [
+        "decision"
+    ] * 2
+    out = _node_outputs(caplog)
+    assert sum(out["node retrieve"]["free_search"].values()) == 15
+    assert set(out["node retrieve"]["free_search"]) == {"statute", "admin_act", "decision"}
+    assert out["node retrieve"]["free_search_cap"] == 15
+
+
+async def test_a_free_hit_on_a_required_source_costs_nothing_of_the_cap() -> None:
+    class SameKb(_GroupedKb):
+        async def search_grouped(self, q: str, **kwargs: Any) -> list[KbHit]:
+            found = await super().search_grouped(q, **kwargs)
+            return [*labour_law_hits()[:2], *found]
+
+    kb = SameKb()
+    graph = make_graph(Script(), kb)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert len(state["read"]) == 2 + 15
+
+
+@pytest.mark.parametrize(
+    ("intake", "text", "decisions", "domain"),
+    [
+        (
+            {"topic": "ise_iade", "title": "Soru", "facts": []},
+            "İşe iade davasının dayanağı hangi madde?",
+            1,
+            None,
+        ),
+        (
+            {"topic": "olum_yaslilik_aylik", "title": "Soru", "facts": []},
+            "Ölüm aylığı bağlanır mı, hak sahibi kimdir?",
+            1,
+            "sosyal_guvenlik",
+        ),
+    ],
+)
+async def test_a_rule_question_and_a_social_security_topic_search_one_decision(
+    intake: dict[str, Any],
+    text: str,
+    decisions: int,
+    domain: str | None,
+) -> None:
+    kb = FakeKb()
+    graph = make_graph(Script(intake=intake), kb)
+    thread = unique_thread()
+
+    events = await turn(graph, RunRequest(thread_id=thread, text=text))
+    if any(isinstance(e, ClarificationEvent) for e in events):
+        await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    assert kb.grouped_calls
+    assert all(c["quotas"]["decision"] == decisions for c in kb.grouped_calls)
+    assert {c["domain"] for c in kb.grouped_calls} == {domain}
+
+
+async def test_the_correction_adds_to_the_rows_of_the_first_draft_and_never_takes_one_away() -> (
+    None
+):
+    first = Script(
+        holding={
+            "rows": [
+                row("statute:4857:m18", M18_1, sub="1"),
+                row("statute:4857:m18", f"{M18_1} uydurma"),
+            ]
+        },
+        holding_retry={"rows": [row("statute:4857:m18", M18_4, sub="4")]},
+    )
+    graph = make_graph(first)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert len(first.of("holding")) == 2
+    assert [r["condition_quote"] for r in state["rows"]] == [M18_4, M18_1]
+
+
+async def test_a_correction_without_a_valid_row_keeps_the_first_drafts_rows() -> None:
+    script = Script(
+        holding={
+            "rows": [
+                row("statute:4857:m18", M18_1, sub="1"),
+                row("statute:4857:m18", f"{M18_1} uydurma"),
+            ]
+        },
+        holding_retry={"rows": []},
+    )
+    graph = make_graph(script)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert len(script.of("holding")) == 2
+    assert [r["condition_quote"] for r in state["rows"]] == [M18_1]
+
+
+async def test_the_correction_repeating_a_valid_row_does_not_double_it() -> None:
+    same = row("statute:4857:m18", M18_1, sub="1")
+    script = Script(
+        holding={"rows": [same, row("statute:4857:m18", f"{M18_1} uydurma")]},
+        holding_retry={"rows": [same]},
+    )
+    graph = make_graph(script)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert len(state["rows"]) == 1
+
+
+async def test_the_holding_input_is_budgeted_and_the_cut_is_traced(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    from agent.holding import HOLDING_INPUT_TOKENS
+
+    caplog.set_level(logging.INFO)
+    big = [
+        hit(
+            f"decision:{i}",
+            f"9. HD E.2016/{i} K.2017/{i}",
+            "karar",
+            "k" * 5000,
+            category="decision",
+        )
+        for i in range(1, 40)
+    ]
+
+    class BigKb(FakeKb):
+        async def search_grouped(self, q: str, **kwargs: Any) -> list[KbHit]:
+            return big
+
+    script = Script()
+    graph = make_graph(script, BigKb())
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    out = _node_outputs(caplog)
+    holding = out["node holding_map"]
+    assert holding["input_tokens_est"] <= HOLDING_INPUT_TOKENS
+    # 15 decisions of 5000 characters each are cut to the per-source limit of a free source;
+    # what was cut is named by künye and sizes.
+    assert holding["sources_shown"] == 2 + 15
+    assert len(holding["cut"]) == 15
+    assert all(c["ref"] and c["after"] < c["before"] for c in holding["cut"])

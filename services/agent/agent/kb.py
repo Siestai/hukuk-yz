@@ -6,7 +6,7 @@ matching passages (`matches`); a passage of an `internal_only` chunk comes witho
 be read.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Literal, NamedTuple, Protocol
 from urllib.parse import quote
@@ -52,6 +52,12 @@ class KbHit(BaseModel):
     complete: bool = False
 
 
+# The field of law a decision search is limited to (`/kb/search?domain=`): decisions of unknown or
+# mixed domain are kept by the knowledge base itself; other categories are not touched.
+Domain = Literal["sosyal_guvenlik", "is_hukuku"]
+# The categories of a grouped search, in the order of its answer (md. 28: types stay apart).
+GROUP_CATEGORIES: tuple[CitationCategory, ...] = ("statute", "admin_act", "decision")
+
 UnreadableReason = Literal["not_found", "gap", "not_in_force"]
 
 
@@ -77,6 +83,19 @@ class KbClient(Protocol):
         as_of: date | None = None,
         limit: int = 10,
     ) -> list[KbHit]: ...
+
+    async def search_grouped(
+        self,
+        q: str,
+        *,
+        quotas: Mapping[CitationCategory, int],
+        as_of: date | None = None,
+        domain: Domain | None = None,
+    ) -> list[KbHit]:
+        """One search per source type (`group_by_category=true`): at most `quotas[category]`
+        records of each, one per künye, in the order statute, admin_act, decision. A category
+        missing from `quotas` or with quota 0 is not searched. `domain` limits the decisions."""
+        ...
 
     async def read_article(self, ref: str, as_of: date) -> list[KbHit]: ...
 
@@ -111,6 +130,26 @@ class HttpKbClient:
             params["category"] = list(categories)
         if as_of is not None:
             params["as_of"] = as_of.isoformat()
+        return await self._search(params)
+
+    async def search_grouped(
+        self,
+        q: str,
+        *,
+        quotas: Mapping[CitationCategory, int],
+        as_of: date | None = None,
+        domain: Domain | None = None,
+    ) -> list[KbHit]:
+        params: dict[str, str | int | list[str]] = {"q": q, "group_by_category": "true"}
+        for category in GROUP_CATEGORIES:
+            params[f"limit_{category}"] = quotas.get(category, 0)
+        if as_of is not None:
+            params["as_of"] = as_of.isoformat()
+        if domain is not None:
+            params["domain"] = domain
+        return await self._search(params)
+
+    async def _search(self, params: dict[str, str | int | list[str]]) -> list[KbHit]:
         try:
             response = await self._http.get("/kb/search", params=params)
             response.raise_for_status()

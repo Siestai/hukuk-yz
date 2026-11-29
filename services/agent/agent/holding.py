@@ -14,12 +14,15 @@ from agent.sources import (
     ReadSource,
     checked_sub,
     citation,
+    covers,
     kunye_sub,
     locate,
     named_source,
     quote_paragraph,
+    shown,
     valid_on,
 )
+from agent.topics import SourceRef
 from hukuk_models.chat import CaseFacts, HoldingRow
 from hukuk_models.formal_turkish import progressive_forms
 
@@ -263,3 +266,92 @@ def verify_rows(
             )
         )
     return Verified(rows, dict(dropped), subs_dropped, dropped_rows)
+
+
+def _row_key(row: HoldingRow) -> tuple[str, str]:
+    return row.citation.source_id, " ".join(row.condition_quote.casefold().split())
+
+
+def union_verified(first: Verified, second: Verified) -> Verified:
+    """The rows both drafts stand on: `second` (the correction) first, then the rows of `first`
+    that it does not have. A row is the same row when it cites the same source with the same
+    quote (whitespace and case aside); the condition and result wording are the model's and
+    do not make a second row. So the correction can add rows and mend wording but never lower
+    the number of valid rows. What was dropped (`dropped_by`, `dropped_rows`, `subs_dropped`)
+    is the correction's: it is the draft the model made last, and the trace counts the rows
+    of both drafts separately."""
+    rows = list(second.rows)
+    have = {_row_key(r) for r in rows}
+    for row in first.rows:
+        if (key := _row_key(row)) not in have:
+            have.add(key)
+            rows.append(row)
+    return Verified(rows, second.dropped_by, second.subs_dropped, second.dropped_rows)
+
+
+# What the holding model is shown of the sources read (task 25c). Before it the model got every
+# source read (53 sources, 104-157k tokens in IB-001). A character is about a third of a token in
+# Turkish legal text, the ratio the estimate uses; it is an estimate, not a tokenizer count.
+CHARS_PER_TOKEN = 3
+# The total the holding map input is held to, as tokens and as the characters they stand for.
+HOLDING_INPUT_TOKENS = 30_000
+HOLDING_INPUT_CHARS = HOLDING_INPUT_TOKENS * CHARS_PER_TOKEN
+# One source, at most: a source the template requires (or the question names), and one a free
+# search found. The first is the genelge section the rule stands in; the second is context.
+HOLDING_MUST_READ_CHARS = 15_000
+HOLDING_FREE_CHARS = 4_000
+# A source is shown cut to what is left of the total only if at least this much is left.
+MIN_CUT_CHARS = 1_000
+# The order sources are put in, and so cut in: required ones first, then by source type.
+_TYPE_ORDER = {"statute": 0, "admin_act": 1, "decision": 2}
+
+
+@dataclass(frozen=True)
+class Cut:
+    """A source that the holding input shows less of (or nothing of): the künye and the
+    characters before and after; `after` 0 is a source left out."""
+
+    ref: str
+    category: str
+    before: int
+    after: int
+
+
+class HoldingInput(NamedTuple):
+    sources: list[ReadSource]
+    # Estimated tokens of the passages shown (`CHARS_PER_TOKEN`); the instructions and the facts
+    # are a few thousand more.
+    tokens: int
+    cut: list[Cut]
+
+
+def _chars(source: ReadSource) -> int:
+    return sum(len(p.text) for p in source.passages)
+
+
+def holding_input(read: list[ReadSource], must_read: list[SourceRef]) -> HoldingInput:
+    """The sources the holding model is shown: required ones first (in the order read), then
+    statutes, genelge sections and decisions; each cut to its per-source limit and all of them to
+    the total. When the total runs out, the sources last in that order lose first; what is cut is
+    recorded."""
+
+    def required(source: ReadSource) -> bool:
+        return any(covers(source.ref, r.ref) for r in must_read)
+
+    ordered = sorted(read, key=lambda s: (not required(s), _TYPE_ORDER[s.category]))
+    left = HOLDING_INPUT_CHARS
+    shown_sources: list[ReadSource] = []
+    cut: list[Cut] = []
+    for source in ordered:
+        before = _chars(source)
+        limit = HOLDING_MUST_READ_CHARS if required(source) else HOLDING_FREE_CHARS
+        limit = min(limit, left)
+        # Not worth showing a source in a few lines: it is left out and the room goes on.
+        view = shown(source, limit) if limit >= min(MIN_CUT_CHARS, before) else None
+        after = _chars(view) if view is not None else 0
+        if view is not None and after > 0:
+            shown_sources.append(view)
+            left -= after
+        if after < before:
+            cut.append(Cut(source.ref, source.category, before, after))
+    return HoldingInput(shown_sources, (HOLDING_INPUT_CHARS - left) // CHARS_PER_TOKEN, cut)

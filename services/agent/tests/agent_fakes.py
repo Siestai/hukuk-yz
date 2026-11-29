@@ -4,7 +4,7 @@
 import json
 import os
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -14,11 +14,11 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart, User
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from agent.api import Graph, RunRequest, turn_events
-from agent.kb import KbHit, KbMatch, Unreadable, UnreadableReason
+from agent.kb import GROUP_CATEGORIES, Domain, KbHit, KbMatch, Unreadable, UnreadableReason
 from agent.sources import covers
 from agent.topics import get_topic
 from agent.trace import Tracing
-from hukuk_models.chat import ClarificationAnswer
+from hukuk_models.chat import CitationCategory, ClarificationAnswer
 
 QUESTION = "5 ay kıdeme sahip bir işçi. İşe iade davası açabilir mi gerekçesi ile birlikte açıkla"
 ANSWERS = {
@@ -120,6 +120,8 @@ class FakeKb:
         # Sections the search still finds but the read returns in a wording that has ended.
         self.expired = set(expired)
         self.calls: list[dict[str, Any]] = []
+        # The grouped searches: the query, the quotas and the domain asked.
+        self.grouped_calls: list[dict[str, Any]] = []
         self.sections_read: list[str] = []
 
     async def search(
@@ -151,6 +153,25 @@ class FakeKb:
             )
         ][:limit]
 
+    async def search_grouped(
+        self,
+        q: str,
+        *,
+        quotas: Mapping[CitationCategory, int],
+        as_of: date | None = None,
+        domain: Domain | None = None,
+    ) -> list[KbHit]:
+        """Each category searched alone, `quotas[category]` hits of it (the real index also
+        filters decisions by `domain`; the fake hits carry none, so it is only recorded)."""
+        self.grouped_calls.append({"q": q, "quotas": dict(quotas), "domain": domain})
+        found: list[KbHit] = []
+        for category in GROUP_CATEGORIES:
+            if quotas.get(category, 0) > 0:
+                found += await self.search(
+                    q, categories=[category], as_of=as_of, limit=quotas[category]
+                )
+        return found
+
     async def read_article(self, ref: str, as_of: date) -> list[KbHit]:
         return await self.search(ref, categories=["statute"], as_of=as_of)
 
@@ -177,6 +198,9 @@ class FailingKb:
         as_of: date | None = None,
         limit: int = 10,
     ) -> list[KbHit]:
+        raise self.error
+
+    async def search_grouped(self, q: str, **kwargs: Any) -> list[KbHit]:
         raise self.error
 
     async def read_article(self, ref: str, as_of: date) -> list[KbHit]:
