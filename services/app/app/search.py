@@ -22,6 +22,7 @@ A chunk with license `internal_only` (the journal's editorial summary) is matche
 returned: the record's own text is shown instead.
 """
 
+import asyncio
 import logging
 import re
 import uuid
@@ -31,7 +32,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import ColumnElement, and_, case, func, literal, literal_column, or_, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.admin_acts import readable_section_ids
 from app.auth import Db, kb_reader
@@ -213,6 +214,21 @@ async def _fulltext_ranking(
     return list(rows.scalars())
 
 
+_ITERATIVE_SCAN: bool | None = None
+
+
+async def _has_iterative_scan(db: AsyncSession) -> bool:
+    """pgvector 0.8 added `hnsw.iterative_scan`; an older server rejects the setting."""
+    global _ITERATIVE_SCAN
+    if _ITERATIVE_SCAN is None:
+        version = (
+            await db.execute(text("SELECT extversion FROM pg_extension WHERE extname = 'vector'"))
+        ).scalar_one_or_none()
+        parts = (version or "0").split(".")
+        _ITERATIVE_SCAN = (int(parts[0]), int(parts[1]) if len(parts) > 1 else 0) >= (0, 8)
+    return _ITERATIVE_SCAN
+
+
 async def _vector_ranking(
     db: AsyncSession,
     vector: list[float],
@@ -222,6 +238,11 @@ async def _vector_ranking(
 ) -> list[uuid.UUID]:
     # Per transaction: how many neighbours the HNSW scan collects before the filters apply.
     await db.execute(text(f"SET LOCAL hnsw.ef_search = {EF_SEARCH}"))
+    if await _has_iterative_scan(db):
+        # The category filter applies after the scan: with 45k decision chunks closer than the
+        # statutes, a filtered scan must keep going until it has `limit` rows (pgvector >= 0.8).
+        # `relaxed_order` may return rows slightly out of order; the ORDER BY below fixes that.
+        await db.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
     rows = await db.execute(
         select(Chunk.id)
         .join(Source, Source.id == Chunk.source_id)
@@ -365,7 +386,10 @@ async def search(
 ) -> KbSearchResponse:
     """`group_by_category`: each of `GROUP_CATEGORIES` (those in `categories`, if given) is
     searched alone, `limits[category]` records of it kept (`DEFAULT_LIMITS`); `limit` does not
-    apply."""
+    apply. A category with fewer hits than its quota leaves the slots empty: they are not
+    given to another category (a per-type quota, not a total). The categories are ranked
+    concurrently, each on its own session of the same engine (one session runs one query at a
+    time)."""
 
     def conditions_for(only: list[str] | None) -> list[ColumnElement[bool]]:
         return _filters(
@@ -382,20 +406,28 @@ async def search(
     mode: Literal["hybrid", "fulltext"] = "hybrid" if vector is not None else "fulltext"
     if group_by_category:
         quotas = {**DEFAULT_LIMITS, **(limits or {})}
-        groups: dict[str, list[KbSearchResult]] = {}
-        for category in GROUP_CATEGORIES:
-            if (categories and category not in categories) or quotas[category] < 1:
-                continue
-            fused = await _rank(
-                db,
-                vector,
-                embedder,
-                q=q,
-                conditions=conditions_for([category]),
-                candidates=GROUP_CANDIDATES,
-                weights=GROUP_RRF_WEIGHTS,
-            )
-            groups[category] = await _records(db, fused, limit=quotas[category], key=_kunye_key)
+        wanted = [
+            c
+            for c in GROUP_CATEGORIES
+            if not ((categories and c not in categories) or quotas[c] < 1)
+        ]
+        factory = async_sessionmaker(db.bind, expire_on_commit=False)
+
+        async def one(category: str) -> list[KbSearchResult]:
+            async with factory() as session:
+                fused = await _rank(
+                    session,
+                    vector,
+                    embedder,
+                    q=q,
+                    conditions=conditions_for([category]),
+                    candidates=GROUP_CANDIDATES,
+                    weights=GROUP_RRF_WEIGHTS,
+                )
+                return await _records(session, fused, limit=quotas[category], key=_kunye_key)
+
+        found = await asyncio.gather(*(one(c) for c in wanted))
+        groups: dict[str, list[KbSearchResult]] = dict(zip(wanted, found, strict=True))
         return KbSearchResponse(
             mode=mode, results=[r for rs in groups.values() for r in rs], groups=groups
         )
@@ -454,9 +486,22 @@ async def kb_search(
     domain: KbDomain | None = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
     group_by_category: bool = False,
-    limit_statute: Annotated[int, Query(ge=0, le=50)] = DEFAULT_LIMITS["statute"],
-    limit_admin_act: Annotated[int, Query(ge=0, le=50)] = DEFAULT_LIMITS["admin_act"],
-    limit_decision: Annotated[int, Query(ge=0, le=50)] = DEFAULT_LIMITS["decision"],
+    limit_statute: Annotated[
+        int,
+        Query(ge=0, le=50, description="Quota of statutes; only with `group_by_category=true`."),
+    ] = DEFAULT_LIMITS["statute"],
+    limit_admin_act: Annotated[
+        int,
+        Query(
+            ge=0,
+            le=50,
+            description="Quota of genelge sections; only with `group_by_category=true`.",
+        ),
+    ] = DEFAULT_LIMITS["admin_act"],
+    limit_decision: Annotated[
+        int,
+        Query(ge=0, le=50, description="Quota of decisions; only with `group_by_category=true`."),
+    ] = DEFAULT_LIMITS["decision"],
 ) -> KbSearchResponse:
     return await search(
         db,

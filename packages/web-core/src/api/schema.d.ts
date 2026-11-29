@@ -6150,8 +6150,11 @@ export interface operations {
                 domain?: ("sosyal_guvenlik" | "is_hukuku" | "karma" | "bilinmiyor") | null;
                 limit?: number;
                 group_by_category?: boolean;
+                /** @description Quota of statutes; only with `group_by_category=true`. */
                 limit_statute?: number;
+                /** @description Quota of genelge sections; only with `group_by_category=true`. */
                 limit_admin_act?: number;
+                /** @description Quota of decisions; only with `group_by_category=true`. */
                 limit_decision?: number;
             };
             header?: never;

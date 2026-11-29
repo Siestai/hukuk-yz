@@ -17,6 +17,7 @@ from app.db import make_engine
 from app.embeddings import Embedder, get_embedder
 from app.main import app
 from app.models.user import AppUser, UserRole
+from app.search import _filters, _vector_ranking
 from app.search import search as search_kb
 from app.settings import Settings, get_settings
 from tests.conftest import FakeEmbedder
@@ -165,6 +166,59 @@ async def test_authority_weights_still_order_the_decision_list(kb_factory: Facto
     await add(kb_factory, "decision", "AYM", court_level="aym")
     await add(kb_factory, "decision", "ilk", court_level="ilk_derece")
     assert (await grouped(kb_factory))["decision"] == ["AYM", "daire", "ilk"]
+
+
+async def test_grouped_search_equals_each_category_searched_alone(kb_factory: Factory) -> None:
+    await fill(kb_factory)
+    both = await grouped(kb_factory)
+    for category in ("statute", "admin_act", "decision"):
+        alone = await grouped(kb_factory, categories=[category])
+        assert alone == {category: both[category]}
+
+
+async def test_a_category_with_fewer_hits_than_its_quota_keeps_empty_slots(
+    kb_factory: Factory,
+) -> None:
+    await add(kb_factory, "statute", "4857 m.1")
+    await add(kb_factory, "statute", "4857 m.2")
+    for n in range(8):
+        await add(kb_factory, "decision", f"Yargıtay 9. HD, E. 2020/{n + 1}")
+    lists = await grouped(kb_factory)
+    # 2 statutes against a quota of 4: the two slots go to no other category.
+    assert [len(lists["statute"]), len(lists["decision"])] == [2, 3]
+
+
+async def test_a_filtered_vector_query_returns_statutes_though_decisions_are_closer(
+    kb_factory: Factory,
+) -> None:
+    for n in range(60):
+        await add(kb_factory, "decision", f"Yargıtay 9. HD, E. 2020/{n + 1}", Q)
+    for n in range(3):
+        await add(kb_factory, "statute", f"4857 m.{n + 1}", "tamamen başka konu")
+    embedder = FakeEmbedder()
+    async with kb_factory() as session:
+        rows = (await session.execute(text("SELECT id, text FROM chunk"))).all()
+        for chunk_id, body in rows:
+            vector = (await embedder.embed([body])).vectors[0]
+            await session.execute(
+                text(
+                    "UPDATE chunk SET embedding = CAST(:v AS vector), embedding_model = :m "
+                    "WHERE id = :i"
+                ),
+                {"v": str(vector), "m": embedder.model_id, "i": chunk_id},
+            )
+        await session.commit()
+        query = (await embedder.embed([Q])).vectors[0]
+        conditions = _filters(
+            unreviewed_bands=(),
+            categories=["statute"],
+            as_of=None,
+            court_level=None,
+            date_from=None,
+            date_to=None,
+        )
+        found = await _vector_ranking(session, query, embedder.model_id, conditions, 10)
+    assert len(found) == 3
 
 
 # --- through the API ---------------------------------------------------------------------------

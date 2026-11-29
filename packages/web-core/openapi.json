@@ -10168,11 +10168,13 @@
             }
           },
           {
+            "description": "Quota of statutes; only with `group_by_category=true`.",
             "in": "query",
             "name": "limit_statute",
             "required": false,
             "schema": {
               "default": 4,
+              "description": "Quota of statutes; only with `group_by_category=true`.",
               "maximum": 50,
               "minimum": 0,
               "title": "Limit Statute",
@@ -10180,11 +10182,13 @@
             }
           },
           {
+            "description": "Quota of genelge sections; only with `group_by_category=true`.",
             "in": "query",
             "name": "limit_admin_act",
             "required": false,
             "schema": {
               "default": 3,
+              "description": "Quota of genelge sections; only with `group_by_category=true`.",
               "maximum": 50,
               "minimum": 0,
               "title": "Limit Admin Act",
@@ -10192,11 +10196,13 @@
             }
           },
           {
+            "description": "Quota of decisions; only with `group_by_category=true`.",
             "in": "query",
             "name": "limit_decision",
             "required": false,
             "schema": {
               "default": 3,
+              "description": "Quota of decisions; only with `group_by_category=true`.",
               "maximum": 50,
               "minimum": 0,
               "title": "Limit Decision",
