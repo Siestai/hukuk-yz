@@ -8,7 +8,15 @@ from sqlalchemy import ForeignKey, Index
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.common import Base, ChunkKind, CourtLevel, License, SourceCategory, UuidPkMixin
+from app.models.common import (
+    Base,
+    ChunkKind,
+    CourtLevel,
+    DecisionDomain,
+    License,
+    SourceCategory,
+    UuidPkMixin,
+)
 
 # Fixed here, not in settings: changing it needs a migration (task 02, scope item 8).
 EMBEDDING_DIM = 1024
@@ -58,6 +66,9 @@ class Chunk(UuidPkMixin, Base):
     ref: Mapped[str | None]
     court_level: Mapped[CourtLevel | None] = mapped_column(CourtLevel.pg_type("court_level"))
     doc_date: Mapped[date | None]
+    # A decision's field of law, copied from it (null for every other category); filter only
+    # (task 25b). A join to the decision would miss chunks of a record not approved yet.
+    domain: Mapped[DecisionDomain | None] = mapped_column(DecisionDomain.pg_type("decision_domain"))
     valid_from: Mapped[date | None]
     valid_to: Mapped[date | None]
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))

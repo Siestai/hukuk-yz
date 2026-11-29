@@ -3720,6 +3720,23 @@
       "KbSearchResponse": {
         "description": "`mode` is `fulltext` when the query could not be embedded (no key, or the embedding\nservice failed): the ranking then comes from the text index alone.",
         "properties": {
+          "groups": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "$ref": "#/components/schemas/KbSearchResult"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groups"
+          },
           "mode": {
             "enum": [
               "hybrid",
@@ -3774,6 +3791,23 @@
             ],
             "title": "Category",
             "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sosyal_guvenlik",
+                  "is_hukuku",
+                  "karma",
+                  "bilinmiyor"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
           },
           "matches": {
             "items": {
@@ -10091,6 +10125,28 @@
           },
           {
             "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "sosyal_guvenlik",
+                    "is_hukuku",
+                    "karma",
+                    "bilinmiyor"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domain"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -10098,6 +10154,58 @@
               "maximum": 50,
               "minimum": 1,
               "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by_category",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Group By Category",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Quota of statutes; only with `group_by_category=true`.",
+            "in": "query",
+            "name": "limit_statute",
+            "required": false,
+            "schema": {
+              "default": 4,
+              "description": "Quota of statutes; only with `group_by_category=true`.",
+              "maximum": 50,
+              "minimum": 0,
+              "title": "Limit Statute",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Quota of genelge sections; only with `group_by_category=true`.",
+            "in": "query",
+            "name": "limit_admin_act",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "description": "Quota of genelge sections; only with `group_by_category=true`.",
+              "maximum": 50,
+              "minimum": 0,
+              "title": "Limit Admin Act",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Quota of decisions; only with `group_by_category=true`.",
+            "in": "query",
+            "name": "limit_decision",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "description": "Quota of decisions; only with `group_by_category=true`.",
+              "maximum": 50,
+              "minimum": 0,
+              "title": "Limit Decision",
               "type": "integer"
             }
           }

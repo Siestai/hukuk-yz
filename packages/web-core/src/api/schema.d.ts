@@ -1954,6 +1954,10 @@ export interface components {
          *     service failed): the ranking then comes from the text index alone.
          */
         KbSearchResponse: {
+            /** Groups */
+            groups?: {
+                [key: string]: components["schemas"]["KbSearchResult"][];
+            } | null;
             /**
              * Mode
              * @enum {string}
@@ -1977,6 +1981,8 @@ export interface components {
              * @enum {string}
              */
             category: "statute" | "treaty" | "decision" | "admin_act" | "collective_agreement" | "doctrine" | "calc";
+            /** Domain */
+            domain?: ("sosyal_guvenlik" | "is_hukuku" | "karma" | "bilinmiyor") | null;
             /** Matches */
             matches: components["schemas"]["KbSearchMatch"][];
             /**
@@ -6141,7 +6147,15 @@ export interface operations {
                 court_level?: ("aym" | "ibk" | "hgk_iddk" | "daire" | "bam_bim" | "ilk_derece" | "international") | null;
                 date_from?: string | null;
                 date_to?: string | null;
+                domain?: ("sosyal_guvenlik" | "is_hukuku" | "karma" | "bilinmiyor") | null;
                 limit?: number;
+                group_by_category?: boolean;
+                /** @description Quota of statutes; only with `group_by_category=true`. */
+                limit_statute?: number;
+                /** @description Quota of genelge sections; only with `group_by_category=true`. */
+                limit_admin_act?: number;
+                /** @description Quota of decisions; only with `group_by_category=true`. */
+                limit_decision?: number;
             };
             header?: never;
             path?: never;

@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chunk_index import sync_decision, sync_extraction
+from app.decision_domain import decision_domain
 from app.models.common import (
     PARSER_NAME,
     STATUTE_PARSER_NAME,
@@ -137,6 +138,9 @@ async def publish_decision(
         else None,
         jurisdiction=Jurisdiction(merged["jurisdiction"]) if merged["jurisdiction"] else None,
         related_articles=merged["related_articles"],
+        domain=decision_domain(
+            merged["court"], merged["court_level"], merged["chamber"], merged["related_articles"]
+        ),
         keywords=merged["keywords"],
         text_completeness=TextCompleteness(merged["text_completeness"]),
         verification=Verification.unverified,

@@ -1,5 +1,7 @@
 """Rank fusion and the authority weights of the search (task 14); no database."""
 
+import pytest
+
 from hukuk_ingest.index.rrf import Scored, authority_weight, group_by_record, rrf
 
 
@@ -35,3 +37,12 @@ def test_records_score_as_their_best_chunk_and_list_chunks_best_first() -> None:
     )
     assert [(record, score) for record, score, _ in grouped] == [("rec-b", 0.030), ("rec-a", 0.025)]
     assert grouped[1][2] == ["c3", "c1", "c4"]
+
+
+def test_rrf_weights_scale_each_ranking_and_must_match_the_rankings() -> None:
+    scores = rrf([["a", "b"], ["b", "a"]], k=60, weights=[1.0, 3.0])
+    assert scores["a"] == 1 / 61 + 3 / 62
+    assert scores["b"] == 1 / 62 + 3 / 61
+    assert rrf([["a"]], weights=[1.0]) == rrf([["a"]])
+    with pytest.raises(ValueError):
+        rrf([["a"], ["b"]], weights=[1.0])
