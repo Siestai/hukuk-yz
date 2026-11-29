@@ -3,7 +3,7 @@ date whose law applies."""
 
 from datetime import date
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from agent.facts import holds
 from agent.kb import Domain
@@ -34,7 +34,7 @@ class Plan(BaseModel):
     must_read: list[SourceRef]
     queries: list[str]
     # The quotas of a free search per query, and the field of law the decisions are limited to.
-    quotas: dict[CitationCategory, int] = DEFAULT_QUOTAS
+    quotas: dict[CitationCategory, int] = Field(default_factory=lambda: dict(DEFAULT_QUOTAS))
     domain: Domain | None = None
 
 

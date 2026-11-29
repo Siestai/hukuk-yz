@@ -272,19 +272,26 @@ def _row_key(row: HoldingRow) -> tuple[str, str]:
     return row.citation.source_id, " ".join(row.condition_quote.casefold().split())
 
 
+def _same_row(a: tuple[str, str], b: tuple[str, str]) -> bool:
+    """The same source, and the same quote or one quote inside the other (a correction that
+    re-quotes a row longer or shorter is still that row)."""
+    return a[0] == b[0] and (a[1] in b[1] or b[1] in a[1])
+
+
 def union_verified(first: Verified, second: Verified) -> Verified:
     """The rows both drafts stand on: `second` (the correction) first, then the rows of `first`
     that it does not have. A row is the same row when it cites the same source with the same
-    quote (whitespace and case aside); the condition and result wording are the model's and
-    do not make a second row. So the correction can add rows and mend wording but never lower
-    the number of valid rows. What was dropped (`dropped_by`, `dropped_rows`, `subs_dropped`)
+    quote (whitespace and case aside), or when one quote contains the other. The condition and
+    result wording are the model's and do not make a second row. So the correction can add
+    rows and mend wording but never
+    lower the number of valid rows. What was dropped (`dropped_by`, `dropped_rows`, `subs_dropped`)
     is the correction's: it is the draft the model made last, and the trace counts the rows
     of both drafts separately."""
     rows = list(second.rows)
-    have = {_row_key(r) for r in rows}
+    have = [_row_key(r) for r in rows]
     for row in first.rows:
-        if (key := _row_key(row)) not in have:
-            have.add(key)
+        if not any(_same_row(_row_key(row), k) for k in have):
+            have.append(_row_key(row))
             rows.append(row)
     return Verified(rows, second.dropped_by, second.subs_dropped, second.dropped_rows)
 
@@ -323,35 +330,66 @@ class HoldingInput(NamedTuple):
     # are a few thousand more.
     tokens: int
     cut: list[Cut]
+    # The required sources left out altogether (no room even for `MIN_CUT_CHARS` of them): the
+    # answer must say they were not read, never drop them silently.
+    left_out: list[str]
 
 
 def _chars(source: ReadSource) -> int:
     return sum(len(p.text) for p in source.passages)
 
 
+def _fair_limit(sizes: list[int], total: int) -> int:
+    """The per-source limit L at which `sum(min(size, L))` fits `total` (water-filling: a short
+    source keeps all it has and leaves its room to the longer ones)."""
+    left, count = total, len(sizes)
+    for size in sorted(sizes):
+        if size * count <= left:
+            left -= size
+            count -= 1
+        else:
+            return left // count
+    return max(sizes, default=0)
+
+
 def holding_input(read: list[ReadSource], must_read: list[SourceRef]) -> HoldingInput:
     """The sources the holding model is shown: required ones first (in the order read), then
     statutes, genelge sections and decisions; each cut to its per-source limit and all of them to
-    the total. When the total runs out, the sources last in that order lose first; what is cut is
-    recorded."""
+    the total. Room is reserved for the required sources first (when they alone exceed the total
+    they share it evenly), so the free sources shrink before any required one. A required source
+    that still has no room is listed in `left_out`; what is cut is recorded."""
 
     def required(source: ReadSource) -> bool:
         return any(covers(source.ref, r.ref) for r in must_read)
 
     ordered = sorted(read, key=lambda s: (not required(s), _TYPE_ORDER[s.category]))
+    must = [min(_chars(s), HOLDING_MUST_READ_CHARS) for s in ordered if required(s)]
+    must_limit = HOLDING_MUST_READ_CHARS
+    if sum(must) > HOLDING_INPUT_CHARS:
+        # Not so little of one that it is not worth showing: past that, the later ones go.
+        must_limit = max(_fair_limit(must, HOLDING_INPUT_CHARS), MIN_CUT_CHARS)
     left = HOLDING_INPUT_CHARS
     shown_sources: list[ReadSource] = []
     cut: list[Cut] = []
+    left_out: list[str] = []
     for source in ordered:
         before = _chars(source)
-        limit = HOLDING_MUST_READ_CHARS if required(source) else HOLDING_FREE_CHARS
-        limit = min(limit, left)
-        # Not worth showing a source in a few lines: it is left out and the room goes on.
-        view = shown(source, limit) if limit >= min(MIN_CUT_CHARS, before) else None
+        is_required = required(source)
+        limit = min(must_limit if is_required else HOLDING_FREE_CHARS, left)
+        # Nothing to show of an empty source; otherwise a source is not worth showing in a few
+        # lines, so it is left out and the room goes on.
+        if before == 0:
+            view = None
+        else:
+            view = shown(source, limit) if limit >= min(MIN_CUT_CHARS, before) else None
         after = _chars(view) if view is not None else 0
         if view is not None and after > 0:
             shown_sources.append(view)
             left -= after
+        elif is_required and before > 0:
+            left_out.append(source.ref)
         if after < before:
             cut.append(Cut(source.ref, source.category, before, after))
-    return HoldingInput(shown_sources, (HOLDING_INPUT_CHARS - left) // CHARS_PER_TOKEN, cut)
+    return HoldingInput(
+        shown_sources, (HOLDING_INPUT_CHARS - left) // CHARS_PER_TOKEN, cut, left_out
+    )

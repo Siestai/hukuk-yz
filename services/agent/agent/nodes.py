@@ -34,7 +34,14 @@ from agent.gate import (
     progressive_in,
     progressive_sentences,
 )
-from agent.holding import Verified, holding_feedback, holding_input, union_verified, verify_rows
+from agent.holding import (
+    CHARS_PER_TOKEN,
+    Verified,
+    holding_feedback,
+    holding_input,
+    union_verified,
+    verify_rows,
+)
 from agent.insufficient import source_gap
 from agent.kb import KbClient, Unreadable
 from agent.kunye import admin_act_section, mapped, parent_section
@@ -79,7 +86,10 @@ SEARCH_LIMIT = 8
 # IB-001 read 40 of them and the holding map got 53 sources). What the template requires
 # (`must_read`) and what the question names by künye are read first and do not count; a free hit
 # on a source already read costs nothing either. The per-type quotas of one query are in `plan.py`.
-FREE_SEARCH_SOURCES = 15
+# The cap is split per source type, so the raw-question query (the first, and the one that finds
+# most) cannot starve the topic queries after it; within a type the read order is kept.
+FREE_PER_CATEGORY = 5
+FREE_SEARCH_SOURCES = 3 * FREE_PER_CATEGORY
 # The sections of a genelge named as a whole ("2020/8") that are read, of those the search finds.
 WHOLE_ACT_SECTIONS = 6
 # The parent sections read in one retrieval, whatever the number of hits: a parent is context, not a
@@ -425,7 +435,10 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     if source is None:
                         continue
                     if source.source_id not in have | free.keys():
-                        if len(free) >= FREE_SEARCH_SOURCES:
+                        if (
+                            sum(f.category == source.category for f in free.values())
+                            >= FREE_PER_CATEGORY
+                        ):
                             continue
                         free[source.source_id] = source
                     found.append(source)
@@ -508,6 +521,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "first_draft_rows": first_rows,
                 "sources_shown": len(shown_to_model.sources),
                 "input_tokens_est": shown_to_model.tokens,
+                "left_out": shown_to_model.left_out,
                 "cut": [
                     {"ref": c.ref, "category": c.category, "before": c.before, "after": c.after}
                     for c in shown_to_model.cut
@@ -521,6 +535,18 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     "subs_dropped": verified.subs_dropped,
                 },
             }
+            if shown_to_model.left_out:
+                # A required source with no room in the holding input was not read for the rows:
+                # the answer is flagged source-insufficient, not only traced.
+                unread = list(state["unread"])
+                missing: list[Any] = list(state.get("missing", []))
+                for ref in shown_to_model.left_out:
+                    if ref not in unread:
+                        unread.append(ref)
+                    if (m := _missing(ref, "truncated")) not in missing:
+                        missing.append(m)
+                update["unread"] = unread
+                update["missing"] = missing
             if deps.keep_dropped_text:
                 update["dropped_text"] = [
                     {
@@ -638,6 +664,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             }
             rec.output = {k: v for k, v in gate.items() if k != "issues"}
             rec.output["issue_counts"] = issue_counts
+            # The draft sees every source read, unbudgeted in v1 (docs/tasks/25, "draft input
+            # budget: follow-up"); its size is traced next to the holding input's.
+            draft_chars = sum(len(p.text) for s in read for p in s.passages)
+            rec.output["input_chars"] = draft_chars
+            rec.output["input_tokens_est"] = draft_chars // CHARS_PER_TOKEN
             gap = answer.source_gap
             return {
                 "answer": answer.model_dump(mode="json"),

@@ -580,3 +580,51 @@ def test_when_the_total_runs_out_the_last_in_order_are_cut_first() -> None:
         ("9. HD E.2016/3 K.2017/4", 0),
     ]
     assert shown.tokens == HOLDING_INPUT_TOKENS
+
+
+def test_a_quote_that_contains_the_other_is_the_same_row_and_the_correction_wins() -> None:
+    from agent.holding import union_verified
+
+    longer = _holding_row("statute:4857:m18", M18_1, condition="Düzeltilmiş şart")
+    shorter_quote = " ".join(M18_1.split()[:-1])
+    shorter = _holding_row("statute:4857:m18", shorter_quote, condition="Şart")
+    assert shorter.condition_quote != longer.condition_quote
+
+    union = union_verified(Verified([shorter], {}, 0, []), Verified([longer], {}, 0, []))
+
+    assert [r.condition for r in union.rows] == ["Düzeltilmiş şart"]
+
+
+def test_required_sources_that_alone_exceed_the_total_share_it_and_the_free_ones_go() -> None:
+    from agent.holding import HOLDING_INPUT_CHARS, HOLDING_MUST_READ_CHARS, holding_input
+    from agent.topics import SourceRef
+
+    required = [
+        _source(f"4857 m.{n}", "statute", HOLDING_MUST_READ_CHARS, f"req{n}") for n in range(1, 15)
+    ]
+    free = [_source("2020/8 m.1", "admin_act", 4_000, "adm1")]
+    must_read = [SourceRef(ref=f"4857 m.{n}", category="statute") for n in range(1, 15)]
+
+    shown = holding_input([*free, *required], must_read)
+
+    assert shown.left_out == []
+    assert [s.ref for s in shown.sources] == [f"4857 m.{n}" for n in range(1, 15)]
+    assert sum(sum(len(p.text) for p in s.passages) for s in shown.sources) <= HOLDING_INPUT_CHARS
+    assert any(c.ref == "2020/8 m.1" and c.after == 0 for c in shown.cut)
+    assert all(c.after > 0 for c in shown.cut if c.category == "statute")
+
+
+def test_a_required_source_with_no_room_at_all_is_listed_as_left_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import agent.holding as holding
+    from agent.topics import SourceRef
+
+    monkeypatch.setattr(holding, "HOLDING_INPUT_CHARS", 2_500)
+    required = [_source(f"4857 m.{n}", "statute", 5_000, f"req{n}") for n in range(1, 5)]
+    must_read = [SourceRef(ref=f"4857 m.{n}", category="statute") for n in range(1, 5)]
+
+    shown = holding.holding_input(required, must_read)
+
+    assert [s.ref for s in shown.sources] == ["4857 m.1", "4857 m.2"]
+    assert shown.left_out == ["4857 m.3", "4857 m.4"]

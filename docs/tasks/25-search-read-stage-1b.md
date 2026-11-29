@@ -35,6 +35,8 @@ Bugünkü ölçü (`app.eval.retrieval`) tek sayı veriyor: kalabalığı, okuna
 6. Testler: sahte KB ile kota ve üst sınır; düzeltme turu boş dönünce ilk taslağın satırları kalır; birleşimde tekrar yok; bütçe kesmesi sırası.
 7. Kabul (canlı, deploy sonrası): IB-001 5 tekrarın 5'inde cevap ("cevap verilemedi" 0); okunan kaynak ≤ 30; hüküm haritası girdisi ≤ 30 bin token; 5510 m.28 okunanlar arasında; IB-002 cevap üretir; kıdem bilgi sorusu (İbrahim 29.11) en az cevap üretir (olay kartı sorunu #133'te, burada kabul şartı değil). Canlı model maliyeti ≤ 3 USD.
 
+- 2026-11-29, taslak girdi bütçesi: takip. `draft` düğümü okunan tüm kaynakları görür (bütçesiz, v1 kapsamı dışı); girdi boyutu (karakter, tahmini token) izde `draft.input_chars` / `input_tokens_est` olarak tutulur, canlı kabulde bakılır. Bütçe sonraki görevde.
+
 ## Kapsam dışı
 
 #133'ün soru türü ayrımı (bilgi / olay) ve olay kartı (sonraki görev), sorgu yeniden yazımı (PR-D), tam metin onarımı (PR-E), vektör indeksi (PR-F), low bant kararı (K2), Aşama 2 yüklemeleri, Denetmenlik.

@@ -719,6 +719,7 @@ async def test_holding_rejection_logs_counts_and_keeps_private_text_out(
         "corrected": True,
         "first_draft_rows": 1,
         "sources_shown": 2,
+        "left_out": [],
         "cut": [],
     }
     assert outputs["node draft"]["issue_counts"] == {}
@@ -1659,6 +1660,33 @@ async def test_a_free_search_adds_at_most_fifteen_sources_after_the_required_one
     assert out["node retrieve"]["free_search_cap"] == 15
 
 
+async def test_a_later_query_hit_is_read_though_the_first_queries_returned_full_sets() -> None:
+    class LateKb(_GroupedKb):
+        async def search_grouped(self, q: str, **kwargs: Any) -> list[KbHit]:
+            found = await super().search_grouped(q, **kwargs)
+            if len(self.grouped_calls) < 3:
+                return found
+            return [hit("late-decision", "late 1", "late 1", "geç karar", category="decision")]
+
+    kb = LateKb()
+    graph = make_graph(Script(), kb)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert len(kb.grouped_calls) >= 3
+    free = [s for s in state["read"] if s["source_id"].startswith(("grp-", "late-"))]
+    # Two full queries (8 each) used to fill the 15 of the cap; the third found nothing room.
+    assert "late-decision" in {s["source_id"] for s in free}
+    assert {c: sum(s["category"] == c for s in free) for c in ("statute", "admin_act")} == {
+        "statute": 5,
+        "admin_act": 5,
+    }
+    assert sum(s["category"] == "decision" for s in free) == 5
+
+
 async def test_a_free_hit_on_a_required_source_costs_nothing_of_the_cap() -> None:
     class SameKb(_GroupedKb):
         async def search_grouped(self, q: str, **kwargs: Any) -> list[KbHit]:
@@ -1805,8 +1833,9 @@ async def test_the_holding_input_is_budgeted_and_the_cut_is_traced(
     out = _node_outputs(caplog)
     holding = out["node holding_map"]
     assert holding["input_tokens_est"] <= HOLDING_INPUT_TOKENS
-    # 15 decisions of 5000 characters each are cut to the per-source limit of a free source;
-    # what was cut is named by künye and sizes.
-    assert holding["sources_shown"] == 2 + 15
-    assert len(holding["cut"]) == 15
+    # Only decisions are found: the cap is per source type (5), so 5 decisions of 5000 characters
+    # each are read, cut to the per-source limit of a free source; what was cut is named by künye
+    # and sizes.
+    assert holding["sources_shown"] == 2 + 5
+    assert len(holding["cut"]) == 5
     assert all(c["ref"] and c["after"] < c["before"] for c in holding["cut"])
