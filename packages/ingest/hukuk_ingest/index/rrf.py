@@ -25,13 +25,20 @@ SOURCE_RANK_WEIGHT = {
 }
 
 
-def rrf(rankings: Sequence[Sequence[Hashable]], k: int = RRF_K) -> dict[Hashable, float]:
-    """Score of every item that appears in any ranking (best first): the sum of 1 / (k + rank)
-    over the rankings it is in."""
+def rrf(
+    rankings: Sequence[Sequence[Hashable]],
+    k: int = RRF_K,
+    weights: Sequence[float] | None = None,
+) -> dict[Hashable, float]:
+    """Score of every item that appears in any ranking (best first): the sum of
+    weight / (k + rank) over the rankings it is in (`weights`: one per ranking, all 1 if None)."""
+    if weights is not None and len(weights) != len(rankings):
+        raise ValueError("one weight per ranking")
     scores: dict[Hashable, float] = defaultdict(float)
-    for ranking in rankings:
+    for index, ranking in enumerate(rankings):
+        weight = 1.0 if weights is None else weights[index]
         for rank, item in enumerate(ranking, 1):
-            scores[item] += 1.0 / (k + rank)
+            scores[item] += weight / (k + rank)
     return dict(scores)
 
 

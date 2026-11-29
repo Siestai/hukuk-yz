@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from alembic.config import Config
 from sqlalchemy import func, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
 from alembic import command
@@ -794,3 +794,36 @@ def test_the_chunk_tsv_migration_recomputes_in_batches_and_downgrades_to_0020(
         ("'102':6A '5510':1A,4A 'baska':8 'ceza':3A,7A 'm.102':2A 'madde':5A 'soz':9",)
     ]
     _sql(database_url, "TRUNCATE source CASCADE")
+
+
+def test_the_decision_domain_migration_adds_and_removes_the_columns_and_the_type(
+    alembic_config: Config, database_url: str
+) -> None:
+    command.upgrade(alembic_config, "head")
+    columns = (
+        "SELECT table_name, is_nullable, column_default FROM information_schema.columns "
+        "WHERE column_name = 'domain' AND table_name IN ('decision', 'chunk') ORDER BY 1"
+    )
+    labels = (
+        "SELECT enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
+        "WHERE t.typname = 'decision_domain' ORDER BY enumsortorder"
+    )
+    try:
+        assert _sql(database_url, columns) == [
+            ("chunk", "YES", None),
+            ("decision", "NO", "'bilinmiyor'::decision_domain"),
+        ]
+        assert [r[0] for r in _sql(database_url, labels)] == [
+            "sosyal_guvenlik",
+            "is_hukuku",
+            "karma",
+            "bilinmiyor",
+        ]
+        with pytest.raises(DBAPIError):  # a value outside the enum is rejected
+            _sql(database_url, "UPDATE chunk SET domain = 'baska'")
+        command.downgrade(alembic_config, "0021")
+        assert _sql(database_url, columns) == []
+        assert _sql(database_url, labels) == []
+    finally:
+        command.upgrade(alembic_config, "head")
+    assert len(_sql(database_url, columns)) == 2

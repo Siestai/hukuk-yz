@@ -175,6 +175,7 @@ Sorgu: `4857 m.18, 2019-03-01` → `article_version WHERE valid_from <= date AND
 | related_articles | jsonb: `[{statute: 4857, label: "4857 SK", articles: ["18","19","20","21"], raw: "..."}]` (parser çıktısı; `statute` tanınmayan kanunda null) |
 | keywords | text[] |
 | outcome | ASCII snake_case etiketler (ASCII enum kuralı): `bozma`, `onama`, `duzelterek_onama`, `kabul`, `red`, `ihlal`, `ihlal_yok`. Serbest metin kalır; parser `kismen_bozma` üretmez, o yüzden listede yok. Parser şu an "düzelterek onama" yazar; `duzelterek_onama` normalizasyonu yükleme sırasında yapılır |
+| domain | enum `decision_domain` (Alembic 0022, Görev 25b): `sosyal_guvenlik` / `is_hukuku` / `karma` / `bilinmiyor`; NOT NULL DEFAULT `bilinmiyor`. Türetilmiş alan (kural `app/decision_domain.py`): önce atıf yapılan kanun (sosyal güvenlik: 5510, 506, 1479, 2925, 2926, 4447, 5502; iş hukuku: 4857, 1475, 6356, 7036, 2821, 2822, 5521; ikisi birden `karma`), yoksa yalnız Yargıtay dairesi için daire (10. ve 21. HD sosyal güvenlik; 9., 22. ve 7. HD iş hukuku), yoksa `bilinmiyor` (HGK, İBK, AYM, BAM/BİM, Danıştay, yabancı mahkeme dahil). Onayda hesaplanır; eski satırlar `python -m app.loaders.decision_domain [--dry-run]` ile doldurulur |
 | full_text | |
 | editorial_summary | Çalışma ve Toplum ÖZETİ; ayrı lisans; **atıf kaynağı değil**; yalnızca arama sinyali olarak gömülür (§8) |
 | text_completeness | `full` / `excerpt` / `summary_only` |
@@ -227,6 +228,8 @@ Parser'ın karar metinlerinden çıkardığı `related_articles` da aynı çöz�
 - `as_of` verilirse bitemporal filtre (o tarihte geçerli olan sürümler).
 - Kategori zorunlu değil ama sonuçlar kategori etiketli döner; agent her adımda kendi kategorisini ister (adım 8 mevzuat, adım 17 AYM, adım 20 daire...).
 - Sıralamada `court_level` ve `source_rank` ağırlık (md. 18, 26).
+- `domain=sosyal_guvenlik|is_hukuku|karma|bilinmiyor` (Görev 25b) yalnız karar chunk'larına uygulanır; `karma`, `bilinmiyor` ve henüz doldurulmamış (null) kararlar her filtrede döner, diğer kategoriler etkilenmez. Filtre `chunk.domain` üzerindedir: onaylanmamış kararın chunk'ı `decision` satırına değil extraction'a bağlıdır, join onları kaçırırdı. İndeks yok (karar payının büyük kısmı geçer; vektör aramada filtre HNSW taramasından sonra işler).
+- `group_by_category=true` (Görev 25b, md. 28: kaynak türleri ayrı aranır): `statute`, `admin_act`, `decision` her biri kendi filtresiyle ayrı aranır (tam metin + vektör, ağırlıklı RRF 1:3, tür başına 200 aday), cevapta `groups[tür]` listeleri ve tür başına `limit_statute` / `limit_admin_act` / `limit_decision` kotası (varsayılan 4 / 3 / 3; 0 türü atlar; `category` verilirse yalnız o türler). Her liste künye başına tek sonuç verir: aynı `(category, ref)`'in sürümleri ve chunk'ları en iyi chunk'ta birleşir. `results`, listelerin art arda dizilişidir. Bayrak yoksa tek liste ve cevap değişmez (`groups` null).
 
 ## 8. Embedding
 

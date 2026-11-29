@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.decision_domain import decision_domain
 from app.embeddings import Embedded, Embedder
 from app.models.chunk import Chunk
 from app.models.common import (
@@ -29,6 +30,7 @@ from app.models.common import (
     ChangeKind,
     ChunkKind,
     CourtLevel,
+    DecisionDomain,
     Extraction,
     License,
     RecordStatus,
@@ -99,6 +101,7 @@ class Row:
     doc_date: date | None
     valid_from: date | None
     valid_to: date | None
+    domain: DecisionDomain | None = None  # decisions only (task 25b)
 
 
 def _chunks(drafts: Sequence[ChunkDraft], source: Source, **common: Any) -> list[Row]:
@@ -148,12 +151,14 @@ def _decision_rows(
         doc_date=f["decision_date"],
         valid_from=None,
         valid_to=None,
+        domain=f["domain"],
     )
 
 
 def _decision_fields_of_row(d: Decision) -> dict[str, Any]:
     return {
         "court_level": d.court_level.value,
+        "domain": d.domain,
         "decision_date": d.decision_date,
         "related_articles": d.related_articles,
         "keywords": d.keywords,
@@ -166,6 +171,12 @@ def _decision_fields_of_row(d: Decision) -> dict[str, Any]:
 def _decision_fields_of_extraction(fields: dict[str, Any]) -> dict[str, Any]:
     return {
         **fields,
+        "domain": decision_domain(
+            fields.get("court"),
+            fields.get("court_level"),
+            fields.get("chamber"),
+            fields.get("related_articles"),
+        ),
         "decision_date": date.fromisoformat(fields["decision_date"])
         if fields["decision_date"]
         else None,

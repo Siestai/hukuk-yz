@@ -14,6 +14,7 @@ from app.models.common import (
     Base,
     Court,
     CourtLevel,
+    DecisionDomain,
     Jurisdiction,
     ProvenanceMixin,
     TextCompleteness,
@@ -70,6 +71,10 @@ class Decision(UuidPkMixin, ProvenanceMixin, Base):
     )
     keywords: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=sql_text("'{}'"))
     outcome: Mapped[str | None]
+    # Field of law by the rule of `app.decision_domain` (task 25b); set when the row is written.
+    domain: Mapped[DecisionDomain] = mapped_column(
+        DecisionDomain.pg_type("decision_domain"), server_default=sql_text("'bilinmiyor'")
+    )
     full_text: Mapped[str | None]
     # Çalışma ve Toplum ÖZETİ: editorial, never a citation source (md. 20, 26)
     editorial_summary: Mapped[str | None]

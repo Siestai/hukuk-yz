@@ -12,6 +12,12 @@ and source rank, and grouped into records: a record scores as its best chunk. Wh
   without a date is not dated "before" anything and is left out);
 - `date_from` / `date_to` bound the decision date; statute versions are not affected by them.
 
+- `domain` (task 25b) keeps the decisions of that field of law, plus those of unknown or mixed
+  domain; it does not touch other categories;
+- `group_by_category`: statutes, genelge sections and decisions are searched each with its own
+  filter and ranked apart (weighted RRF, full text : vector = 1 : 3, 200 candidates each), one
+  hit per künye, `limit_<category>` of each (md. 28: source types stay apart).
+
 A chunk with license `internal_only` (the journal's editorial summary) is matched but never
 returned: the record's own text is shown instead.
 """
@@ -19,9 +25,9 @@ returned: the record's own text is shown instead.
 import logging
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import ColumnElement, and_, case, func, literal, literal_column, or_, select, text
@@ -33,11 +39,25 @@ from app.chunk_index import APPROVED_PARENTS, EXTRACTION, INDEXED_STATUSES, revi
 from app.embeddings import Embedder, get_embedder
 from app.kb import newest_extractions, statute_queue
 from app.models.chunk import Chunk
-from app.models.common import ChunkKind, Extraction, License, Source, SourceCategory
+from app.models.common import (
+    ChunkKind,
+    DecisionDomain,
+    Extraction,
+    License,
+    Source,
+    SourceCategory,
+)
 from app.models.decision import Decision
 from app.settings import Settings, TestBand, get_settings
 from hukuk_ingest.index.rrf import Scored, authority_weight, group_by_record, rrf
-from hukuk_models import KbCategory, KbCourtLevel, KbSearchMatch, KbSearchResponse, KbSearchResult
+from hukuk_models import (
+    KbCategory,
+    KbCourtLevel,
+    KbDomain,
+    KbSearchMatch,
+    KbSearchResponse,
+    KbSearchResult,
+)
 
 logger = logging.getLogger("app")
 
@@ -51,6 +71,12 @@ EF_SEARCH = 200
 RANK_CANDIDATES = 200
 _TOKEN_RE = re.compile(r"\w+")
 _MAX_TOKENS = 16
+# `group_by_category` (analysis 2026-11-29, §3): the vector ranking counts three times the full
+# text one (a long question finds few exact words), 200 candidates per category, quotas below.
+GROUP_CATEGORIES = ("statute", "admin_act", "decision")
+GROUP_RRF_WEIGHTS = (1.0, 3.0)
+GROUP_CANDIDATES = 200
+DEFAULT_LIMITS = {"statute": 4, "admin_act": 3, "decision": 3}
 # Question and function words of a Turkish legal question that say nothing about the passage
 # wanted (already case-folded: no "İ", "I"). Dropped from the full-text query; a plain list on
 # purpose, so a change to it is a visible diff. Numbers are never dropped ("5510 102"), nor is
@@ -114,6 +140,7 @@ def _filters(
     court_level: str | None,
     date_from: date | None,
     date_to: date | None,
+    domain: str | None = None,
 ) -> list[ColumnElement[bool]]:
     readable: ColumnElement[bool] = Chunk.parent_kind.in_(APPROVED_PARENTS)
     if unreviewed_bands:
@@ -139,6 +166,13 @@ def _filters(
         conditions.append(or_(~is_decision, Chunk.doc_date >= date_from))
     if date_to:
         conditions.append(or_(~is_decision, Chunk.doc_date <= date_to))
+    if domain:
+        # Decisions only; a decision of both fields or of none known always passes, and so does a
+        # chunk the backfill has not reached yet (null).
+        wanted = {domain, DecisionDomain.karma.value, DecisionDomain.bilinmiyor.value}
+        conditions.append(
+            or_(~is_decision, Chunk.domain.is_(None), Chunk.domain.in_(sorted(wanted)))
+        )
     return conditions
 
 
@@ -212,39 +246,46 @@ def _record_key(chunk: Chunk) -> tuple[Any, ...]:
     return (chunk.source_id, chunk.parent_id, chunk.version_id, chunk.valid_from)
 
 
-async def search(
+def _kunye_key(chunk: Chunk) -> tuple[Any, ...]:
+    """One hit per künye: every version of an article (and every chunk of a section or a
+    decision) is one key. A chunk with no ref is its own record."""
+    if chunk.ref is None:
+        return _record_key(chunk)
+    return (chunk.category, chunk.ref)
+
+
+async def _rank(
     db: AsyncSession,
+    vector: list[float] | None,
     embedder: Embedder | None,
     *,
     q: str,
-    unreviewed_bands: Sequence[TestBand],
-    categories: list[str] | None = None,
-    as_of: date | None = None,
-    court_level: str | None = None,
-    date_from: date | None = None,
-    date_to: date | None = None,
-    limit: int = 10,
-) -> KbSearchResponse:
-    conditions = _filters(
-        unreviewed_bands=unreviewed_bands,
-        categories=categories,
-        as_of=as_of,
-        court_level=court_level,
-        date_from=date_from,
-        date_to=date_to,
-    )
-    candidates = min(max(limit * 4, 50), EF_SEARCH)
-    vector = await _embed_query(embedder, q) if q.strip() else None
+    conditions: list[ColumnElement[bool]],
+    candidates: int,
+    weights: Sequence[float] | None = None,
+) -> dict[Any, float]:
+    """Fused score of every chunk id found by the full text and (if `vector`) the vector
+    ranking."""
     rankings = [await _fulltext_ranking(db, q, conditions, candidates)]
     if vector is not None and embedder is not None:
         rankings.append(
             await _vector_ranking(db, vector, embedder.model_id, conditions, candidates)
         )
-    fused = rrf(rankings)
-    mode = "hybrid" if vector is not None else "fulltext"
-    if not fused:
-        return KbSearchResponse(mode=mode, results=[])
+    # `weights` are (full text, vector); with the full text alone the weight is only a scale.
+    return rrf(rankings, weights=weights[: len(rankings)] if weights else None)
 
+
+async def _records(
+    db: AsyncSession,
+    fused: dict[Any, float],
+    *,
+    limit: int,
+    key: Callable[[Chunk], tuple[Any, ...]] = _record_key,
+) -> list[KbSearchResult]:
+    """The best `limit` records of the fused chunks (a record scores as its best chunk), as
+    results; a record found only through its editorial summary shows its opening text."""
+    if not fused:
+        return []
     found = (
         await db.execute(
             select(Chunk, Source.source_rank, Decision.verification, _BAND)
@@ -262,26 +303,26 @@ async def search(
     extras = {str(c.id): (rank, verification, band) for c, rank, verification, band in found}
     scored = [
         Scored(
-            key,
-            _record_key(c),
+            chunk_id,
+            key(c),
             fused[c.id]
             * authority_weight(
-                c.court_level.value if c.court_level else None, extras[key][0].value
+                c.court_level.value if c.court_level else None, extras[chunk_id][0].value
             ),
         )
-        for key, c in chunks.items()
+        for chunk_id, c in chunks.items()
     ]
     grouped = group_by_record(scored)[:limit]
 
     results: list[KbSearchResult] = []
     bodyless: list[tuple[Any, ...]] = []
-    for record, score, chunk_ids in grouped:
+    for _, score, chunk_ids in grouped:
         best = chunks[chunk_ids[0]]
         shown = [chunks[i] for i in chunk_ids if chunks[i].license is not License.internal_only][
             :MATCHES_PER_RECORD
         ]
         if not shown:
-            bodyless.append(record)
+            bodyless.append(_record_key(best))
         _, verification, band = extras[chunk_ids[0]]
         results.append(
             KbSearchResult(
@@ -294,6 +335,7 @@ async def search(
                 review_status=review_status(best.parent_kind),
                 band=band,
                 verification=verification.value if verification else None,
+                domain=best.domain.value if best.domain else None,
                 valid_from=best.valid_from,
                 valid_to=best.valid_to,
                 score=score,
@@ -302,7 +344,67 @@ async def search(
         )
     if bodyless:
         await _opening_chunks(db, results, bodyless)
-    return KbSearchResponse(mode=mode, results=results)
+    return results
+
+
+async def search(
+    db: AsyncSession,
+    embedder: Embedder | None,
+    *,
+    q: str,
+    unreviewed_bands: Sequence[TestBand],
+    categories: list[str] | None = None,
+    as_of: date | None = None,
+    court_level: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    domain: str | None = None,
+    limit: int = 10,
+    group_by_category: bool = False,
+    limits: dict[str, int] | None = None,
+) -> KbSearchResponse:
+    """`group_by_category`: each of `GROUP_CATEGORIES` (those in `categories`, if given) is
+    searched alone, `limits[category]` records of it kept (`DEFAULT_LIMITS`); `limit` does not
+    apply."""
+
+    def conditions_for(only: list[str] | None) -> list[ColumnElement[bool]]:
+        return _filters(
+            unreviewed_bands=unreviewed_bands,
+            categories=only,
+            as_of=as_of,
+            court_level=court_level,
+            date_from=date_from,
+            date_to=date_to,
+            domain=domain,
+        )
+
+    vector = await _embed_query(embedder, q) if q.strip() else None
+    mode: Literal["hybrid", "fulltext"] = "hybrid" if vector is not None else "fulltext"
+    if group_by_category:
+        quotas = {**DEFAULT_LIMITS, **(limits or {})}
+        groups: dict[str, list[KbSearchResult]] = {}
+        for category in GROUP_CATEGORIES:
+            if (categories and category not in categories) or quotas[category] < 1:
+                continue
+            fused = await _rank(
+                db,
+                vector,
+                embedder,
+                q=q,
+                conditions=conditions_for([category]),
+                candidates=GROUP_CANDIDATES,
+                weights=GROUP_RRF_WEIGHTS,
+            )
+            groups[category] = await _records(db, fused, limit=quotas[category], key=_kunye_key)
+        return KbSearchResponse(
+            mode=mode, results=[r for rs in groups.values() for r in rs], groups=groups
+        )
+
+    candidates = min(max(limit * 4, 50), EF_SEARCH)
+    fused = await _rank(
+        db, vector, embedder, q=q, conditions=conditions_for(categories), candidates=candidates
+    )
+    return KbSearchResponse(mode=mode, results=await _records(db, fused, limit=limit))
 
 
 def _match(chunk: Chunk) -> KbSearchMatch:
@@ -349,7 +451,12 @@ async def kb_search(
     court_level: KbCourtLevel | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    domain: KbDomain | None = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    group_by_category: bool = False,
+    limit_statute: Annotated[int, Query(ge=0, le=50)] = DEFAULT_LIMITS["statute"],
+    limit_admin_act: Annotated[int, Query(ge=0, le=50)] = DEFAULT_LIMITS["admin_act"],
+    limit_decision: Annotated[int, Query(ge=0, le=50)] = DEFAULT_LIMITS["decision"],
 ) -> KbSearchResponse:
     return await search(
         db,
@@ -361,5 +468,12 @@ async def kb_search(
         court_level=court_level,
         date_from=date_from,
         date_to=date_to,
+        domain=domain,
         limit=limit,
+        group_by_category=group_by_category,
+        limits={
+            "statute": limit_statute,
+            "admin_act": limit_admin_act,
+            "decision": limit_decision,
+        },
     )

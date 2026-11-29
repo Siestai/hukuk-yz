@@ -21,6 +21,7 @@ FILE_STORE_MIGRATION = VERSIONS / "0010_ingest_file_store.py"
 GORUS_MIGRATION = VERSIONS / "0011_document_type_gorus.py"
 REVIEW_MIGRATION = VERSIONS / "0012_file_review.py"
 CHUNK_MIGRATION = VERSIONS / "0014_chunk_search_index.py"
+DOMAIN_MIGRATION = VERSIONS / "0022_decision_domain.py"
 # Tables created by later migrations (0004: decision_verification; 0005: users and sessions;
 # 0007: login_attempt).
 LATER_TABLES = {
@@ -58,6 +59,8 @@ def test_enum_labels_match_migration() -> None:
         **file_enums,
         "document_type": (*document_type[:-1], "gorus", "diger"),
         "review_status": _load_migration(REVIEW_MIGRATION).REVIEW_STATUS,
+        # 0022 created decision_domain (task 25b).
+        "decision_domain": _load_migration(DOMAIN_MIGRATION).LABELS,
     }
     assert orm == expected
     assert _load_migration(REOPEN_MIGRATION).OLD_LABELS == migration.ENUMS["review_decision"]

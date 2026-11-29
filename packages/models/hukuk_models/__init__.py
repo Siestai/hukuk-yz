@@ -601,6 +601,7 @@ KbCategory = Literal[
     "calc",
 ]
 KbCourtLevel = Literal["aym", "ibk", "hgk_iddk", "daire", "bam_bim", "ilk_derece", "international"]
+KbDomain = Literal["sosyal_guvenlik", "is_hukuku", "karma", "bilinmiyor"]
 VerificationStatus = Literal[
     "unverified", "verified_official", "verified_uyap", "mismatch", "not_in_source"
 ]
@@ -632,6 +633,8 @@ class KbSearchResult(BaseModel):
     # The review-queue confidence band of an `analyzed` record; null for an approved one.
     band: Band | None = None
     verification: VerificationStatus | None = None
+    # A decision's field of law (task 25b); null for any other record.
+    domain: KbDomain | None = None
     valid_from: date | None = None
     valid_to: date | None = None
     score: float
@@ -644,6 +647,10 @@ class KbSearchResponse(BaseModel):
 
     mode: Literal["hybrid", "fulltext"]
     results: list[KbSearchResult]
+    # Only with `group_by_category=true` (task 25b): the records of each searched category, best
+    # first, one per künye, within that category's quota. `results` is then these lists one
+    # after the other (statute, admin_act, decision), so a reader of `results` keeps working.
+    groups: dict[str, list[KbSearchResult]] | None = None
 
 
 # --- genelge sections (handoff 2026-11-22, A3) --------------------------------------------------

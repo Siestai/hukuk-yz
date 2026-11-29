@@ -155,6 +155,15 @@ class Verification(PgEnum):
     not_in_source = "not_in_source"
 
 
+class DecisionDomain(PgEnum):
+    """Field of law of a decision (task 25b; rule in `app.decision_domain`)."""
+
+    sosyal_guvenlik = "sosyal_guvenlik"
+    is_hukuku = "is_hukuku"
+    karma = "karma"
+    bilinmiyor = "bilinmiyor"
+
+
 class ChangeKind(PgEnum):
     original = "original"
     amended = "amended"
@@ -243,6 +252,7 @@ ENUM_TYPES: dict[str, type[PgEnum]] = {
     "document_type": DocumentType,
     "scan_status": ScanStatus,
     "review_status": ReviewStatus,
+    "decision_domain": DecisionDomain,
 }
 
 
