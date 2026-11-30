@@ -24,7 +24,8 @@
         "esas": "2014/12921",
         "karar": "2014/18766"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-002",
@@ -39,7 +40,8 @@
         "category": "statute",
         "ref": "5510 m.34"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-003",
@@ -66,7 +68,8 @@
         "esas": "2016/9412",
         "karar": "2019/16512"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-004",
@@ -81,7 +84,8 @@
         "category": "statute",
         "ref": "5510 m.102"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-005",
@@ -104,7 +108,8 @@
         "esas": "2010/41736",
         "karar": "2011/7585"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-007",
@@ -137,7 +142,8 @@
         "esas": "2004/3869",
         "karar": "2004/7700"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-008",
@@ -152,7 +158,8 @@
         "category": "statute",
         "ref": "4857 m.17"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-009",
@@ -167,7 +174,8 @@
         "category": "statute",
         "ref": "5510 m.35"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-010",
@@ -182,7 +190,8 @@
         "category": "statute",
         "ref": "4857 m.46"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-011",
@@ -197,7 +206,8 @@
         "category": "statute",
         "ref": "5510 m.86"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-012",
@@ -212,7 +222,8 @@
         "category": "statute",
         "ref": "5510 m.80"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-013",
@@ -227,7 +238,8 @@
         "category": "statute",
         "ref": "4857 m.63"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-014",
@@ -238,7 +250,8 @@
         "category": "statute",
         "ref": "5510 m.102"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-015",
@@ -249,7 +262,8 @@
         "category": "statute",
         "ref": "5510 m.86"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "SB-016",
@@ -260,7 +274,8 @@
         "category": "statute",
         "ref": "5510 m.102"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "IB-001",
@@ -279,7 +294,8 @@
         "category": "admin_act",
         "ref": "2018/38 m.K2-B3-2.1.3"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "IB-001b",
@@ -290,7 +306,8 @@
         "category": "statute",
         "ref": "5510 m.28"
       }
-    ]
+    ],
+    "set": "t14"
   },
   {
     "id": "IB-002",
@@ -309,6 +326,279 @@
         "category": "admin_act",
         "ref": "2020/8 m.2.5"
       }
-    ]
+    ],
+    "set": "t14"
+  },
+  {
+    "id": "T26-IB-001",
+    "card": "IB-001",
+    "question": "1.2.2008 tarihinde ssk lı olarak işr başladım. Sonrasında 23.07.2013 tarihinde 4c li olarak işe başladım ve hala 4c devam ediyorum. 4a günüm 250. Emeklilik şartlarım nedir",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 m.28"
+      },
+      {
+        "category": "statute",
+        "ref": "5510 m.38"
+      },
+      {
+        "category": "statute",
+        "ref": "5510 Geçici 2"
+      },
+      {
+        "category": "admin_act",
+        "ref": "2018/38 m.K3-2"
+      },
+      {
+        "category": "admin_act",
+        "ref": "2018/38 m.K3-2.3"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-IB-002",
+    "card": "IB-002",
+    "question": "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 m.102"
+      },
+      {
+        "category": "statute",
+        "ref": "5510 m.11"
+      },
+      {
+        "category": "admin_act",
+        "ref": "2020/8 m.2.5"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-IB-003",
+    "card": "IB-003",
+    "question": "Kıdem tazminatına hak kazanma koşulları nelerdir",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "1475 m.14"
+      },
+      {
+        "category": "statute",
+        "ref": "4857 m.24"
+      },
+      {
+        "category": "statute",
+        "ref": "4857 m.25"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-IB-004",
+    "card": "IB-004",
+    "question": "İhbar tazminatına nasıl hak kazanılır",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "4857 m.17"
+      },
+      {
+        "category": "statute",
+        "ref": "4857 m.24"
+      },
+      {
+        "category": "statute",
+        "ref": "4857 m.25"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-IB-005",
+    "card": "IB-005",
+    "question": "ihbar tazminatına hak kazanma koşulları nelerdir",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "4857 m.17"
+      },
+      {
+        "category": "statute",
+        "ref": "4857 m.24"
+      },
+      {
+        "category": "statute",
+        "ref": "4857 m.25"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-IB-006",
+    "card": "IB-006",
+    "question": "İşyeri bildirgesi vermemenin cezası nedir",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 m.102"
+      },
+      {
+        "category": "statute",
+        "ref": "5510 m.11"
+      },
+      {
+        "category": "admin_act",
+        "ref": "2020/8 m.2.5"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-IB-007",
+    "card": "IB-007",
+    "question": "3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, ihbar tazminatı ne kadar",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "4857 m.17"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-P01",
+    "card": "IB-004",
+    "question": "İşten çıkarılan işçiye ihbar parası ödenir mi?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "4857 m.17"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-P02",
+    "card": "IB-004",
+    "question": "ihbar süresi kaç hafta",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "4857 m.17"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-P03",
+    "card": "IB-005",
+    "question": "Haklı nedenle istifa eden işçi ihbar tazminatı alabilir mi?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "4857 m.17"
+      },
+      {
+        "category": "statute",
+        "ref": "4857 m.24"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-P04",
+    "card": "IB-003",
+    "question": "İstifa eden işçi kıdem tazminatı alabilir mi?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "1475 m.14"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-P05",
+    "card": "IB-003",
+    "question": "İşten çıkarılan işçi kıdem tazminatı alır mı, hangi hallerde alamaz?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "1475 m.14"
+      },
+      {
+        "category": "statute",
+        "ref": "4857 m.25"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-P06",
+    "card": "IB-001",
+    "question": "4/a'dan 4/c'ye geçen sigortalının emeklilik şartları hangi sigortalılık haline göre belirlenir?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 Geçici 2"
+      },
+      {
+        "category": "admin_act",
+        "ref": "2018/38 m.K3-2"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-P07",
+    "card": "IB-001",
+    "question": "Önce SSK'lı sonra memur olarak çalıştım, emekliliğim hangi statüden olur?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 Geçici 2"
+      },
+      {
+        "category": "admin_act",
+        "ref": "2018/38 m.K3-2"
+      },
+      {
+        "category": "admin_act",
+        "ref": "2018/38 m.K3-2.3"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-P08",
+    "card": "IB-001b",
+    "question": "Emeklilik için kaç yaş ve kaç gün gerekir?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 m.28"
+      }
+    ],
+    "set": "t26"
+  },
+  {
+    "id": "T26-P09",
+    "card": "IB-006",
+    "question": "İşyeri bildirgesi ne zaman verilir, geç verilirse ceza ne kadar?",
+    "expected": [
+      {
+        "category": "statute",
+        "ref": "5510 m.11"
+      },
+      {
+        "category": "statute",
+        "ref": "5510 m.102"
+      }
+    ],
+    "set": "t26"
   }
 ]

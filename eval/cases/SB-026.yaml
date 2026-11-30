@@ -21,6 +21,9 @@ facts:
   bildirim_durumu: hic_bildirim
 expected:
   topic: hizmet_tespiti
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: bilgi
+  domain: sosyal_guvenlik
   status: definite
   headline_contains:
     # Görev 19 B6 tur 1 (F2): eş anlamlı ifade de kabul edilir; tur 1 cevabı "geriye yönelik

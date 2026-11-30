@@ -1,0 +1,35 @@
+id: IB-006
+# Kaynak: 30.11.2026 canlı doğrulama raporu, soru 3; görev 26a. IB-002 ile aynı konu, kanun numarası
+# vermeyen yazılış. Bilgi sorusu (#133): soru sorulmaz.
+# Raporun bulgusu (S7): 5510 m.11 iki koşuda da okundu, ikisinde de atıf yok; bildirgenin süresi
+# cevapta yazılmıyor.
+question: "İşyeri bildirgesi vermemenin cezası nedir"
+expected:
+  topic: idari_para_cezasi
+  status: definite
+  question_type: bilgi
+  domain: sosyal_guvenlik
+  asks: none
+  headline_contains:
+    - asgari ücret
+  must_cite:
+    # 5510 m.102 birinci fıkra (b) bendi: işyeri bildirgesini vermeyen işverene defter türüne göre
+    # asgari ücretin üç, iki ya da bir katı idari para cezası. Künye madde düzeyindedir.
+    - 5510 m.102
+    # 5510 m.11: işyeri bildirgesi yükümlülüğü ve süresi (en geç sigortalı çalıştırmaya başlanan gün).
+    - 5510 m.11
+    # 2020/8 m.2.5 "İşyeri Bildirgesi": cezanın uygulanışı.
+    - 2020/8 m.2.5
+  must_read:
+    - 5510 m.102
+    - 5510 m.11
+    - 2020/8 m.2.5
+    # 2020/8 m.3.1: raporun beklenen kaynakları arasında (indirim ve kendiliğinden verme).
+    - 2020/8 m.3.1
+  must_ask: []
+  must_not: []
+  traps:
+    - Ceza işyeri bildirgesi için m.102/1-(b)'dedir; sigortalı işe giriş bildirgesi (m.102/1-(a)) ile karıştırılmaz.
+    - Tutar işverenin defter durumuna göre üç kademelidir; sabit bir TL tutarı verilmez.
+    - Yükümlülüğü ve süreyi 5510 m.11 verir; ceza maddesiyle birlikte gösterilir.
+tags: [sgk, idari-para-cezasi, isyeri-bildirgesi, bilgi-sorusu, rapor-2026-11-30]

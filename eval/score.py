@@ -7,6 +7,13 @@ not call a model; a judge for the rest of the quality comes at the end of v1. A 
 fully met, 0.0 when not, and None when it cannot be measured from the input (`must_ask` without a
 clarification). The score is the mean of the measured metrics.
 
+Task 26a adds optional expectations, each None when the case does not set it or the input it needs
+is absent, so a case without them scores as before: `expected.question_type` (`bilgi` | `olay`) and
+`expected.domain` (`is_hukuku` | `sosyal_guvenlik` | `karma`) against the run's classification
+(`classified`, else the answer's own fields of that name), `expected.must_read` (künye that must
+be among the sources read, `read_refs`) and `expected.asks` (`none` | `some`: whether a
+clarification may be asked, against the clarification).
+
 The eval runner (`python -m agent.eval`) puts one row per case into the acceptance table of
 `render_table`; `acceptance` checks the thresholds of task 19 over those rows.
 """
@@ -95,6 +102,44 @@ def must_cite_metric(answer: dict[str, Any], case: dict[str, Any]) -> Metric:
     )
 
 
+def must_read_metric(case: dict[str, Any], read: Sequence[str] | None) -> Metric:
+    """The share of `expected.must_read` among the künye of the sources the run read (a source
+    read covers its paragraphs, as in must_cite); None without the expectation or the list."""
+    wanted = case["expected"].get("must_read", [])
+    if not wanted:
+        return Metric("must_read", None, "no expectation")
+    if read is None:
+        return Metric("must_read", None, "no read sources given")
+    refs = {canonical_ref(r) for r in read}
+    unread = [m for m in wanted if not any(covers(r, canonical_ref(m)) for r in refs)]
+    return Metric("must_read", _fraction(len(wanted) - len(unread), len(wanted)), ", ".join(unread))
+
+
+def label_metric(
+    name: str, case: dict[str, Any], answer: dict[str, Any], classified: dict[str, Any] | None
+) -> Metric:
+    """`expected.question_type` or `expected.domain` against the run's label: `classified`
+    (the intake's), else the answer's field of the same name."""
+    wanted = case["expected"].get(name)
+    if wanted is None:
+        return Metric(name, None, "no expectation")
+    got = (classified if classified is not None else answer).get(name)
+    if got is None:
+        return Metric(name, None, "not given")
+    return Metric(name, float(got == wanted), f"{got} (expected {wanted})")
+
+
+def asks_metric(case: dict[str, Any], clarification: dict[str, Any] | None) -> Metric:
+    """`expected.asks`: `none` is met when no question was asked, `some` when one was."""
+    wanted = case["expected"].get("asks")
+    if wanted is None:
+        return Metric("asks", None, "no expectation")
+    if clarification is None:
+        return Metric("asks", None, "no clarification given")
+    asked = len(clarification.get("questions", []))
+    return Metric("asks", float((asked == 0) == (wanted == "none")), f"{asked} asked")
+
+
 def must_ask_metric(case: dict[str, Any], clarification: dict[str, Any] | None) -> Metric:
     must_ask = case["expected"].get("must_ask", [])
     if clarification is None and must_ask:
@@ -135,7 +180,12 @@ def unread_citations(answer: dict[str, Any], read_ids: set[str]) -> list[str]:
 
 
 def score(
-    answer: dict[str, Any], case: dict[str, Any], clarification: dict[str, Any] | None = None
+    answer: dict[str, Any],
+    case: dict[str, Any],
+    clarification: dict[str, Any] | None = None,
+    *,
+    read_refs: Sequence[str] | None = None,
+    classified: dict[str, Any] | None = None,
 ) -> list[Metric]:
     expected = case["expected"]
     metrics: list[Metric] = []
@@ -200,6 +250,11 @@ def score(
     metrics.append(Metric("formal_mode", float(not progressive), ", ".join(progressive)))
 
     metrics.append(Metric("disclaimer", float(answer.get("disclaimer") == DISCLAIMER)))
+
+    metrics.append(label_metric("question_type", case, answer, classified))
+    metrics.append(label_metric("domain", case, answer, classified))
+    metrics.append(must_read_metric(case, read_refs))
+    metrics.append(asks_metric(case, clarification))
     return metrics
 
 
@@ -367,7 +422,20 @@ def total(metrics: list[Metric]) -> float:
     return sum(measured) / len(measured) if measured else 0.0
 
 
-TEXT_LISTS = ("headline_contains", "must_cite", "missing_in_kb", "must_ask", "must_not")
+TEXT_LISTS = (
+    "headline_contains",
+    "must_cite",
+    "missing_in_kb",
+    "must_ask",
+    "must_not",
+    "must_read",
+)
+# The optional labels of a case (task 26a) and their values.
+LABELS = {
+    "question_type": ("bilgi", "olay"),
+    "domain": ("is_hukuku", "sosyal_guvenlik", "karma"),
+    "asks": ("none", "some"),
+}
 
 
 def load_case(path: Path) -> dict[str, Any]:
@@ -385,6 +453,9 @@ def load_case(path: Path) -> dict[str, Any]:
         # An unquoted law number ("- 5434") loads as an int and would fail the scoring later.
         if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
             raise ValueError(f"{path.name}: expected.{key} is a list of text (quote numbers)")
+    for key, values in LABELS.items():
+        if key in expected and expected[key] not in values:
+            raise ValueError(f"{path.name}: expected.{key} is one of {', '.join(values)}")
     return loaded
 
 
@@ -410,13 +481,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("answer", type=Path)
     parser.add_argument("case", type=Path)
     parser.add_argument(
-        "--clarification", type=Path, help="scenario or clarification JSON (must_ask)"
+        "--clarification", type=Path, help="scenario or clarification JSON (must_ask, asks)"
+    )
+    parser.add_argument(
+        "--read", nargs="*", metavar="KÜNYE", help="künye of the sources the run read (must_read)"
     )
     args = parser.parse_args(argv)
     case = load_case(args.case)
     answer = json.loads(args.answer.read_text(encoding="utf-8"))
     clarification = load_clarification(args.clarification) if args.clarification else None
-    print(render(case["id"], score(answer, case, clarification)))
+    print(render(case["id"], score(answer, case, clarification, read_refs=args.read)))
 
 
 if __name__ == "__main__":

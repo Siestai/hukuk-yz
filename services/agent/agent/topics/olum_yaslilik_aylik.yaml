@@ -130,6 +130,8 @@ must_read:
   - {ref: "2018/38 m.K2-B3-2.1.2.1", category: admin_act}
   - {ref: "2018/38 m.K2-B3-2.1.3", category: admin_act}
   - {ref: "2018/38 m.K2-B3-7", category: admin_act}
+not_read:
+  - {ref: "5510 m.37", reason: "Şablon metninde liste devamı olarak geçer (yalın m.N, kanun numarası cümledeki önceki künyeden), zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
 queries:
   - ölüm toptan ödemesi hak sahiplerine 34 üncü madde hükümleri dikkate alınarak
   - ana ve baba her türlü kazanç ve irattan elde ettiği gelir asgari ücretin net tutarından az gelir tespiti

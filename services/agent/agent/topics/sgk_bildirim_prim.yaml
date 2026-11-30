@@ -105,6 +105,11 @@ must_read:
   - {ref: "5510 m.8", category: statute}
   - {ref: "5510 m.86", category: statute}
   - {ref: "4857 m.13", category: statute}
+not_read:
+  - ref: "5510 m.80"
+    reason: >-
+      Şablon okumaz. Tuzak metni güncel sürümü low bantta yazar; 2026-11-30 manifestinde
+      approved görünür. Okunması 26c'de değerlendirilir (26a denetimi).
 queries:
   - Kuruma ilk defa işyeri bildirgesi verilecek işyerlerinde ilk defa sigortalı çalıştırmaya başlanılan tarihten itibaren bir ay
   - inşaat balıkçılık ve tarım işyerlerinde en geç çalışmaya başlatıldığı gün işe giriş bildirgesi

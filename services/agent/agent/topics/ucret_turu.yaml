@@ -46,6 +46,8 @@ must_read:
   - {ref: "4857 m.49", category: statute}
   - {ref: "1475 m.14", category: statute}
   - {ref: "4857 m.17", category: statute}
+not_read:
+  - {ref: "4857 m.48", reason: "Şablon metninde liste devamı olarak geçer (yalın m.N, kanun numarası cümledeki önceki künyeden), zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
 queries:
   - aylığı tam olarak ödenen aylık ücretli işçilere 46 47 ve 48 inci maddenin birinci fıkrası hükümleri uygulanmaz
   - çalışılmayan hafta tatili günü için bir iş karşılığı olmaksızın o günün ücreti tam olarak ödenir

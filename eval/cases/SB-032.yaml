@@ -10,6 +10,9 @@ question: "Giydirilmiş ücrete yemek, yol ve kupon (yemek kartı) yardımı ekl
 # decision tablosunda yok ve E/K teyitsiz olduklarından künye yazılmadı.
 expected:
   topic: kidem_ihbar
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: bilgi
+  domain: is_hukuku
   status: conditional
   headline_contains:
     - giydirilmiş

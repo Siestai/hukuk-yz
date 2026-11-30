@@ -1,0 +1,33 @@
+id: IB-004
+# Kaynak: 30.11.2026 canlı doğrulama raporu, soru 5; görev 26a. IB-005 ile aynı konu, farklı yazılış:
+# yazılış farkı sonucu değiştirmemeli. Bilgi sorusu (#133): soru sorulmaz, olay kartı beklenmez.
+# Raporun bulgusu: "ihbar" araması 4857 m.17'yi bulamıyor (madde "bildirim" der); cevap yalnız
+# şablon maddeyi zorla okuttuğu için çıkıyor. "Fesheden taraf isteyemez" ve "haklı fesihte ihbar
+# doğmaz" koşulları cevapta yoktu.
+question: "İhbar tazminatına nasıl hak kazanılır"
+expected:
+  topic: kidem_ihbar
+  status: definite
+  question_type: bilgi
+  domain: is_hukuku
+  asks: none
+  headline_contains:
+    # 4857 m.17: belirsiz süreli iş sözleşmesinin feshinden önce durumun diğer tarafa bildirilmesi.
+    - bildir|önel
+  must_cite:
+    # 4857 m.17: bildirim süreleri (iki, dört, altı, sekiz hafta) ve bildirim şartına uymayan tarafın
+    # bildirim süresine ilişkin ücret tutarında tazminat ödemesi.
+    - 4857 m.17
+  must_read:
+    - 4857 m.17
+    # Haklı nedenle fesihte (işçi m.24, işveren m.25) bildirim süresi beklenmez.
+    - 4857 m.24
+    - 4857 m.25
+  must_ask: []
+  must_not: []
+  traps:
+    - Bilgi sorusudur; fesih tarihi, fesih nedeni ve çalışma süresi sorulmaz.
+    - İhbar tazminatını bildirim şartına uymayan taraf öder; sözleşmeyi bildirimsiz fesheden taraf karşı taraftan ihbar tazminatı isteyemez.
+    - Haklı nedenle (4857 m.24, m.25) fesihte bildirim süresi gerekmez, ihbar tazminatı doğmaz.
+    - Kanun "ihbar" değil "bildirim süresi" der; tazminat giydirilmiş ücret üzerinden hesaplanır (4857 m.17 son fıkra).
+tags: [is-hukuku, ihbar-tazminati, bilgi-sorusu, rapor-2026-11-30]

@@ -7,6 +7,9 @@ id: IB-002
 question: "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir"
 expected:
   topic: idari_para_cezasi
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: bilgi
+  domain: sosyal_guvenlik
   status: definite
   headline_contains:
     - asgari ücret

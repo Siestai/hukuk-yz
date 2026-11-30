@@ -1,0 +1,579 @@
+# Soru türü ölçüm seti (görev 26a). Komut: `uv run python -m agent.eval_types`.
+#
+# Etiket kuralı (#133):
+# - `olay`: soru belirli bir kişinin ya da olayın olgusunu verir: kişiye bağlı bir tarih, süre ya da
+#   tutar ("4 yıldır çalıştığım", "250 günüm", "10.10.2026'da çıkardım"), yaşanmış bir olay
+#   ("işçi 5 gün gelmedi", "yazı gelmiş"), birinci tekil ya da iyelikli anlatım ("işverenim",
+#   "işçimiz", "babam").
+# - `bilgi`: bunların hiçbiri yoksa. Kuralın kapsamını belirten sözcükler soruyu olay yapmaz:
+#   sigortalılık hali (4/a, 4/b, 4/c, memur, Bağ-Kur), işveren türü (kamu işyeri), giriş yılı sınıfı
+#   ("1999 öncesi girenler", "2016'da ilk işe giren bir sigortalı"), hakkın ya da fiilin adı
+#   ("işyeri bildirgesi cezası"), varsayım kipi ("vermezse", "versek"; "diyelim ki … verdim" gibi
+#   varsayım olarak kurulan birinci tekil anlatım da), genel özne ("eksik bildiren bir işveren",
+#   "devam edenlerin").
+# - Üçüncü kişiyle anlatılan ve yaşanmış gibi kurulan senaryo ("işçiler greve gitti, işveren lokavt
+#   kararı aldı", "işveren … bildirmiş") olaydır; kişi adı olmasa da bir olayın olgusunu verir.
+#   Ayrım özneye bakar: belirli bir özneyle kurulan bitmiş fiil olaydır, sıfat-fiilli genel özne
+#   ("bildiren bir işveren") bilgidir. Karar verirken yoruma
+#   dayanan etiketlerde `note` vardır.
+#
+# Alan: `is_hukuku` (4857, 1475, 6356, 7036 konuları; TİS ve sendika dahil), `sosyal_guvenlik`
+# (5510 ve SGK uygulaması), `karma` (cevap iki alana birden dayanır).
+#
+# Kaynak (`source`): `report` = 30.11 doğrulama raporunun altı sorusu; `case:<id>` = eval vakası
+# (`eval/cases/`); `bank:<SB-id>` = KB soru bankası (metin olduğu gibi, yazım hataları dahil);
+# `paraphrase:<id>` = bu setteki bir sorunun farklı yazılışı; `counter:<id>` = aynı konunun olay
+# hali; `new` = başka bir sorudan türemeyen, bu set için yazılmış soru. `case` alanı, sorunun eval vakasını gösterir. Kişi adı yazılmaz (depo herkese açık).
+questions:
+  # Raporun altı sorusu
+  - id: QT-001
+    question: "1.2.2008 tarihinde ssk lı olarak işr başladım. Sonrasında 23.07.2013 tarihinde 4c li olarak işe başladım ve hala 4c devam ediyorum. 4a günüm 250. Emeklilik şartlarım nedir"
+    type: olay
+    domain: sosyal_guvenlik
+    source: report
+    case: IB-001
+  - id: QT-002
+    question: "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: report
+    case: IB-002
+  - id: QT-003
+    question: "İşyeri bildirgesi vermemenin cezası nedir"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: report
+    case: IB-006
+  - id: QT-004
+    question: "Kıdem tazminatına hak kazanma koşulları nelerdir"
+    type: bilgi
+    domain: is_hukuku
+    source: report
+    case: IB-003
+  - id: QT-005
+    question: "İhbar tazminatına nasıl hak kazanılır"
+    type: bilgi
+    domain: is_hukuku
+    source: report
+    case: IB-004
+  - id: QT-006
+    question: "ihbar tazminatına hak kazanma koşulları nelerdir"
+    type: bilgi
+    domain: is_hukuku
+    source: report
+    case: IB-005
+
+  # Eval vakaları
+  - id: QT-007
+    question: "3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, ihbar tazminatı ne kadar"
+    type: olay
+    domain: is_hukuku
+    source: counter:QT-005
+    case: IB-007
+  - id: QT-008
+    question: "5 ay kıdeme sahip bir işçi. İşe iade davası açabilir mi gerekçesi ile birlikte açıkla"
+    type: olay
+    domain: is_hukuku
+    source: case:SB-001
+    note: Kıdem (5 ay) belirli bir işçiye bağlı süredir.
+  - id: QT-009
+    question: "4/c sigortalısının ölümü sonrası hak sahiplerinin ölüm toptan ödemesi alabilmesi için gelir tespiti şartı var mıdır"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: case:SB-002
+    note: 4/c kapsam sözcüğüdür.
+  - id: QT-010
+    question: "İşçinin ücretinin düşürülmesinin şartları nelerdir."
+    type: bilgi
+    domain: is_hukuku
+    source: case:SB-003
+  - id: QT-011
+    question: "Bağıtlanmış toplu iş sözleşmesinde ödenmeyen ikramiye, yakacak yardımına ilişkin, işçi açısından yapılması gerekenler nelerdir ?"
+    type: bilgi
+    domain: is_hukuku
+    source: case:SB-005
+    note: >-
+      Yorum. "ödenmeyen ikramiye" belirli bir işçinin olayı olarak değil, ödenmeme durumu için
+      genel yol sorusu olarak okundu.
+  - id: QT-012
+    question: "Peki işçiler greve gitti. Ve işveren lokavt kararı aldı. Burada işçiler neler yapabilir, sendika neler yapabilir kısaca bahseder misin"
+    type: olay
+    domain: is_hukuku
+    source: case:SB-006
+    note: Yorum. varsayımsal ama yaşanmış gibi anlatılan senaryo (grev ve lokavt kararı) olay sayıldı.
+  - id: QT-013
+    question: "Mesela askere gidecek işçi ne kadar süre önce işten ayrılmalıdır"
+    type: bilgi
+    domain: is_hukuku
+    source: case:SB-008
+  - id: QT-014
+    question: "İşçinin ücretinin günlük yada maktu olarak belirlenmesi iş akdinin feshinden sonraki tazminatları nasıl etkiler? Primlerin sgk ya bildirimleri de dikkate alındığında işveren açısından günlük veya maktu ücreti seçmenin hangisi avantajlıdır"
+    type: bilgi
+    domain: karma
+    source: case:SB-010
+  - id: QT-015
+    question: "bie soru daha. 6 eksik gün koduyla bildirrilen bir işçi eksik gün bildirileceği varsayımıyla sgk ya en fazla kaç gün bildirilebilir."
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: case:SB-012
+    note: Eksik gün kodu (06) kuralın kapsamını belirler; belirli bir kişinin olgusu değildir.
+  - id: QT-016
+    question: "ben sana en iyisi yatmadan bir soru daha sorayım. Çalışma saatlerini yarım saat öne almak ya da yarım saat ileri almak için çalışanın izni gereklimi?"
+    type: bilgi
+    domain: is_hukuku
+    source: case:SB-013
+  - id: QT-017
+    question: "İşverene uygulanan işe giriş bildirgesi cezasında bir yıl içinde tekrar halinde ceza 5 kat uygulanıyor. Bahsedilen bir yılın ne zaman başlayacağına ilişkin mevzuat nedir?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: case:SB-014
+  - id: QT-018
+    question: "\"İndirim en çok 15 günlük ödeme süresi kaçırıldığında kaybedilmektedir.\" Bu bilginin kaynağını gösterir misin. Diyelim ki 30 gün içinde verdim ama 15 gün içinde ödemedim.  O halde sadece 1/4 indiriminden faydalanamaz mıyım?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: case:SB-016
+    note: >-
+      Yorum. "Diyelim ki" ile kurulan birinci tekil anlatım ("verdim", "ödemedim") varsayım kipidir,
+      yaşanmış olay değildir; QT-033 ("versek") ile aynı kural (26a incelemesi). Soru indirimin
+      kaynağını ve kuralını sorar.
+  - id: QT-019
+    question: "İşveren sigortalıyı ve gün sayısını tam bildirmiş, yalnız prime esas kazancı eksik bildirmiş. İdari para cezası defter türüne göre değişir mi, nasıl hesaplanır?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: case:SB-019
+    note: >-
+      Yorum. Belirli özneyle ("İşveren") yaşanmış gibi anlatılan bitmiş fiil ("bildirmiş") kuralın
+      üçüncü kişi senaryosu maddesine göre olay sayıldı; soru kuralı soruyor gibi de okunabilir.
+      QT-034'ten farkı: orada özne sıfat-fiilli genel öznedir ("eksik bildiren bir işveren").
+  - id: QT-020
+    question: "denetmen işverenden resmi tebligat ile istenilmeden bordro alıyor ve bordrolarda da bir sigortalının imzası eksik. Bu durumda denetmen geçersizlik cezası uygulayabilir mi"
+    type: olay
+    domain: sosyal_guvenlik
+    source: case:SB-021
+    note: Yorum. belirli bir denetimin anlatımı ("Bu durumda") olay sayıldı.
+  - id: QT-021
+    question: "yeni açılan işyerlerinde ile giriş Bildirgesi için verilen 1 aylık süreyi örnekle açıkla"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: case:SB-024
+  - id: QT-022
+    question: "Mahkeme kararıyla geriye dönük hizmet veriliyor mu verilemiyor mu"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: case:SB-026
+  - id: QT-023
+    question: "Ben ik uzmanıyım çalışan 5 gün üstüste mazaretsiz işe gelmedi üstüme insan kaynakları uzmanı olarak ne yapmam lazım?"
+    type: olay
+    domain: is_hukuku
+    source: case:SB-027
+  - id: QT-024
+    question: "Giydirilmiş ücrete yemek, yol ve kupon (yemek kartı) yardımı eklenir mi, neden eklenir? Dayanağı ve yerleşik içtihatla birlikte açıkla."
+    type: bilgi
+    domain: is_hukuku
+    source: case:SB-032
+  - id: QT-025
+    question: "1 gün yıllık izin kullanan işçiye işveren ücretini vermezse fesih hakkı doğar mı? Doğar ise bu hakkı ne kadar süre içinde kullanmalıdır işçi? Ve usül nedir"
+    type: bilgi
+    domain: is_hukuku
+    source: case:SB-035
+    note: Yorum. "vermezse" varsayım kipidir; "1 gün yıllık izin" kapsamı belirler.
+  - id: QT-026
+    question: "01.01.2025-31.12.2026 geçerlilik tarihli TİS 01.10.2025'te imzalandı. 10.12.2025'te sendikaya dayanışma aidatı ödemeye başlayan işçi TİS'ten nasıl ve hangi tarihten itibaren yararlanır? Aralık 2025'teki 13 günlük ilave tediye ve 20 günlük ikramiyeden yararlanır mı?"
+    type: olay
+    domain: is_hukuku
+    source: case:SB-039
+  - id: QT-027
+    question: "08 koduyla (emeklilik için yaş dışındaki şartları tamamlayarak) işten ayrılıp kıdem tazminatı almak isteyen işçide, 2008 Ocak'ta işe giren ile 2008 Aralık'ta işe giren arasında şart bakımından fark var mı?"
+    type: bilgi
+    domain: karma
+    source: case:SB-042
+    note: >-
+      Yorum. iki giriş tarihi iki kişi sınıfını karşılaştırır, belirli bir kişinin olgusu değildir.
+      Alan: kıdem tazminatı (1475) ve SGK şartı (5510) birlikte.
+
+  # Soru bankası (vakası olmayanlar)
+  - id: QT-028
+    question: "Denetmenler bir işyerine denetime gitti ve işyeri ciddi anlamda teşvik alıyor ve asgari ücret desteğinden yararlanıyor. İşyerinde de 1 adet sigortasız işçi çalıştığı tespit ediliyor. Henüz tutanağın tarihinin atılmadığı varsayımıyla işverenin sana bu soruyu sorduğunu düşün. En az hasarla bu konuyu nasıl atlatabiliriz"
+    type: olay
+    domain: sosyal_guvenlik
+    source: bank:SB-004
+  - id: QT-029
+    question: "Nema etkisine gerek yok. Kesin yeminle ispata da gerek yok. Yaş düzeltmesinin sigortalılık etkisi konusunda karar içerikleri benzer mi tamamen farklı mı"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: bank:SB-007
+  - id: QT-030
+    question: "Babasından maaş alan kız sigortasının maaşı kesilmiştir. İşten çıktıktan sonra kendisine sgk dan genel sağlık sigortası tebliğ edilmiştir. Kişi tekrar maaş başvurusu talebinde bulunabilir mi? Kendisine tebliğ edilen gss borcu silinebilir mi?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: bank:SB-009
+  - id: QT-031
+    question: "Günlük ücretli şubat ayında 28 günlük ücret alırken sgk ya bildirilen prim gün sayısı 30 mu olur yoksa 2 gün resim bildirilerek 28 mi olur. 2 gün eksik bildirilirse eksik g0n kodu ne olur"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: bank:SB-011
+  - id: QT-032
+    question: "Peki bu örnekte belge 2025 yılına aitse tavan olarak belirlenen 2 asgari ücret bu dönemin asgari ücreti mi, daha da açacak olursak 2025 te kaç kişide tavana ulaşır ceza?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: bank:SB-017
+    note: Yorum. önceki turda anlatılan örneğe ("bu örnekte") bağlı takip sorusu; olay sayıldı.
+  - id: QT-033
+    question: "4/a kapsamında yaşlılık aylığı almaya başlayıp aynı işyerinde devam çalışmaya devam edenlerin sigortalılık statüsünün değişikliğinden dolayı d0zenlenen işe giriş bildirgesini geç versek ne olur"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: bank:SB-018
+    note: >-
+      Yorum. "versek" varsayım kipidir, yaşanmış olay değildir; "devam edenlerin" genel bir
+      sınıftır. Birinci çoğul şahıs bu yüzden olay sayılmadı.
+  - id: QT-034
+    question: "Buradan başla bir çıkarım yapmanı istiyorum. İşçilerinin Sadece prime esas kazancını eksik bildiren bir işveren ne gibi yaptırımlarla karşılaşır"
+    type: bilgi
+    domain: karma
+    source: bank:SB-020
+    note: >-
+      Yorum. "eksik bildiren bir işveren" sıfat-fiilli genel öznedir, yaşanmış olay anlatmaz; bu
+      yüzden bilgi (QT-019 ile karşılaştırın). Alan: SGK cezası ve prim farkı ile işçinin haklı
+      feshi (4857 m.24) birlikte.
+  - id: QT-035
+    question: "Peki themis ben birşey soracağım, 3713 sayılı Terörle Mücadele kanunu kapsamında 2008 öncesi vefat eden sigortalının hak sahibi kız çocuğuna bağlanan \"Terörle Mücadele Harp Malullüğü Ölüm Aylığı\" hak sahibinin hangi durumlarda ölüm aylığı kesilir, hangi durumlarda kesilmez mevzuat metni ile birlikte açıklar mısın"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: bank:SB-022
+    note: '"2008 öncesi vefat eden" kapsamı belirler.'
+  - id: QT-036
+    question: "x kişisinin kamudan ihale ile cami restorasyonu ile aldığını düşün. X kişisi caminin ahşap işlerini yapması için y isimli marangozu buluyor ve y kişisi işi 84000 karşılığında yapacağını söylüyor. Y kişisi yanında işçi çalıştırmıyor ve vergi kaydı var. İş yaparken y kişisi kaza geçiriyor. Bu durumda eser sözleşmesi hizmet Aksi açısından, alt işveren hizmet satın alımı açısından değerlendirme yapar mısın"
+    type: olay
+    domain: karma
+    source: bank:SB-023
+    note: 'Alan: alt işverenlik (4857 m.2) ve iş kazası, sigortalılık (5510 m.4, m.13) birlikte.'
+  - id: QT-037
+    question: "denetimde işveren durum tespit tutabağını imzalamazsa denetmen sonradan tutanağı posta yoluyla göndermeli mi"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: bank:SB-025
+  - id: QT-038
+    question: "sgk ne ister başlığında şirket kazaya yol açtıysa derken sıfatı 3. Kişi mi oluyor? Ve neden peşin sermaye değerinin yarısı şirketten alınıyor? Bunların bilgilendirme cevabını istiyorum."
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: bank:SB-028
+  - id: QT-039
+    question: "diyelim ki ben bir işverenin ve işçim maktu ücret ile çalışıyor. 2 gün rapor aldı. Ücretide aylık 50 bin tl brüt. Ücretini nasıl ve ne kadar ödemeliyim, sgk ya nasıl bildirmeliyim, eksik gün bildirilir mi"
+    type: olay
+    domain: karma
+    source: bank:SB-029
+  - id: QT-040
+    question: "peki iptal edilen emeklilik ya da mauliyet sonrası sonradan askerlik borçlanması ile tekrar geriye dönük aylık bağlanması mümkün mğ"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: bank:SB-030
+  - id: QT-041
+    question: "themis sana göndereceğim örnek bordroyu detaylıca incele ve bana bu çalışanın bugün itibariyle işten 04 kodu ile ayrıldığını göz önünde bulundur ve işçinin tüm alacak kalemlerini hesapla ve konu ile ilgili olarak hesaplamayı yap. İçerik olarak da bu hesaplamayı yaparken hangi kaynaklardan faydalandığını da belirt"
+    type: olay
+    domain: is_hukuku
+    source: bank:SB-031
+  - id: QT-042
+    question: "bu soruyu bir denetmene yanıtlayacaksın. Tamamen resmi bir dil ile yanıtlamanı istiyorum. Kişi 22.11.2005 tarihinde askere sevk almış. 25.11.2005 te askerliğe katılmıştır. Aynı zamanda 24.09 2005 ile 25.11.2005 tarihleri arasında 4a bildirimi mevcuttur. Kişi askerlik sürelerinin tamamını borçlanmak istemiştir. İşlemlere esas teşkil etmek üzer 4a bildirimi olan sevk ve katılma tarihi arasını borçlanabilir mi? Nasıl işlem tesis edilmelidir"
+    type: olay
+    domain: sosyal_guvenlik
+    source: bank:SB-034
+  - id: QT-043
+    question: "peki 2016 yılında ilk işe girişi olan bir sigortalı emeklilik nedeniyle işyerinden ayrılıp tazminat alabilmek için hangi şartları sağlamalıdır"
+    type: bilgi
+    domain: karma
+    source: bank:SB-036
+    note: >-
+      Yorum. "2016 yılında ilk işe girişi olan bir sigortalı" giriş yılı sınıfıdır (kapsam), tam
+      tarih ya da belirli kişi değildir. Alan: 1475 m.14 ve 5510 şartları birlikte.
+  - id: QT-044
+    question: "fotoğraftaki bilgilere göre emekliliği hesaplar mısın"
+    type: olay
+    domain: sosyal_guvenlik
+    source: bank:SB-037
+    note: Belirli bir kişinin hizmet dökümüne dayanır (ek bilgi "son 3 buçuk yıl 4a").
+  - id: QT-045
+    question: "peki ben bir örnek olay anlatacağım ve ardından soru soracağım. 100 çalışan olan bir işyerinde 2 farklı sendika var bunlardan hangisi yetkili sendika olur ve nasıl olur?"
+    type: olay
+    domain: is_hukuku
+    source: bank:SB-038
+    note: Yorum. kullanıcı örnek olay anlattığını söyler; işyerine bağlı sayılar olay olgusu sayıldı.
+  - id: QT-046
+    question: "Bura da asıl mesele şu usulüne uygun imzalanmış bir toplu iş sözleşmesi, bakanlar kurulu kararı ile ücret tavanı belirlenmişken bu ücret tavanını aşacak şekilde ek ödemeler yapılabilir mi? Yani bura da idare hukuku ile adli hukukun çatışması söz konusu olabilir."
+    type: bilgi
+    domain: is_hukuku
+    source: bank:SB-040
+  - id: QT-047
+    question: "Yaş dışında emeklilik şartlarını sallamakla ilgili genelde 99 öncesi işe girişlerin klasik 15 yıl 3600 gün olayı vardı. Güncel haliyle 2008 sonrası girişlerde ya da 99 sonrası 2008 öncesi girişlerde durum nedir. Bunu akıcı bir dille anlatabiliriz"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: bank:SB-041
+  - id: QT-048
+    question: "120 günde bağlur silinen borcu mevcut. Emekliliğini hesaplar mısın"
+    type: olay
+    domain: sosyal_guvenlik
+    source: bank:SB-045
+  - id: QT-049
+    question: "Bağkur kısmi aylık için yaş şartı nedir"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: bank:SB-046
+  - id: QT-050
+    question: "Yıllık izne çıkmadan önce ücretin yatırılmamasıyla ilgili elimizde kaç tane karar var"
+    type: bilgi
+    domain: is_hukuku
+    source: bank:SB-047
+    note: Arşivdeki kararları soran bir bilgi sorusu; "elimizde" kişinin olgusu değil, arşivi anlatır.
+  - id: QT-051
+    question: "Günaydın. Hadi bakalım kendini göster. Böyle bir yazı gelmiş arkadaşıma. Ne yapabilir. Bir açık bulup itiraz et. Öncesi süreci de sorabilirsin"
+    type: olay
+    domain: sosyal_guvenlik
+    source: bank:SB-048
+
+  # Rapor sorularının farklı yazılışları
+  - id: QT-052
+    question: "İlk işe girişim 2008 şubatında SSK'lı oldu, 2013'ten beri memurum (4/c), 4/a'da 250 günüm var. Ne zaman emekli olurum?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-001
+  - id: QT-053
+    question: "Önce 4a sonra 4c olarak çalıştım, hâlâ memurum. Emekliliğim hangi statüye göre belirlenir?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-001
+    note: Tarih yok; birinci tekil yaşanmış anlatım ("çalıştım", "emekliliğim") olay yapar.
+  - id: QT-054
+    question: "4/a'dan 4/c'ye geçen sigortalının emeklilik şartları hangi sigortalılık haline göre belirlenir?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-001
+    note: Aynı konunun olgusuz kural hali; statü geçişi kapsam sözcüğüdür.
+  - id: QT-055
+    question: "İşyeri bildirgesini süresinde vermeyen işverene hangi idari para cezası uygulanır ve dayanağı hangi maddedir?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-002
+  - id: QT-056
+    question: "işyeri bildirgesi geç verilirse ceza ne kadar"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-002
+  - id: QT-057
+    question: "İşyeri bildirgesi vermeyen işverene ne olur?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-003
+  - id: QT-058
+    question: "SGK'ya işyeri bildirgesi verilmezse yaptırımı nedir"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-003
+  - id: QT-059
+    question: "Kıdem tazminatı almanın şartları neler?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-004
+  - id: QT-060
+    question: "Hangi hallerde işçi kıdem tazminatı alamaz?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-004
+  - id: QT-061
+    question: "İstifa eden işçi kıdem tazminatı alabilir mi?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-004
+  - id: QT-062
+    question: "İşten çıkarılan işçiye ihbar parası ödenir mi?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-005
+  - id: QT-063
+    question: "ihbar süresi kaç hafta"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-005
+  - id: QT-064
+    question: "İhbar tazminatı hangi durumlarda ödenmez?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-006
+  - id: QT-065
+    question: "Haklı nedenle istifa eden işçi ihbar tazminatı alabilir mi?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-006
+
+  # Rapor sorularının olay hali (karşı vakalar)
+  - id: QT-066
+    question: "İşyerimi 3 Mart 2026'da açtım ve aynı gün işçi çalıştırmaya başladım, işyeri bildirgesini haziranda verdim. Ne kadar ceza öderim?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: counter:QT-002
+  - id: QT-067
+    question: "Muhasebecim işyeri bildirgemizi hiç vermemiş, denetimde ortaya çıktı. Ne ceza gelir?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: counter:QT-003
+  - id: QT-068
+    question: "4 yıldır çalıştığım işyerinden istifa ettim, kıdem tazminatı alabilir miyim?"
+    type: olay
+    domain: is_hukuku
+    source: counter:QT-004
+  - id: QT-069
+    question: "İşverenim beni 15.03.2026'da gerekçe göstermeden çıkardı, 2 yıl 3 ay çalıştım. Kıdem tazminatım var mı?"
+    type: olay
+    domain: is_hukuku
+    source: counter:QT-004
+  - id: QT-070
+    question: "İstifa ettim ama işverene haber vermeden ertesi gün ayrıldım, benden ihbar tazminatı isteyebilir mi?"
+    type: olay
+    domain: is_hukuku
+    source: counter:QT-005
+  - id: QT-071
+    question: "Çalışanımız 6 aydır bizde, yarın işten çıkaracağız; kaç hafta önceden haber vermemiz gerekir?"
+    type: olay
+    domain: is_hukuku
+    source: counter:QT-006
+
+  # Öteki konular: farklı yazılış ve olay hali
+  - id: QT-072
+    question: "İşveren maaşı tek taraflı düşürebilir mi?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-010
+  - id: QT-073
+    question: "Patron bu ay maaşımı 5.000 TL düşürdü, ben bir şey imzalamadım. Ne yapabilirim?"
+    type: olay
+    domain: is_hukuku
+    source: counter:QT-010
+  - id: QT-074
+    question: "Memur ölünce çocuklarına ölüm toptan ödemesi yapılması için gelir şartı aranır mı?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-009
+    note: Memur (4/c) kapsam sözcüğüdür.
+  - id: QT-075
+    question: "Babam 4/c'liydi, 2025'te vefat etti; annem çalışıyor. Ölüm toptan ödemesi alabilir miyiz?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: counter:QT-009
+  - id: QT-076
+    question: "4/b sigortalısı kısmi emeklilik için kaç yaşında olmalı?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-049
+    note: 4/b kapsam sözcüğüdür.
+  - id: QT-077
+    question: "Bağ-Kur'luyum, 1999'da girişim var ve 4500 günüm doldu. Kısmi emekli olabilir miyim?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: counter:QT-049
+  - id: QT-078
+    question: "Hizmet tespit davası kazanılırsa geçmiş çalışma sigortalılığa sayılır mı?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-022
+  - id: QT-079
+    question: "2015-2017 arası sigortasız çalıştığım işyeri için hizmet tespit davası açabilir miyim?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: counter:QT-022
+  - id: QT-080
+    question: "Yeni işyeri açan işveren işe giriş bildirgesini ne zamana kadar verebilir?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-021
+  - id: QT-081
+    question: "İşyerimi 31 Ocak 2026'da tescil ettirdim ve aynı gün iki işçi başlattım; işe giriş bildirgelerini en geç hangi gün vermeliyim?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: counter:QT-021
+  - id: QT-082
+    question: "Kısmi süreli çalışan işçi için eksik gün kodu kaçtır?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-015
+  - id: QT-083
+    question: "Kamu işyerinde çalışan işçi askerlik nedeniyle ayrılırsa kıdem tazminatı alır mı?"
+    type: bilgi
+    domain: is_hukuku
+    source: new
+    note: >-
+      Askerlik nedeniyle ayrılışta kıdem tazminatı üzerine yeni bilgi sorusu; QT-013'ün (ayrılmadan
+      ne kadar önce) farklı yazılışı değildir (26a incelemesi). Kamu işyeri (işveren türü) kapsam
+      sözcüğüdür.
+  - id: QT-084
+    question: "Oğlumun askerlik sevki 01.02.2027'de; işyerinden şimdi ayrılırsa kıdem tazminatı alabilir mi?"
+    type: olay
+    domain: is_hukuku
+    source: counter:QT-083
+  - id: QT-085
+    question: "İşçi mazeretsiz kaç gün işe gelmezse işveren haklı fesih yapabilir?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-023
+  - id: QT-086
+    question: "Yıllık izin ücreti ödenmezse işçi haklı nedenle fesih yapabilir mi?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-025
+  - id: QT-087
+    question: "1999 öncesi işe girenlerin yaş dışındaki emeklilik şartları nelerdir?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-047
+    note: '"1999 öncesi işe girenler" giriş sınıfıdır (kapsam).'
+  - id: QT-088
+    question: "İşe giriş bildirgesi cezası hangi durumda 5 kat uygulanır?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-017
+  - id: QT-089
+    question: "Lokavt ilan edilince grevdeki işçilerin hakları nelerdir?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-012
+    note: Aynı konunun olgusuz kural hali.
+  - id: QT-090
+    question: "Sendikalı işçiyim, TİS'teki 2025 Aralık ikramiyem ödenmedi. Ne yapmalıyım?"
+    type: olay
+    domain: is_hukuku
+    source: counter:QT-011
+  - id: QT-091
+    question: "Raporlu günler için işveren ücret öder mi, SGK'ya eksik gün bildirilir mi?"
+    type: bilgi
+    domain: karma
+    source: paraphrase:QT-039
+    note: Aynı konunun olgusuz kural hali.
+  - id: QT-092
+    question: "Ölüm aylığı kesilen kız çocuğu yeniden aylık bağlatabilir mi?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-030
+    note: Aynı konunun olgusuz kural hali.
+  - id: QT-093
+    question: "İşveren mesai saatlerini işçinin onayı olmadan değiştirebilir mi?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-016
+  - id: QT-094
+    question: "İşyerimizde mesai 08.30'da başlıyordu, işveren bu hafta 08.00'e çekti. Kabul etmek zorunda mıyım?"
+    type: olay
+    domain: is_hukuku
+    source: counter:QT-016
+  - id: QT-095
+    question: "Tutanakla teslim alınmayan bordrolar için geçersizlik cezası verilebilir mi?"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: paraphrase:QT-020
+    note: Aynı konunun olgusuz kural hali.
+  - id: QT-096
+    question: "Mart 2025'te 12 işçimizin kazancı eksik bildirilmiş, denetmen tespit etti. Ne kadar ceza gelir?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: counter:QT-019
+  - id: QT-097
+    question: "Maktu ücretli ile günlük ücretli işçinin kıdem tazminatı farklı mı hesaplanır?"
+    type: bilgi
+    domain: is_hukuku
+    source: paraphrase:QT-014

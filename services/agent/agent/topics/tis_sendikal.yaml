@@ -122,6 +122,10 @@ must_read:
   - {ref: "6356 m.39", category: statute}
   - {ref: "7036 m.3", category: statute}
   - {ref: "4857 m.24", category: statute}
+not_read:
+  - {ref: "6356 m.34", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
+  - {ref: "6356 m.37", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
+  - {ref: "6356 m.38", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
 queries:
   - toplu iş sözleşmesinden yararlanma taraf sendika üyeliği dayanışma aidatı talep tarihi
   - sona eren toplu iş sözleşmesinin hükümleri iş sözleşmesi hükmü olarak devam eder

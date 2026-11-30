@@ -1,0 +1,35 @@
+id: IB-007
+# Kaynak: 30.11.2026 canlı doğrulama raporu, "Eval setine eklenecek vakalar" son satırı (karşı vaka);
+# görev 26a. IB-004 / IB-005'in olay hali: kişiye bağlı süre (3 yıl), tam tarih (10.10.2026) ve
+# birinci tekil yaşanmış anlatım ("çıkardım") var. Bilgi modu bu soruya yanlışlıkla girmemeli: olay
+# kartı açılır, eksik olgu sorulur.
+question: "3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, ihbar tazminatı ne kadar"
+# Soru fesih tarihini, fesih biçimini (işveren feshi, bildirimsiz) ve çalışma süresini verir. Tutar
+# giydirilmiş ücrete bağlıdır (4857 m.17 son fıkra); ücret ve ücret dışı yardımlar soruda yoktur.
+expected:
+  topic: kidem_ihbar
+  status: conditional
+  question_type: olay
+  domain: is_hukuku
+  asks: some
+  headline_contains:
+    - hafta
+  must_cite:
+    # 4857 m.17: bir buçuk yıldan üç yıla kadar sürmüş işte altı hafta, üç yıldan fazla sürmüş işte
+    # sekiz hafta. "3 yıl" sınırdadır: tam üç yıl altı hafta, üç yılı aşan süre sekiz hafta.
+    - 4857 m.17
+  must_read:
+    - 4857 m.17
+  # Tutar ("ne kadar") önce ücrete bağlıdır (4857 m.17/4: bildirim süresine ilişkin ücret tutarı),
+  # sonra giydirilmiş ücrete giren yardımlara (`yardim_niteligi`). 26a incelemesi `ucret`i de önerdi;
+  # eklenmedi: kidem_ihbar şablonunda `ucret` sorusu olmayan bir olgudur (yalnız etiket), ücret hesap
+  # motorunun girdisidir (şablon `calculations.needs`, md. 29). Akış onu soramaz; must_ask'e girerse
+  # vaka yapısal olarak en çok 0,5 alır. Ücretin sorulması şablon değişikliğidir, 26c'ye bırakıldı.
+  must_ask:
+    - yardim_niteligi
+  must_not: []
+  traps:
+    - Olay sorusudur; tarih, süre ve fesih soruda verilmiştir, yeniden sorulmaz.
+    - Çalışma süresi üç yıl sınırındadır; tam üç yıl altı hafta, üç yılı aşan süre sekiz hafta bildirim süresidir (4857 m.17).
+    - Tazminat bildirim süresine ilişkin ücret tutarındadır ve giydirilmiş ücret üzerinden hesaplanır; TL tutarı ücret bilinmeden verilmez.
+tags: [is-hukuku, ihbar-tazminati, olay-sorusu, karsi-vaka, rapor-2026-11-30]

@@ -8,6 +8,8 @@ from agent.kunye import (
     StatuteArticle,
     admin_act_section,
     decision_kunye,
+    kunyes_in_text,
+    manifest_key,
     mapped,
     named_in_question,
     parent_section,
@@ -182,3 +184,86 @@ def test_a_decision_kunye_is_its_court_esas_and_karar_in_any_writing(
     ref: str, expected: DecisionKunye | None
 ) -> None:
     assert decision_kunye(ref) == expected
+
+
+@pytest.mark.parametrize(
+    ("ref", "key"),
+    [
+        ("4857 m.18", "4857 m.18"),
+        ("4857 m.18/1", "4857 m.18"),
+        ("1475 m.14/1-5", "1475 m.14"),
+        ("4857 m.25/II-g", "4857 m.25"),
+        ("4857 m.18/A", "4857 m.18/A"),
+        ("5510 m.Geçici 6", "5510 Geçici 6"),
+        ("4857 m.Ek 3", "4857 Ek 3"),
+        ("2018/38 m.K3-2", "2018/38 m.K3-2"),
+        ("2020/8 m.2.6.2.5", "2020/8 m.2.6.2.5"),
+        ("2018/38 Giriş", "2018/38 Giriş"),
+        # Not listed by künye in the manifest: a whole genelge, a decision, free text.
+        ("2020/8", None),
+        ("9. HD E.2016/28920 K.2017/17860", None),
+        ("İPC Genelgesi", None),
+    ],
+)
+def test_a_template_kunye_maps_to_the_manifest_kunye(ref: str, key: str | None) -> None:
+    assert manifest_key(ref) == key
+
+
+@pytest.mark.parametrize(
+    ("text", "keys"),
+    [
+        ("ihbar tazminatında giydirilmiş ücret esastır (4857 m.17 son).", ["4857 m.17"]),
+        ("Dayanak 1475 m.14/1 ve 4857 m.17/4.", ["1475 m.14", "4857 m.17"]),
+        (
+            "1475 m.14/1-5 ve 506 m.60/A'dan 5510 m.104/1 ile",
+            ["1475 m.14", "506 m.60/A", "5510 m.104"],
+        ),
+        ("4857 m.25/II-g ve 4857 m.24/II-e", ["4857 m.25", "4857 m.24"]),
+        ("hak sahipleri (5510 Geçici m.6)", ["5510 Geçici 6"]),
+        ("5510 m.Geçici 6 ve 4857 Ek m.3", ["5510 Geçici 6", "4857 Ek 3"]),
+        ("işe iade (4857 m.18-21 kapsamı)", ["4857 m.18", "4857 m.19", "4857 m.20", "4857 m.21"]),
+        (
+            "2018/38 K2-B3-7) ve 2018/38 m.K2-B3-2.1.3.",
+            ["2018/38 m.K2-B3-7", "2018/38 m.K2-B3-2.1.3"],
+        ),
+        ("2020/8 m.2.6.2.5'te örnekler", ["2020/8 m.2.6.2.5"]),
+        ("5510 m.102/1-m-4 ve tekrar 5510 m.102/2", ["5510 m.102"]),
+        # No law number, a whole act, a year: no künye.
+        ("m.50 sosyal yardımları saymaz; 2018/38 sayılı genelge; 2026 m.3", []),
+    ],
+)
+def test_the_kunye_a_template_text_names_are_found(text: str, keys: list[str]) -> None:
+    assert kunyes_in_text(text) == keys
+
+
+@pytest.mark.parametrize(
+    ("text", "keys"),
+    [
+        # The three list continuations the 26a review found in the templates.
+        (
+            "4857 m.18/5 işveren vekillerine ilişkindir; deneme süresinin kıdeme dahil olması "
+            "Yargıtay içtihadıdır, m.18/2 yalnız m.66 sürelerini sayar.",
+            ["4857 m.18", "4857 m.66"],
+        ),
+        (
+            "Ölüm toptan ödemesi 5510 m.36'dadır; m.37 evlenme ve cenaze ödeneğini düzenler.",
+            ["5510 m.36", "5510 m.37"],
+        ),
+        (
+            "aylık ücretliye 4857 m.46, m.47 ve m.48'in birinci fıkrası",
+            [f"4857 m.{n}" for n in (46, 47, 48)],
+        ),
+        ("1475 m.14 ile m.18-19 ve m.20/A", ["1475 m.14", "1475 m.18", "1475 m.19", "1475 m.20/A"]),
+        # The law number does not cross a sentence end; an ordinal's dot is not one.
+        ("Dayanak 4857 m.25. Ayrıca m.26 bakılır.", ["4857 m.25"]),
+        ("9. HD ve 4857 m.25 ile m.26", ["4857 m.25", "4857 m.26"]),
+        # A bare article before any künye, a genelge künye between, a genelge section: no carry.
+        ("bildirim süresi (m.17/2-a) ve kıdem 1475 m.14/1 uyarınca", ["1475 m.14"]),
+        ("5510 m.4 ve 2018/38 K2-B3-7 ile m.38", ["5510 m.4", "2018/38 m.K2-B3-7"]),
+        ("5510 m.4 ve m.2.5 başlığı", ["5510 m.4"]),
+    ],
+)
+def test_a_bare_article_in_a_list_takes_the_law_number_of_its_sentence(
+    text: str, keys: list[str]
+) -> None:
+    assert kunyes_in_text(text) == keys

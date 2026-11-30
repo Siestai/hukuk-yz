@@ -21,6 +21,9 @@ question: "yeni açılan işyerlerinde ile giriş Bildirgesi için verilen 1 ayl
 #   kritik olgulardır (B2 asked_when).
 expected:
   topic: sgk_bildirim_prim
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: bilgi
+  domain: sosyal_guvenlik
   status: conditional
   headline_contains:
     - bir aylık

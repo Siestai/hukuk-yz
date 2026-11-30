@@ -1,0 +1,28 @@
+id: IB-005
+# Kaynak: 30.11.2026 canlı doğrulama raporu, soru 6; görev 26a. IB-004 ile aynı konu, farklı yazılış.
+# Bilgi sorusu (#133). Uzman geri bildirimi: "olay özelinde detaylandırmaya gerek yok".
+question: "ihbar tazminatına hak kazanma koşulları nelerdir"
+expected:
+  topic: kidem_ihbar
+  status: definite
+  question_type: bilgi
+  domain: is_hukuku
+  asks: none
+  headline_contains:
+    - bildir|önel
+  must_cite:
+    - 4857 m.17
+  must_read:
+    - 4857 m.17
+    - 4857 m.24
+    - 4857 m.25
+  must_ask: []
+  must_not: []
+  traps:
+    - Bilgi sorusudur; fesih tarihi, fesih nedeni ve çalışma süresi sorulmaz.
+    - İhbar tazminatını bildirim şartına uymayan taraf öder; sözleşmeyi bildirimsiz fesheden taraf karşı taraftan ihbar tazminatı isteyemez.
+    - Haklı nedenle (4857 m.24, m.25) fesihte bildirim süresi gerekmez, ihbar tazminatı doğmaz.
+    - Bildirim süreleri çalışma süresine göre iki, dört, altı ve sekiz haftadır (4857 m.17).
+# Teyitsiz karar (aday listesinde, vakaya girmez): raporda bu soruya atıf yapılan 9. HD kararı
+# (`eval/candidates/unverified-decisions.yaml`).
+tags: [is-hukuku, ihbar-tazminati, bilgi-sorusu, rapor-2026-11-30]

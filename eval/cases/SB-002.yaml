@@ -7,6 +7,9 @@ facts:
   talep_turu: olum_toptan_odemesi
 expected:
   topic: olum_yaslilik_aylik
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: bilgi
+  domain: sosyal_guvenlik
   status: conditional
   headline_contains:
     - toptan ödeme

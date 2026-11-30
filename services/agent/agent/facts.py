@@ -177,11 +177,15 @@ def is_rule_question(question: str, facts: CaseFacts, extracted: IntakeOutput) -
     the model's `asks_rule` says so."""
     if any(f.status != "unknown" for f in facts.facts) or facts.event_date is not None:
         return False
+    return extracted.asks_rule or asks_rule_by_pattern(question)
+
+
+def asks_rule_by_pattern(question: str) -> bool:
+    """The pattern part of `is_rule_question`: the question asks for a basis, or asks "nedir" /
+    "ne kadar" about a penalty or a statute. The baseline of the question type eval (task 26a)."""
     text = _norm(question)
-    return (
-        extracted.asks_rule
-        or _RULE_BASIS.search(text) is not None
-        or (_RULE_ASK.search(text) is not None and _RULE_CUE.search(text) is not None)
+    return _RULE_BASIS.search(text) is not None or (
+        _RULE_ASK.search(text) is not None and _RULE_CUE.search(text) is not None
     )
 
 
