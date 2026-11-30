@@ -297,17 +297,23 @@ def union_verified(first: Verified, second: Verified) -> Verified:
 
 
 def is_thin(rows: list[HoldingRow]) -> bool:
-    """A draft with fewer than two applicable rows, or more than half of its rows
-    `not_applicable` (task 25d): the model may have judged conditions away that the question asks
-    for. Applicable: any result but `not_applicable`."""
-    applicable = sum(r.result != "not_applicable" for r in rows)
-    return applicable < 2 or (len(rows) - applicable) * 2 > len(rows)
+    """A draft that may have judged away the conditions the question asks for (task 25d): fewer
+    than two applicable rows together with a `not_applicable` row (or no row at all), or more than
+    half of the rows `not_applicable`. One `met` row alone is a legitimate one-condition answer.
+    Applicable: any result but `not_applicable`."""
+    not_applicable = sum(r.result == "not_applicable" for r in rows)
+    applicable = len(rows) - not_applicable
+    return (applicable < 2 and (not_applicable > 0 or not rows)) or not_applicable * 2 > len(rows)
+
+
+# The longest condition quote put back into the correction prompt.
+MAX_FEEDBACK_QUOTE_CHARS = 300
 
 
 def thin_feedback(rows: list[HoldingRow]) -> str:
     """The correction told to a thin draft: the rows judged not applicable are to be re-checked."""
     judged = "; ".join(
-        f"{r.citation.source_id} («{r.condition_quote.strip()}»)"
+        f"{r.citation.source_id} («{r.condition_quote.strip()[:MAX_FEEDBACK_QUOTE_CHARS]}»)"
         for r in rows
         if r.result == "not_applicable"
     )

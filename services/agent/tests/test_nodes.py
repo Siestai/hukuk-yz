@@ -1,4 +1,4 @@
-"""Task 25d: the total read cap (priority order, never a silent drop of a must_read) and the
+"""Nodes (task 25d): the total read cap (priority order, never a silent drop of a must_read) and the
 correction of a thin holding map."""
 
 import logging
@@ -25,13 +25,12 @@ from langgraph.checkpoint.memory import InMemorySaver
 from agent import nodes
 from agent.api import RunRequest
 from agent.graph import build_graph
-from agent.holding import is_thin
 from agent.llm import Llm, Models
 from agent.nodes import TOTAL_READ_CAP, Deps, cap_sources
 from agent.plan import Plan
 from agent.sources import ReadSource, as_read_source
 from agent.topics import SourceRef
-from hukuk_models.chat import AnswerEvent, HoldingRow
+from hukuk_models.chat import AnswerEvent
 
 TODAY = date(2026, 10, 28)
 
@@ -101,29 +100,6 @@ def holdings(*results: str) -> dict:  # type: ignore[type-arg]
     return {"rows": [row("statute:4857:m18", quotes[i], r) for i, r in enumerate(results)]}
 
 
-def rows_of(*results: str) -> list[HoldingRow]:
-    return [HoldingRow.model_construct(result=r) for r in results]  # type: ignore[call-arg, arg-type]
-
-
-@pytest.mark.parametrize(
-    ("results", "thin"),
-    [
-        (["not_applicable"], True),
-        (["met"], True),
-        ([], True),
-        (["met", "not_applicable", "not_applicable"], True),
-        (["met", "met"], False),
-        (["met", "unknown", "not_applicable"], False),
-        (["met", "not_applicable"], True),
-        (["met", "met", "not_applicable"], False),
-    ],
-)
-def test_thin_means_under_two_applicable_or_over_half_not_applicable(
-    results: list[str], thin: bool
-) -> None:
-    assert is_thin(rows_of(*results)) is thin
-
-
 def build(script: Script) -> tuple:  # type: ignore[type-arg]
     model = scripted(script)
     deps = Deps(llm=Llm(Models(model, model)), kb=FakeKb(), today=lambda: TODAY)
@@ -173,6 +149,73 @@ async def test_a_mostly_not_applicable_draft_is_corrected_and_the_union_keeps_th
     quotes = {r.condition_quote for r in answer.holding_map.rows}
     # The first draft's row on M18_1 stays; the correction cannot reduce the rows.
     assert M18_1 in quotes and M18_4 in quotes
+
+
+def test_a_must_read_that_is_also_named_is_tier_zero_and_a_named_non_must_read_is_tier_one() -> (
+    None
+):
+    must = [SourceRef(ref="4857 m.18", category="statute")]
+    read = [src("4857 m.17"), src("4857 m.99"), src("4857 m.18")]
+    named = {read[0].source_id, read[2].source_id}  # m.18 must_read and named; m.17 named only
+
+    kept, cut = cap_sources(read, must, named, {read[1].source_id}, cap=1)
+    assert refs(kept) == ["4857 m.18"]
+    assert [(c.ref, t) for c, t in cut] == [("4857 m.17", 1), ("4857 m.99", 3)]
+
+
+def test_within_a_tier_the_read_order_stands() -> None:
+    read = [src("4857 m.20"), src("4857 m.19")]
+    kept, cut = cap_sources(read, [], set(), {s.source_id for s in read}, cap=1)
+    assert refs(kept) == ["4857 m.20"]
+    assert [c.ref for c, _ in cut] == ["4857 m.19"]
+
+
+async def test_a_whole_act_must_read_partly_cut_is_missing_as_truncated(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    def plan(*args, **kwargs) -> Plan:  # type: ignore[no-untyped-def]
+        return Plan(
+            as_of=TODAY,
+            as_of_assumed=True,
+            must_read=[SourceRef(ref="2020/8", category="admin_act")],
+            queries=["metni burada"],
+        )
+
+    monkeypatch.setattr(nodes, "make_plan", plan)
+    monkeypatch.setattr(nodes, "TOTAL_READ_CAP", 1)
+    kb = FakeKb(
+        [
+            hit(f"admin_act:{r}", r, r, f"{r} metni burada", category="admin_act")
+            for r in ("2020/8 m.2.5.1", "2020/8 m.2.5.2")
+        ]
+    )
+    model = scripted(Script())
+    deps = Deps(llm=Llm(Models(model, model)), kb=kb, today=lambda: TODAY)
+    graph, thread = build_graph(deps, InMemorySaver()), unique_thread()
+    await turn(graph, ask(thread))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    records = [r for r in caplog.records if r.name == "agent.trace"]
+    out = {r.getMessage(): r.fields["output"] for r in records}["node retrieve"]  # type: ignore[attr-defined]
+    assert out["read"] == ["2020/8 m.2.5.1"]
+    assert {"ref": "2020/8", "reason": "truncated"} in out["missing_source"]
+
+
+async def test_one_met_row_is_not_corrected() -> None:
+    script = Script(holding=holdings("met"))
+    await run(script)
+    assert len(script.of("holding")) == 1
+
+
+async def test_an_empty_draft_with_statutes_read_is_corrected() -> None:
+    script = Script(
+        holding={"rows": []},
+        holding_retry={"rows": [row("statute:4857:m18", M18_1, "met", sub="1")]},
+    )
+    await run(script)
+    assert len(script.of("holding")) == 2
 
 
 async def test_a_healthy_draft_is_not_corrected() -> None:

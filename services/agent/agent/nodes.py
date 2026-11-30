@@ -94,8 +94,8 @@ FREE_PER_CATEGORY = 5
 FREE_SEARCH_SOURCES = 3 * FREE_PER_CATEGORY
 # The sources that reach the holding map in one turn, whatever brought them in (task 25d; after
 # 25c, IB-001 still read 34: must_read, named sources and their parent sections are outside the free
-# cap). Kept in this order: must_read, named (künye), parents of those, free statute, free
-# admin_act, free decision. A must_read that does not fit goes to `missing` as `truncated`.
+# cap). Kept in this order: must_read, named (künye) not must_read, parents of those, free statute,
+# free admin_act, free decision. A must_read that does not fit goes to `missing` as `truncated`.
 TOTAL_READ_CAP = 30
 # The sections of a genelge named as a whole ("2020/8") that are read, of those the search finds.
 WHOLE_ACT_SECTIONS = 6
@@ -279,8 +279,9 @@ def cap_sources(
 ) -> tuple[list[ReadSource], list[tuple[ReadSource, int]]]:
     """At most `cap` of `read`, in the priority order of `TOTAL_READ_CAP`, each source counted
     once (a parent already read is one source). Returns the kept sources in their read order and
-    the cut ones with their tier (0 must_read, 1 named, 2 parent of those, 3 free statute, 4 free
-    admin_act, 5 free parent, 6 free decision)."""
+    the cut ones with their tier (0 must_read, 1 named but not must_read, 2 parent of those,
+    3 free statute, 4 free admin_act, 5 free parent, 6 free decision). Within a tier the read order
+    stands: the sources read first are kept, the ones read last are cut."""
 
     def is_must(s: ReadSource) -> bool:
         return any(covers(s.ref, r.ref) for r in must_read)
@@ -289,10 +290,10 @@ def cap_sources(
     parents = {p for s in top if s.category == "admin_act" and (p := parent_section(s.ref))}
     tiers: dict[str, int] = {}
     for s in read:
-        if s.source_id in named:
-            tier = 1
-        elif is_must(s):
+        if is_must(s):
             tier = 0
+        elif s.source_id in named:
+            tier = 1
         elif s.ref in parents:
             tier = 2
         elif s.category == "statute":
@@ -494,10 +495,12 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 )
             read, over_cap = cap_sources(read, made.must_read, named, set(free), TOTAL_READ_CAP)
             for ref in made.must_read:
-                if ref.ref not in unread and not any(covers(s.ref, ref.ref) for s in read):
-                    if any(covers(c.ref, ref.ref) for c, _ in over_cap):
-                        unread.append(ref.ref)
-                        missing.append(_missing(ref.ref, "truncated"))
+                if ref.ref in unread or not any(covers(c.ref, ref.ref) for c, _ in over_cap):
+                    continue
+                # Whole or partly cut: a whole act with some sections kept is `truncated` too.
+                if not any(covers(s.ref, ref.ref) for s in read):
+                    unread.append(ref.ref)
+                missing.append(_missing(ref.ref, "truncated"))
             cut = [
                 shown(s, MAX_NAMED_SOURCE_CHARS if s.source_id in named else MAX_SOURCE_CHARS)
                 for s in read

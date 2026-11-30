@@ -724,7 +724,7 @@ async def test_holding_rejection_logs_counts_and_keeps_private_text_out(
             },
         ],
         "corrected": True,
-        "thin": True,
+        "thin": False,
         "first_draft_rows": 1,
         "sources_shown": 2,
         "left_out": [],
