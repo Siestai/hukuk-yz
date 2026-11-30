@@ -2,15 +2,17 @@
 
 1. Code. A **case signal** makes the question `olay` whatever the model says: a full date; a
    first-person form that tells what happened or how one stands ("çıkardım", "çalıştığım",
-   "alabilir miyim", "vermeliyim", "250 günüm"); a personal fact a former turn of the thread gave.
-   A **rule signal** makes it `bilgi`: a generic interrogative ("nedir", "nelerdir", "hangi",
-   "kaç", "nasıl", "... mı") in a question with no case signal and no **personal trace**.
+   "alabilir miyim", "vermeliyim", "12 işçimizin"); a personal fact a former turn of the thread
+   gave. A **rule signal** makes it `bilgi`: a generic interrogative ("nedir", "nelerdir", "hangi",
+   "kaç", "nasıl", "... mı") in a question with no case signal and no **personal trace**, in a
+   thread whose former turn was not `olay`.
 2. The intake model's label decides everything else.
 
 A personal trace is a weaker sign of a case: a first-person form that can also be something else
 (a request to the assistant, "diyelim ki" before a first-person story), a story told in the past
 or the progressive ("işveren bildirmiş", "işçiler greve gitti", "denetmen bordro alıyor"), a number
-with a unit ("5 ay kıdem"), a pointer to a case told before ("bu durumda", "bu örnekte"). It never
+with a unit ("5 ay kıdem", "beş yıldır") or a singular possessive ("250 günüm"; also "5 dönem"), a
+pointer to a case told before ("bu durumda", "bu örnekte"), a former `olay` turn. It never
 makes a question `olay` by itself; it only keeps code from calling it `bilgi`, so that the costly
 error (a case taken for a rule question gets no clarification) is left to the model, never made
 by code. The signals are linguistic, few and general: no topic's words are listed here.
@@ -56,6 +58,9 @@ def _norm(text: str) -> str:
 _V = "aeıioöuü"
 _HIGH = "ıiuü"
 _MONTHS = "ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık"
+_SPELLED = (
+    "iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yetmiş|seksen|doksan|yüz"
+)
 # Where a clause ends: a punctuation mark, the end of the text, or a conjunction after the verb.
 _CLAUSE_END = r"(?=\s*(?:[.,;:!?]|$|\s(?:ve|ama|fakat|ancak|sonra|sonrasında)\b))"
 
@@ -78,9 +83,10 @@ _CASE = {
         rf"\w+m[ae]l[{_HIGH}]y[{_HIGH}][mz](?!\w)"
         rf"|\w+m[ae]m(?:[{_HIGH}]z)?\s+(?:lazım|gerek)"
     ),
-    # A number of one's own: "250 günüm", "12 işçimizin", "4500 günüm doldu".
+    # A number of our own: "12 işçimizin", "3 şubemiz". The plural possessive; the singular one
+    # ("250 günüm") is a trace, since nouns end so too ("5 dönem", "2 durumda").
     "own_number": re.compile(
-        rf"(?<![\w.,/])\d+\s+\w\w+?(?:[{_HIGH}]m|(?<=[{_V}])m)(?:[{_HIGH}]z)?"
+        rf"(?<![\w.,/])\d+\s+\w\w+?(?:[{_HIGH}]m|(?<=[{_V}])m)[{_HIGH}]z"
         rf"(?:[{_HIGH}]n|[{_HIGH}]|[ae]|d[ae]n?)?(?!\w)"
     ),
 }
@@ -110,9 +116,16 @@ _TRACE = {
         rf"|\w+[dt][{_HIGH}]{_CLAUSE_END}"
         rf"|\w+(?:yor|yordu|yormuş)(?:lar)?(?!\w)"
     ),
-    # A number with a unit: "5 ay kıdem", "28 günlük", "100 çalışan", "50 bin tl".
+    # A number of one's own, or a noun that ends like one: "250 günüm", "5 dönem", "2 durumda".
+    "own_number": re.compile(
+        rf"(?<![\w.,/])\d+\s+\w\w+?(?:[{_HIGH}]m|(?<=[{_V}])m)"
+        rf"(?:[{_HIGH}]n|[{_HIGH}]|[ae]|d[ae]n?)?(?!\w)"
+    ),
+    # A number with a unit: "5 ay kıdem", "28 günlük", "100 çalışan", "50 bin tl", also spelled
+    # ("beş yıldır"; not "bir", which is the indefinite article too: "bir işçi").
     "number_unit": re.compile(
-        r"(?<![\w./])\d+\s*(?:gün|hafta|ay|yıl|saat|tl|lira|bin|milyon|kişi|işçi|çalışan)"
+        rf"(?:(?<![\w./])\d+\s*|(?<!\w)(?:{_SPELLED})\s+)"
+        r"(?:gün|hafta|ay|yıl|saat|tl|lira|bin|milyon|kişi|işçi|çalışan)"
     ),
     # A pointer to a case told before: "bu durumda", "bu örnekte", "söz konusu işçi".
     "deixis": re.compile(
@@ -182,18 +195,22 @@ def classify(
     topic: Topic,
     earlier: CaseFacts | None,
     earlier_topic: Topic | None,
+    earlier_type: QuestionType | None,
     general: bool,
 ) -> Classified:
     """The question's type and field. `earlier`: the facts the thread held before this message,
-    given in the template `earlier_topic`; `general`: `topic` is the general template, which has
-    no field of its own."""
+    given in the template `earlier_topic`; `earlier_type`: the type of the thread's former turn
+    (None: there is none); `general`: `topic` is the general template, which has no field of its
+    own."""
     signal = code_signal(question)
     domain = domain_of(question, topic, model_domain, general)
     if earlier_topic is not None and personal_facts(earlier_topic, earlier):
         return Classified("olay", domain, "code_case")
     if signal.question_type == "olay":
         return Classified("olay", domain, "code_case")
-    if signal.question_type == "bilgi":
+    # A former `olay` turn is a trace: its case may rest on options alone ("4/a'lıyım, kadınım"),
+    # which are no personal fact, so a follow-up ("Kaç gün prim gerekir?") is left to the model.
+    if signal.question_type == "bilgi" and earlier_type != "olay":
         return Classified("bilgi", domain, "code_rule")
     return Classified(model_type, domain, "model")
 

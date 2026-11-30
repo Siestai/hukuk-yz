@@ -18,3 +18,13 @@ export const sourceGap: SourceGap = {
     given_facts: [{ key: "kidem", label: "Kıdem", value: "5 ay", status: "known" }],
     next_step: "Bu soru, şu kaynaklar bilgi tabanına eklendiğinde cevaplanabilir: 4857 m.18.",
 };
+
+/**
+ * The md. 25 "kaynak yetersiz" answer to a bilgi question (task 26b): status `conditional`, type
+ * `bilgi`; its rows still carry the result the gap kept, which a rule answer does not show.
+ */
+export const bilgiGapAnswer: Answer = {
+    ...conditionalAnswer,
+    question_type: "bilgi",
+    fact_chips: conditionalAnswer.fact_chips.filter((chip) => chip.status !== "unknown"),
+};

@@ -32,9 +32,11 @@ export function AnswerView({
     const t = useTranslations("chat.answer");
     const [editing, setEditing] = useState(false);
     const definite = answer.status === "definite";
-    // The answer to a bilgi question (task 26b): the rule, no case to edit or to judge.
+    // The answer to a bilgi question (task 26b): the rule, no case to edit or to judge. Keyed on
+    // the type, not the status: the md. 25 gap answer to a bilgi question is `conditional`.
     const general = answer.status === "general";
-    const editable = Boolean(facts && onCorrect) && !general;
+    const rule = answer.question_type === "bilgi";
+    const editable = Boolean(facts && onCorrect) && !rule;
     const points =
         mode === "short" ? answer.points.slice(0, answer.short_point_count) : answer.points;
     const reads = [
@@ -119,7 +121,7 @@ export function AnswerView({
                 </div>
             ) : null}
             {definite || answer.missing_info.length === 0 ? null : (
-                <FoldSection title={t(general ? "variations" : "missing")} open>
+                <FoldSection title={t(rule ? "variations" : "missing")} open>
                     <ul className="grid gap-3">
                         {answer.missing_info.map((info, index) => (
                             <li key={index} className="font-serif text-lg leading-relaxed text-ink">
@@ -140,7 +142,7 @@ export function AnswerView({
                     {answer.holding_map.rows.length ? (
                         <HoldingMap
                             rows={answer.holding_map.rows}
-                            general={general}
+                            general={rule}
                             onOpenCitation={onOpenCitation}
                         />
                     ) : null}

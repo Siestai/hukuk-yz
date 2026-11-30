@@ -370,6 +370,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 topic=topic,
                 earlier=earlier,
                 earlier_topic=get_topic(state.get("topic")) if earlier else None,
+                # The former turn's type; a thread from before task 26b counts as a case.
+                earlier_type=state.get("question_type", "olay") if earlier else None,
                 general=topic.id == GENERAL,
             )
             rule = kind.question_type == "bilgi"

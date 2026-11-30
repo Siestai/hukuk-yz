@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { conditionalAnswer, generalAnswer, sourceGap } from "@/test/answer-fixture";
+import { bilgiGapAnswer, conditionalAnswer, generalAnswer, sourceGap } from "@/test/answer-fixture";
 import { renderWithIntl } from "@/test/intl";
 import { AnswerView, SourceGapNote } from "./answer-view";
 
@@ -172,5 +172,37 @@ describe("a general answer (task 26b)", () => {
             expect(screen.queryByText(name)).not.toBeInTheDocument();
         for (const row of generalAnswer.holding_map.rows)
             expect(screen.getByText(row.condition)).toBeInTheDocument();
+    });
+});
+
+describe("the gap answer to a bilgi question (task 26b)", () => {
+    function gap(mode: "short" | "reasoned") {
+        renderWithIntl(
+            <AnswerView
+                answer={bilgiGapAnswer}
+                mode={mode}
+                facts={{ title: "Kıdem", facts: [] }}
+                onCorrect={vi.fn()}
+                onOpenCitation={vi.fn()}
+            />,
+        );
+    }
+
+    it("keeps its conditional status but lists what varies, with nothing to edit", () => {
+        gap("short");
+        expect(bilgiGapAnswer.status).toBe("conditional");
+        expect(screen.getByText("Koşullu cevap")).toBeInTheDocument();
+        expect(screen.getByText("Duruma göre değişenler")).toBeInTheDocument();
+        expect(screen.queryByText("Tamamlanması gereken bilgiler")).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Düzenle" })).not.toBeInTheDocument();
+    });
+
+    it("shows the conditions of the law, no case column and no result", () => {
+        gap("reasoned");
+        expect(bilgiGapAnswer.holding_map.rows.some((r) => r.result === "unknown")).toBe(true);
+        expect(screen.getByText("Kanundaki koşullar")).toBeInTheDocument();
+        expect(screen.queryByText("Koşullar olaya uyuyor mu?")).not.toBeInTheDocument();
+        for (const name of ["Olayda", "Sonuç", "Bilinmiyor"])
+            expect(screen.queryByText(name)).not.toBeInTheDocument();
     });
 });

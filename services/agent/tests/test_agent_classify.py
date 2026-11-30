@@ -30,7 +30,7 @@ IB001 = (
         ("Kısmi emekli olabilir miyim?", "first_person_question"),
         ("İşe giriş bildirgelerini en geç hangi gün vermeliyim?", "first_person_need"),
         ("Çalışan gelmedi, ne yapmam lazım?", "first_person_need"),
-        ("4/a'da 250 günüm var, ne zaman emekli olurum?", "own_number"),
+        ("Mart 2025'te 12 işçimizin kazancı eksik bildirilmiş. Ceza nedir?", "own_number"),
     ],
 )
 def test_a_case_signal_makes_the_question_a_case(question: str, signal: str) -> None:
@@ -68,6 +68,12 @@ def test_a_generic_interrogative_with_no_personal_trace_is_a_rule_question(quest
         ("İşçiler greve gitti. Sendika neler yapabilir?", "narrative"),
         ("Denetmen bordro alıyor. Ceza uygulanabilir mi?", "narrative"),
         ("5 ay kıdemli işçi işe iade davası açabilir mi", "number_unit"),
+        # A spelled numeral is a number too.
+        ("Beş yıldır çalışan işçi kıdem tazminatı alır mı?", "number_unit"),
+        # A singular possessive after a number is a trace: nouns end so too.
+        ("4/a'da 250 günüm var, ne zaman emekli olurum?", "own_number"),
+        ("5 dönem prim ödenmesi şartı nedir?", "own_number"),
+        ("Son 2 durumda ne olur?", "own_number"),
         ("Bu durumda denetmen ceza uygulayabilir mi", "deixis"),
         ("Bir çıkarım yapmanı istiyorum. Hangi yaptırım uygulanır?", "first_person"),
         ("Aylık kazancım azaltılmak istenirse nasıl değerlendirilir?", "first_person"),
@@ -101,6 +107,7 @@ def _run(
     topic: str = "kidem_ihbar",
     earlier: CaseFacts | None = None,
     model_domain: LawDomain | None = None,
+    earlier_type: QuestionType | None = None,
 ) -> Classified:
     template = get_topic(topic)
     return classify(
@@ -110,6 +117,7 @@ def _run(
         topic=template,
         earlier=earlier,
         earlier_topic=template if earlier is not None else None,
+        earlier_type=earlier_type,
         general=template.id == "genel",
     )
 
@@ -150,6 +158,26 @@ def test_a_personal_fact_of_an_earlier_turn_keeps_the_thread_a_case() -> None:
         "code_case",
     )
     assert _run(question, topic=topic.id, earlier=_facts(status)).question_type == "bilgi"
+
+
+def test_a_former_olay_turn_keeps_code_from_calling_the_follow_up_a_rule_question() -> None:
+    """Turn 1 "Ben kadınım, 4/a'lıyım, ne zaman emekli olurum?" gave options only (no personal
+    fact); its `olay` type is a trace, so the model, not code, types turn 2 ("Kaç gün gerekir?")."""
+    topic = get_topic("olum_yaslilik_aylik")
+    status = Fact(key="sigortalilik_hali", label="x", value="4/a", status="known")
+    question = "Kaç gün gerekir?"
+    assert code_signal(question).question_type == "bilgi"
+    assert personal_facts(topic, _facts(status)) == []
+
+    after_case = _run(question, topic=topic.id, earlier=_facts(status), earlier_type="olay")
+    assert after_case == ("bilgi", "sosyal_guvenlik", "model")
+    assert _run(
+        question, model="olay", topic=topic.id, earlier=_facts(status), earlier_type="olay"
+    ) == ("olay", "sosyal_guvenlik", "model")
+    after_rule = _run(
+        question, model="olay", topic=topic.id, earlier=_facts(status), earlier_type="bilgi"
+    )
+    assert after_rule == ("bilgi", "sosyal_guvenlik", "code_rule")
 
 
 @pytest.mark.parametrize(

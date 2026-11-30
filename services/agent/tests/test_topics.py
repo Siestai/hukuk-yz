@@ -263,6 +263,9 @@ ALSO_ASKED: dict[str, set[str]] = {
     "SB-024": {"tescil_ve_calistirma_tarihi", "isyeri_kolu"},
     "SB-026": {"hizmet_yillari", "bildirim_durumu"},
     "SB-032": {"yardim_niteligi"},
+    "SB-005": {"tis_maddesi", "sendika_uyeligi", "tis_yururluk", "odenmeyen_donem"},
+    "SB-035": {"ucret_odeme_durumu", "hizmet_suresi", "fesih_bildirimi_tarihi", "olay_tarihi"},
+    "SB-042": {"ilk_sigortalilik_tarihi"},
 }
 
 

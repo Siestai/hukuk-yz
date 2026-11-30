@@ -15,6 +15,8 @@ for the fallback no layer decided). Without `--llm` the classifier is the code l
 `--llm` the real intake model reads each question once (the models of `LlmSettings`; it costs
 money) and `agent.classify` decides as in the graph: the code signals first, then the model's
 label; the field is the template's, for the general one the statutes named, else the model's.
+The code layer gives a field only where the question names a statute, so its domain accuracy is
+low by design: the domain acceptance (≥ 85%) is measured with `--llm` only.
 """
 
 import argparse
@@ -139,6 +141,7 @@ async def model_layer(questions: Sequence[str], llm: Llm) -> dict[str, Classifie
             topic=topic,
             earlier=None,
             earlier_topic=None,
+            earlier_type=None,
             general=topic.id == GENERAL,
         )
         return Classified(kind.question_type, kind.domain, kind.decided_by)
@@ -250,7 +253,14 @@ def counts(questions: Sequence[Labelled]) -> list[str]:
     return lines
 
 
-def render(report: Report, name: str) -> str:
+# Why the code layer's domain accuracy says little (review of task 26b).
+CODE_DOMAIN_NOTE = (
+    "Kod katmanı alanı yalnız soruda geçen kanun numarasından verir (şablonun alanı ve modelin "
+    "etiketi yoktur); bu oran alan kabulünü (≥ %85) ölçmez, alan kabulü yalnız --llm ile ölçülür."
+)
+
+
+def render(report: Report, name: str, *, code_only: bool = False) -> str:
     lines = [f"Sınıflayıcı: {name}, {report.total} soru", ""]
     lines += ["| beklenen \\ tahmin | " + " | ".join((*TYPES, NONE)) + " |", "|---|---|---|---|"]
     for t in TYPES:
@@ -283,6 +293,7 @@ def render(report: Report, name: str) -> str:
         lines.append(
             f"- Alan doğruluğu: {_percent(report.domain_accuracy)} "
             f"({report.domain_correct}/{report.total}; {per})"
+            + (f". {CODE_DOMAIN_NOTE}" if code_only else "")
         )
     else:
         lines.append(f"- Alan doğruluğu: {NONE} (sınıflayıcı alan vermiyor)")
@@ -307,10 +318,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     report = evaluate(questions, classifier)
     print("\n".join(counts(questions)))
     print()
-    print(render(report, title))
+    print(render(report, title, code_only=not args.llm))
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         payload = {"classifier": name, "file": str(args.file), **report.as_json()}
+        if not args.llm:
+            payload["domain_note"] = CODE_DOMAIN_NOTE
         args.json.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", "utf-8")
     return 0
 

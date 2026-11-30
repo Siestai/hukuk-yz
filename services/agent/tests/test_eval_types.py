@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from agent.eval_types import (
+    CODE_DOMAIN_NOTE,
     DEFAULT_FILE,
     Classified,
     Labelled,
@@ -181,9 +182,12 @@ def test_main_prints_the_code_layer_and_writes_json(
     assert "kod katmanı (agent.classify)" in printed and "Alan doğruluğu:" in printed
     assert "Hata olay→bilgi: 0" in printed and "Hata bilgi→olay:" in printed
     assert "Çoğunluk sınıfı (hep bilgi)" in printed
+    # The code layer's domain accuracy is said not to measure the domain acceptance.
+    assert CODE_DOMAIN_NOTE in printed and "--llm" in CODE_DOMAIN_NOTE
     written = json.loads(out.read_text(encoding="utf-8"))
     assert written["classifier"] == "code_layer" and written["total"] == len(QUESTIONS)
     assert written["code_olay_to_bilgi"] == 0
+    assert written["domain_note"] == CODE_DOMAIN_NOTE
 
 
 def _intake_llm(question_type: str, domain: str | None) -> Any:

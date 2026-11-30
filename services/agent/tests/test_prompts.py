@@ -189,10 +189,45 @@ def test_the_map_of_rules_shows_the_scope_given_and_no_unknown_fact() -> None:
 def test_the_draft_of_a_bilgi_question_is_told_to_write_the_rule_not_a_case() -> None:
     from agent.prompts import GENERAL_DRAFT
 
-    args = (get_topic("ise_iade"), CaseFacts(title="Kıdem", facts=[]), [], READ, [], [])
-    bilgi = draft_prompt(*args, question="Koşullar nelerdir?", question_type="bilgi")
-    olay = draft_prompt(*args, question="Koşullar nelerdir?")
+    topic, facts = get_topic("ise_iade"), CaseFacts(title="Kıdem", facts=[])
+    bilgi = draft_prompt(
+        topic, facts, [], READ, [], [], question="Koşullar nelerdir?", question_type="bilgi"
+    )
+    olay = draft_prompt(topic, facts, [], READ, [], [], question="Koşullar nelerdir?")
 
     assert GENERAL_DRAFT in bilgi and GENERAL_DRAFT not in olay
     assert 'status \\"general\\"' not in GENERAL_DRAFT and 'status "general"' in GENERAL_DRAFT
     assert '"somut olayda"' in GENERAL_DRAFT and '"duruma göre değişenler"' in GENERAL_DRAFT
+
+
+def test_the_draft_of_a_bilgi_question_sees_only_the_scope_and_no_judged_rows() -> None:
+    """No unknown fact, no `fact_value` and no `result`: they would invite "bilinmediğinden"."""
+    from hukuk_models.chat import Fact
+
+    rows, _, _, _ = verify_rows(
+        HoldingDraft.model_validate({"rows": [row("statute:4857:m18", M18_1, "unknown")]}),
+        READ,
+        date(2026, 10, 3),
+    )
+    facts = CaseFacts(
+        title="Kıdem",
+        facts=[
+            Fact(key="isci_sayisi", label="İşçi sayısı", value="30 ve üzeri", status="known"),
+            Fact(key="kidem", label="Kıdem", status="unknown"),
+        ],
+    )
+    topic = get_topic("ise_iade")
+
+    def holding(prompt: str) -> list[dict[str, object]]:
+        loaded = json.loads(prompt.split("Hüküm haritası:\n", 1)[1].split("\n\n", 1)[0])
+        assert isinstance(loaded, list)
+        return loaded
+
+    bilgi = draft_prompt(topic, facts, rows, READ, [], [], question="x", question_type="bilgi")
+    olay = draft_prompt(topic, facts, rows, READ, [], [], question="x")
+
+    assert "Kullanıcının belirttiği kapsam" in bilgi and "isci_sayisi" in bilgi
+    assert '"kidem"' not in bilgi and '"kidem"' in olay
+    assert holding(bilgi)[0]["condition_quote"] == M18_1
+    assert not {"fact_value", "result"} & set(holding(bilgi)[0])
+    assert holding(olay)[0]["result"] == "unknown" and "fact_value" in holding(olay)[0]

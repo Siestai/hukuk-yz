@@ -1582,6 +1582,38 @@ async def test_a_thread_that_holds_a_personal_fact_stays_a_case() -> None:
     assert only(second, FactsEvent).question_type == "olay"
 
 
+async def test_a_former_olay_turn_with_only_options_leaves_the_follow_up_to_the_model(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Turn 1 told a case by options alone (a status), no personal fact. Its `olay` type keeps
+    code from calling a generic follow-up `bilgi`: the model's label decides it."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    options_only = {
+        "topic": "olum_yaslilik_aylik",
+        "title": "Yaşlılık aylığı",
+        "question_type": "olay",
+        "facts": [{"key": "sigortalilik_hali", "value": "4a", "option": "4a", "status": "known"}],
+    }
+    script = Script(intake=options_only)
+    graph = make_graph(script)
+    thread = unique_thread()
+    first = await turn(
+        graph,
+        RunRequest(thread_id=thread, text="Ben kadınım, 4/a'lıyım, ne zaman emekli olurum?"),
+    )
+    assert only(first, FactsEvent).question_type == "olay"
+    script.intake = {**options_only, "facts": []}
+    caplog.clear()
+
+    second = await turn(graph, RunRequest(thread_id=thread, text="Kaç gün gerekir?"))
+
+    assert only(second, FactsEvent).question_type == "olay"
+    intake = _trace_outputs(caplog)["node intake"]
+    assert (intake["question_type"], intake["decided_by"]) == ("olay", "model")
+
+
 async def test_a_question_that_gives_a_fact_is_still_asked_what_it_leaves_open() -> None:
     script = Script(intake=INTAKE_SB016)
     graph = make_graph(script)

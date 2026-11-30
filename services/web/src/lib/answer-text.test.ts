@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { conditionalAnswer, generalAnswer } from "@/test/answer-fixture";
+import { bilgiGapAnswer, conditionalAnswer, generalAnswer } from "@/test/answer-fixture";
 import { answerPlainText } from "./answer-text";
 
 const labels = {
@@ -43,6 +43,15 @@ describe("answerPlainText", () => {
             `Duruma göre değişenler:\n- ${generalAnswer.missing_info[0]!.condition}:`,
         );
         expect(plain).not.toContain("Koşullu cevap");
+        expect(plain).not.toContain("Eksik bilgiler");
+    });
+
+    it("lists what varies in the gap answer to a bilgi question, not what is missing", () => {
+        const plain = answerPlainText(bilgiGapAnswer, labels);
+        expect(plain).toContain(`Koşullu cevap: ${bilgiGapAnswer.status_note}`);
+        expect(plain).toContain(
+            "Duruma göre değişenler:\n- İşçi yer altı işlerinde çalışmaktaysa:",
+        );
         expect(plain).not.toContain("Eksik bilgiler");
     });
 });

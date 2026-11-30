@@ -17,6 +17,8 @@ export type AnswerTextLabels = {
 export function answerPlainText(answer: Answer, labels: AnswerTextLabels): string {
     const lines = [answer.headline, ""];
     const general = answer.status === "general";
+    // A bilgi question (task 26b), also its md. 25 gap answer: what varies, not what is missing.
+    const rule = answer.question_type === "bilgi";
     if (answer.status === "conditional")
         lines.push(`${labels.conditional}: ${answer.status_note}`, "");
     if (general) lines.push(`${labels.general}: ${answer.status_note}`, "");
@@ -27,7 +29,7 @@ export function answerPlainText(answer: Answer, labels: AnswerTextLabels): strin
         }
     }
     if (answer.missing_info.length > 0) {
-        lines.push("", `${general ? labels.variations : labels.missing}:`);
+        lines.push("", `${rule ? labels.variations : labels.missing}:`);
         for (const info of answer.missing_info) lines.push(`- ${info.condition}: ${info.result}`);
     }
     lines.push("", answer.disclaimer);
