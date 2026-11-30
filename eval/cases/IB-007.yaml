@@ -20,8 +20,11 @@ expected:
     - 4857 m.17
   must_read:
     - 4857 m.17
-  # kidem_ihbar şablonunda soru konusu (hak / esas ücret) verilmemişken tazminata esas ücretin olgusu
-  # sorulur; tutar sorusu için giydirilmiş ücret gerekir.
+  # Tutar ("ne kadar") önce ücrete bağlıdır (4857 m.17/4: bildirim süresine ilişkin ücret tutarı),
+  # sonra giydirilmiş ücrete giren yardımlara (`yardim_niteligi`). 26a incelemesi `ucret`i de önerdi;
+  # eklenmedi: kidem_ihbar şablonunda `ucret` sorusu olmayan bir olgudur (yalnız etiket), ücret hesap
+  # motorunun girdisidir (şablon `calculations.needs`, md. 29). Akış onu soramaz; must_ask'e girerse
+  # vaka yapısal olarak en çok 0,5 alır. Ücretin sorulması şablon değişikliğidir, 26c'ye bırakıldı.
   must_ask:
     - yardim_niteligi
   must_not: []

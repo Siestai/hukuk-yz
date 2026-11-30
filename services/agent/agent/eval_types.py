@@ -4,8 +4,9 @@
 
 Runs a classifier over the labelled set `eval/question_types.yaml` and prints the confusion table
 of the type (`bilgi` | `olay`), the accuracy, the errors by direction (`olay→bilgi` is the costly
-one: a case would get no clarification), the domain accuracy and the share of questions the code
-layer decided. No model is called.
+one: a case would get no clarification), the score of the majority class (a classifier that always
+answers the larger type, the floor raw accuracy must beat), the domain accuracy and the share of
+questions the code layer decided. No model is called.
 
 A classifier is a function `question -> Classified(type, domain, layer)`: `type` and `domain` may
 be None (no decision), `layer` names who decided (`code_*` for a code layer, `model`, `default`
@@ -35,7 +36,7 @@ DEFAULT_FILE = Path(__file__).parents[3] / "eval" / "question_types.yaml"
 # The layer of a decision made by code; "default" is the fallback nobody decided.
 CODE_LAYER = "code"
 DEFAULT_LAYER = "default"
-SOURCE = re.compile(r"report|(case|bank|paraphrase|counter):\S+")
+SOURCE = re.compile(r"report|new|(case|bank|paraphrase|counter):\S+")
 NONE = "-"
 
 
@@ -117,6 +118,9 @@ class Report:
     code_decided: int = 0
     code_correct: int = 0
     code_olay_to_bilgi: int = 0
+    # The larger type of the set: what a classifier that always answers it gets right.
+    majority: str = NONE
+    majority_correct: int = 0
 
     @property
     def accuracy(self) -> float | None:
@@ -131,6 +135,10 @@ class Report:
         return self.code_correct / self.code_decided if self.code_decided else None
 
     @property
+    def majority_accuracy(self) -> float | None:
+        return self.majority_correct / self.total if self.total else None
+
+    @property
     def domain_accuracy(self) -> float | None:
         return self.domain_correct / self.total if self.total else None
 
@@ -140,6 +148,7 @@ class Report:
             "code_share": self.code_share,
             "code_accuracy": self.code_accuracy,
             "domain_accuracy": self.domain_accuracy,
+            "majority_accuracy": self.majority_accuracy,
         }
 
 
@@ -170,6 +179,10 @@ def evaluate(questions: Sequence[Labelled], classifier: Classifier) -> Report:
             if got.domain == q.domain:
                 report.domain_correct += 1
                 report.by_domain[q.domain]["correct"] += 1
+    by_type = {t: report.confusion[t] for t in TYPES}
+    if report.total:
+        report.majority = max(TYPES, key=lambda t: sum(by_type[t].values()))
+        report.majority_correct = sum(by_type[report.majority].values())
     return report
 
 
@@ -201,6 +214,14 @@ def render(report: Report, name: str) -> str:
             lines.append(
                 f"- Hata {direction}: {len(ids)}" + (f" ({', '.join(ids)})" if ids else "")
             )
+    if report.majority != NONE:
+        other = next(t for t in TYPES if t != report.majority)
+        lines.append(
+            f"- Çoğunluk sınıfı (hep {report.majority}): {_percent(report.majority_accuracy)} "
+            f"({report.majority_correct}/{report.total}); hata {other}→{report.majority} "
+            f"{report.total - report.majority_correct}, {report.majority}→{other} 0. Ham doğruluk "
+            "bununla kıyaslanır; asıl ölçü olay→bilgi hatasıdır."
+        )
     lines.append(
         f"- Kod katmanının karar verdiği: {_percent(report.code_share)} "
         f"({report.code_decided}/{report.total}); bunlarda doğruluk "

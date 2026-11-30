@@ -252,30 +252,58 @@ _ADMIN_IN_TEXT = re.compile(
 )
 
 
+# A bare article after a künye of the same sentence ("4857 m.46, m.47 ve m.48'in"): the article
+# alone, with the same range and suffix forms. Not a genelge section ("m.2.5").
+_BARE_ARTICLE = re.compile(
+    r"(?<![\w.])m\.\s?(?P<article>\d+)(?![\d]|\.\d)(?:-(?P<to>\d+)(?![\d./-]))?"
+    r"(?:/(?P<suffix>[A-ZÇĞİÖŞÜ])(?!\w))?"
+)
+# The end of a sentence: ".", "!" or "?" before a space and a capital letter, or at the end. The
+# dot of an ordinal ("9. HD", "46. madde") is not one.
+_SENTENCE_END = re.compile(r"(?<!\s\d)(?<!\s\d\d)(?<!\s\d\d\d)[.!?](?=\s+[A-ZÇĞİÖŞÜ\"'(]|\s*$)")
+
+
+def _article_keys(law: str, m: re.Match[str]) -> list[str]:
+    first = int(m["article"])
+    last = int(m["to"]) if m["to"] and int(m["to"]) > first else first
+    suffix = m["suffix"]
+    if suffix and suffix not in ("I", "V", "X") and last == first:
+        return [f"{law} m.{first}/{suffix}"]
+    return [f"{law} m.{n}" for n in range(first, last + 1)]
+
+
 def kunyes_in_text(text: str) -> list[str]:
     """The statute articles and genelge sections a template text names by künye, as manifest
     künye ("4857 m.17", "1475 m.14/1" -> "1475 m.14", "5510 Geçici m.6" -> "5510 Geçici 6",
     "2018/38 K2-B3-7" -> "2018/38 m.K2-B3-7"), in order, without repeats. An article range
-    ("4857 m.18-21") names each article of it. Deterministic and narrow: an article without its
-    law number ("m.50") or a whole act ("2018/38 sayılı genelge") is not a künye here."""
+    ("4857 m.18-21") names each article of it. A bare article in a list after a künye of the same
+    sentence ("4857 m.46, m.47 ve m.48") takes that künye's law number; a künye of a genelge
+    between them stops it. Deterministic and narrow: an article with no law number before it in
+    its sentence ("m.50") or a whole act ("2018/38 sayılı genelge") is not a künye here."""
     found: list[tuple[int, str]] = []
+    # The law number in force at each position: (start, end, law or None for a genelge).
+    anchors: list[tuple[int, int, str | None]] = []
     for m in _STATUTE_IN_TEXT.finditer(text):
         law = m["law"]
         if 1900 <= int(law) < 2100:  # a year, not a law number
             continue
+        anchors.append((m.start(), m.end(), law))
         if (kind := m["k1"] or m["k2"]) is not None:
             found.append((m.start(), f"{law} {kind.capitalize()} {m['n1'] or m['n2']}"))
             continue
-        first = int(m["article"])
-        last = int(m["to"]) if m["to"] and int(m["to"]) > first else first
-        suffix = m["suffix"]
-        for n in range(first, last + 1):
-            if suffix and suffix not in ("I", "V", "X") and last == first:
-                found.append((m.start(), f"{law} m.{n}/{suffix}"))
-            else:
-                found.append((m.start(), f"{law} m.{n}"))
+        found.extend((m.start(), key) for key in _article_keys(law, m))
     for m in _ADMIN_IN_TEXT.finditer(text):
+        anchors.append((m.start(), m.end(), None))
         found.append((m.start(), f"{m['act']} m.{m['section']}"))
+    anchors.sort()
+    ends = [e.end() for e in _SENTENCE_END.finditer(text)]
+    for m in _BARE_ARTICLE.finditer(text):
+        if any(start <= m.start() < end for start, end, _ in anchors):
+            continue  # part of a künye with its law number
+        sentence_start = max((e for e in ends if e <= m.start()), default=0)
+        before = [a for a in anchors if sentence_start <= a[0] and a[1] <= m.start()]
+        if before and (law := before[-1][2]) is not None:
+            found.extend((m.start(), key) for key in _article_keys(law, m))
     keys: list[str] = []
     for _, key in sorted(found, key=lambda item: item[0]):
         if key not in keys:

@@ -234,3 +234,36 @@ def test_a_template_kunye_maps_to_the_manifest_kunye(ref: str, key: str | None) 
 )
 def test_the_kunye_a_template_text_names_are_found(text: str, keys: list[str]) -> None:
     assert kunyes_in_text(text) == keys
+
+
+@pytest.mark.parametrize(
+    ("text", "keys"),
+    [
+        # The three list continuations the 26a review found in the templates.
+        (
+            "4857 m.18/5 işveren vekillerine ilişkindir; deneme süresinin kıdeme dahil olması "
+            "Yargıtay içtihadıdır, m.18/2 yalnız m.66 sürelerini sayar.",
+            ["4857 m.18", "4857 m.66"],
+        ),
+        (
+            "Ölüm toptan ödemesi 5510 m.36'dadır; m.37 evlenme ve cenaze ödeneğini düzenler.",
+            ["5510 m.36", "5510 m.37"],
+        ),
+        (
+            "aylık ücretliye 4857 m.46, m.47 ve m.48'in birinci fıkrası",
+            [f"4857 m.{n}" for n in (46, 47, 48)],
+        ),
+        ("1475 m.14 ile m.18-19 ve m.20/A", ["1475 m.14", "1475 m.18", "1475 m.19", "1475 m.20/A"]),
+        # The law number does not cross a sentence end; an ordinal's dot is not one.
+        ("Dayanak 4857 m.25. Ayrıca m.26 bakılır.", ["4857 m.25"]),
+        ("9. HD ve 4857 m.25 ile m.26", ["4857 m.25", "4857 m.26"]),
+        # A bare article before any künye, a genelge künye between, a genelge section: no carry.
+        ("bildirim süresi (m.17/2-a) ve kıdem 1475 m.14/1 uyarınca", ["1475 m.14"]),
+        ("5510 m.4 ve 2018/38 K2-B3-7 ile m.38", ["5510 m.4", "2018/38 m.K2-B3-7"]),
+        ("5510 m.4 ve m.2.5 başlığı", ["5510 m.4"]),
+    ],
+)
+def test_a_bare_article_in_a_list_takes_the_law_number_of_its_sentence(
+    text: str, keys: list[str]
+) -> None:
+    assert kunyes_in_text(text) == keys

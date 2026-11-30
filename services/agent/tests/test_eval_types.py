@@ -144,6 +144,17 @@ def test_the_report_counts_the_confusion_the_directions_the_code_layer_and_the_d
     json.dumps(report.as_json())
 
 
+def test_the_report_gives_the_majority_class_score_raw_accuracy_must_beat() -> None:
+    questions = [_labelled("b1", "bilgi"), _labelled("b2", "bilgi"), _labelled("o1", "olay")]
+
+    report = evaluate(questions, lambda q: Classified("olay", None, "default"))
+
+    assert report.majority == "bilgi" and report.majority_accuracy == 2 / 3
+    assert report.as_json()["majority_accuracy"] == 2 / 3
+    text = render(report, "deneme")
+    assert "Çoğunluk sınıfı (hep bilgi): %66.7 (2/3); hata olay→bilgi 1, bilgi→olay 0" in text
+
+
 def test_the_counts_table_is_by_type_and_domain() -> None:
     table = counts([_labelled("b1", "bilgi"), _labelled("o1", "olay", "karma")])
 
@@ -164,6 +175,8 @@ def test_main_prints_the_baseline_and_writes_json(
 
     printed = capsys.readouterr().out
     assert "taban" in printed and "Alan doğruluğu: -" in printed
+    assert "Hata olay→bilgi:" in printed and "Hata bilgi→olay:" in printed
+    assert "Çoğunluk sınıfı (hep bilgi)" in printed
     written = json.loads(out.read_text(encoding="utf-8"))
     assert written["classifier"] == "baseline" and written["total"] == len(QUESTIONS)
 

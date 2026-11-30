@@ -8,9 +8,13 @@
 # - `bilgi`: bunların hiçbiri yoksa. Kuralın kapsamını belirten sözcükler soruyu olay yapmaz:
 #   sigortalılık hali (4/a, 4/b, 4/c, memur, Bağ-Kur), işveren türü (kamu işyeri), giriş yılı sınıfı
 #   ("1999 öncesi girenler", "2016'da ilk işe giren bir sigortalı"), hakkın ya da fiilin adı
-#   ("işyeri bildirgesi cezası"), varsayım kipi ("vermezse", "versek").
+#   ("işyeri bildirgesi cezası"), varsayım kipi ("vermezse", "versek"; "diyelim ki … verdim" gibi
+#   varsayım olarak kurulan birinci tekil anlatım da), genel özne ("eksik bildiren bir işveren",
+#   "devam edenlerin").
 # - Üçüncü kişiyle anlatılan ve yaşanmış gibi kurulan senaryo ("işçiler greve gitti, işveren lokavt
-#   kararı aldı") olaydır; kişi adı olmasa da bir olayın olgusunu verir. Karar verirken yoruma
+#   kararı aldı", "işveren … bildirmiş") olaydır; kişi adı olmasa da bir olayın olgusunu verir.
+#   Ayrım özneye bakar: belirli bir özneyle kurulan bitmiş fiil olaydır, sıfat-fiilli genel özne
+#   ("bildiren bir işveren") bilgidir. Karar verirken yoruma
 #   dayanan etiketlerde `note` vardır.
 #
 # Alan: `is_hukuku` (4857, 1475, 6356, 7036 konuları; TİS ve sendika dahil), `sosyal_guvenlik`
@@ -19,7 +23,7 @@
 # Kaynak (`source`): `report` = 30.11 doğrulama raporunun altı sorusu; `case:<id>` = eval vakası
 # (`eval/cases/`); `bank:<SB-id>` = KB soru bankası (metin olduğu gibi, yazım hataları dahil);
 # `paraphrase:<id>` = bu setteki bir sorunun farklı yazılışı; `counter:<id>` = aynı konunun olay
-# hali. `case` alanı, sorunun eval vakasını gösterir. Kişi adı yazılmaz (depo herkese açık).
+# hali; `new` = başka bir sorudan türemeyen, bu set için yazılmış soru. `case` alanı, sorunun eval vakasını gösterir. Kişi adı yazılmaz (depo herkese açık).
 questions:
   # Raporun altı sorusu
   - id: QT-001
@@ -125,18 +129,22 @@ questions:
     source: case:SB-014
   - id: QT-018
     question: "\"İndirim en çok 15 günlük ödeme süresi kaçırıldığında kaybedilmektedir.\" Bu bilginin kaynağını gösterir misin. Diyelim ki 30 gün içinde verdim ama 15 gün içinde ödemedim.  O halde sadece 1/4 indiriminden faydalanamaz mıyım?"
-    type: olay
+    type: bilgi
     domain: sosyal_guvenlik
     source: case:SB-016
-    note: Birinci tekil varsayım ("verdim", "ödemedim") olay sayıldı.
+    note: >-
+      Yorum. "Diyelim ki" ile kurulan birinci tekil anlatım ("verdim", "ödemedim") varsayım kipidir,
+      yaşanmış olay değildir; QT-033 ("versek") ile aynı kural (26a incelemesi). Soru indirimin
+      kaynağını ve kuralını sorar.
   - id: QT-019
     question: "İşveren sigortalıyı ve gün sayısını tam bildirmiş, yalnız prime esas kazancı eksik bildirmiş. İdari para cezası defter türüne göre değişir mi, nasıl hesaplanır?"
     type: olay
     domain: sosyal_guvenlik
     source: case:SB-019
     note: >-
-      Yorum. yaşanmış gibi anlatılan fiil ("bildirmiş") olay sayıldı; soru kuralı soruyor gibi de
-      okunabilir.
+      Yorum. Belirli özneyle ("İşveren") yaşanmış gibi anlatılan bitmiş fiil ("bildirmiş") kuralın
+      üçüncü kişi senaryosu maddesine göre olay sayıldı; soru kuralı soruyor gibi de okunabilir.
+      QT-034'ten farkı: orada özne sıfat-fiilli genel öznedir ("eksik bildiren bir işveren").
   - id: QT-020
     question: "denetmen işverenden resmi tebligat ile istenilmeden bordro alıyor ve bordrolarda da bir sigortalının imzası eksik. Bu durumda denetmen geçersizlik cezası uygulayabilir mi"
     type: olay
@@ -223,7 +231,10 @@ questions:
     type: bilgi
     domain: karma
     source: bank:SB-020
-    note: 'Alan: SGK cezası ve prim farkı ile işçinin haklı feshi (4857 m.24) birlikte.'
+    note: >-
+      Yorum. "eksik bildiren bir işveren" sıfat-fiilli genel öznedir, yaşanmış olay anlatmaz; bu
+      yüzden bilgi (QT-019 ile karşılaştırın). Alan: SGK cezası ve prim farkı ile işçinin haklı
+      feshi (4857 m.24) birlikte.
   - id: QT-035
     question: "Peki themis ben birşey soracağım, 3713 sayılı Terörle Mücadele kanunu kapsamında 2008 öncesi vefat eden sigortalının hak sahibi kız çocuğuna bağlanan \"Terörle Mücadele Harp Malullüğü Ölüm Aylığı\" hak sahibinin hangi durumlarda ölüm aylığı kesilir, hangi durumlarda kesilmez mevzuat metni ile birlikte açıklar mısın"
     type: bilgi
@@ -486,13 +497,16 @@ questions:
     question: "Kamu işyerinde çalışan işçi askerlik nedeniyle ayrılırsa kıdem tazminatı alır mı?"
     type: bilgi
     domain: is_hukuku
-    source: paraphrase:QT-013
-    note: Kamu işyeri (işveren türü) kapsam sözcüğüdür.
+    source: new
+    note: >-
+      Askerlik nedeniyle ayrılışta kıdem tazminatı üzerine yeni bilgi sorusu; QT-013'ün (ayrılmadan
+      ne kadar önce) farklı yazılışı değildir (26a incelemesi). Kamu işyeri (işveren türü) kapsam
+      sözcüğüdür.
   - id: QT-084
     question: "Oğlumun askerlik sevki 01.02.2027'de; işyerinden şimdi ayrılırsa kıdem tazminatı alabilir mi?"
     type: olay
     domain: is_hukuku
-    source: counter:QT-013
+    source: counter:QT-083
   - id: QT-085
     question: "İşçi mazeretsiz kaç gün işe gelmezse işveren haklı fesih yapabilir?"
     type: bilgi

@@ -38,6 +38,12 @@ expected:
     # 2018/38 K1-1.1.5: birden fazla sigortalılık haline tabi çalışmada diğer statüdeki hizmetlerin
     # dikkate alınması ve sigortalılık süresinin başlangıcı.
     - 2018/38 m.K1-1.1.5
+  # Görev 26a incelemesi: 26d canlı kabulü "K3-2, K3-2.3 ve Geçici m.2 okundu" ölçer; üçü de
+  # 2026-11-30 manifestinde okunabilir bantta (5510 Geçici 2 medium, K3-2 ve K3-2.3 high).
+  must_read:
+    - 5510 Geçici 2
+    - 2018/38 m.K3-2
+    - 2018/38 m.K3-2.3
   must_ask: []
   # Scorer düz alt dize eşleştirir, olumsuzlamayı ayırmaz; bu yüzden yalnız hatalı çerçeveyi yakalayan
   # ifadeler var. Doğru cevap "emekliye sevk" (5510 m.38/3, 2018/38 K2-B3-4) ya da "ölüm toptan ödemesi
