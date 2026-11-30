@@ -374,7 +374,7 @@
 - **Hüküm haritası girdi bütçesi:** toplam 30 bin token tahmini; karakter/token oranı 3 (Türkçe hukuk metni için tutucu tahmin, tokenizer sayımı değil), yani 90 bin karakter. Kaynak başına: must_read 15 bin, serbest aramadan gelen 4 bin karakter. Sıra: must_read, kanun, genelge, karar; bütçe bitince sondakiler önce kesilir, 1000 karakterden az kalan kaynak hiç gösterilmez. Kesilen kaynak künye, önce/sonra karakter olarak ize yazılır. Model yalnız gösterilen kaynaklara satır dayandırabilir. Cevap taslağı (`draft`) bu görevde değişmedi, tüm okunan kaynakları görmeye devam eder.
 - **5510 m.28** `olum_yaslilik_aylik` must_read'ine eklendi (İbrahim onayı bekliyor; test döneminde 28.11 kuralı geçerli). Eskimiş "low, okunamaz" notu düzeltildi.
 
-### 2026-11-30 — Görev 26 planı: soru sınıflaması, şablondan bağımsız arama, cevap yazımı (Themis)
+### 2026-11-30 - Görev 26 planı: soru sınıflaması, şablondan bağımsız arama, cevap yazımı (Themis)
 
 - **Genel çözüm ilkesi (Orhan, 30.11):** canlı doğrulama bulguları tek soruya göre değil, hata sınıfına göre kapatılır. Kodda soru metni ya da konuya özel eşleme olmaz; şablon içeriği veridir ve bütün şablonlar aynı denetimden geçer. Her PR geliştirme setiyle, eski setlerle ve uygulayıcının görmediği ayrı bir setle ölçülür.
 - **Soru türü ve alan (#133):** tür `bilgi` / `olay`, alan `is_hukuku` / `sosyal_guvenlik` / `karma`. Karar iki katmanlıdır: önce kod (kesin olay işaretleri kazanır), sonra modelin etiketi. Tür akışın tamamını yönetir (kart, netleştirme, hüküm haritası, cevap biçimi, durum etiketi). Bilgi sorusunun cevabı yeni `general` durumudur.
