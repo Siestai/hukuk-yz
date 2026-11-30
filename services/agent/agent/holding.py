@@ -296,11 +296,17 @@ def union_verified(first: Verified, second: Verified) -> Verified:
     return Verified(rows, second.dropped_by, second.subs_dropped, second.dropped_rows)
 
 
-def is_thin(rows: list[HoldingRow]) -> bool:
+def is_thin(rows: list[HoldingRow], *, rule_map: bool = False) -> bool:
     """A draft that may have judged away the conditions the question asks for (task 25d): fewer
     than two applicable rows together with a `not_applicable` row (or no row at all), or more than
     half of the rows `not_applicable`. One `met` row alone is a legitimate one-condition answer.
-    Applicable: any result but `not_applicable`."""
+    Applicable: any result but `not_applicable`.
+
+    A map of rules (`rule_map`, a `bilgi` question, task 26b) judges nothing, so no row is
+    `not_applicable`: it is thin with fewer than two rows, a rule told by one condition at most.
+    The caller asks for the correction only when a statute (or a required source) was shown."""
+    if rule_map:
+        return len(rows) < 2
     not_applicable = sum(r.result == "not_applicable" for r in rows)
     applicable = len(rows) - not_applicable
     return (applicable < 2 and (not_applicable > 0 or not rows)) or not_applicable * 2 > len(rows)
@@ -310,8 +316,18 @@ def is_thin(rows: list[HoldingRow]) -> bool:
 MAX_FEEDBACK_QUOTE_CHARS = 300
 
 
-def thin_feedback(rows: list[HoldingRow]) -> str:
-    """The correction told to a thin draft: the rows judged not applicable are to be re-checked."""
+RULE_MAP_THIN = (
+    "Kural haritası dar kaldı (iki satırdan az). Kaynaklarda sorulan kuralın koşullarını, "
+    "istisnalarını ve sonucunu ayrı satırlar olarak yaz; her satırın alıntısı kaynaktan birebir "
+    "olmalıdır. Önceki geçerli satırlar korunur."
+)
+
+
+def thin_feedback(rows: list[HoldingRow], *, rule_map: bool = False) -> str:
+    """The correction told to a thin draft: the rows judged not applicable are to be re-checked;
+    a thin map of rules is told to write the conditions of the rule as rows."""
+    if rule_map:
+        return RULE_MAP_THIN
     judged = "; ".join(
         f"{r.citation.source_id} («{r.condition_quote.strip()[:MAX_FEEDBACK_QUOTE_CHARS]}»)"
         for r in rows

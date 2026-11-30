@@ -160,35 +160,6 @@ def _stated_event_date(extracted: IntakeOutput, question: str, today: date) -> d
     return day if day and day <= today and stated_in(day, question) else None
 
 
-# A rule question asks what the rule, the penalty or its basis is, and gives no fact of a case:
-# the answer is the rule, with the fact-dependent branches written conditionally, and nothing is
-# asked (İbrahim, IB-002). The pattern decides; the intake model's `asks_rule` is a second signal
-# that only counts when the question gives no fact either.
-_RULE_ASK = re.compile(r"\bnedir\b|\bne kadar\b|\bnekadar\b|\bkaç\s+(?:gün|ay|yıl|lira|tl)\b")
-# What makes "nedir" / "ne kadar" a question for the rule itself: a penalty, a statute or a basis
-# is named. "Kıdem tazminatı hesabım ne kadar" has none: it is a case, and its facts are asked.
-_RULE_CUE = re.compile(r"ceza|yaptırım|dayanak|\bmadde|kanun|mevzuat|yönetmelik|tebliğ")
-_RULE_BASIS = re.compile(r"dayanağı|dayanak\s+madde|\bhangi\s+madde|\bhangi\s+kanun")
-
-
-def is_rule_question(question: str, facts: CaseFacts, extracted: IntakeOutput) -> bool:
-    """True when no fact of a case is known (this turn or before) and the question asks for the
-    rule itself: it asks for a basis, or asks "nedir" / "ne kadar" about a penalty or a statute, or
-    the model's `asks_rule` says so."""
-    if any(f.status != "unknown" for f in facts.facts) or facts.event_date is not None:
-        return False
-    return extracted.asks_rule or asks_rule_by_pattern(question)
-
-
-def asks_rule_by_pattern(question: str) -> bool:
-    """The pattern part of `is_rule_question`: the question asks for a basis, or asks "nedir" /
-    "ne kadar" about a penalty or a statute. The baseline of the question type eval (task 26a)."""
-    text = _norm(question)
-    return _RULE_BASIS.search(text) is not None or (
-        _RULE_ASK.search(text) is not None and _RULE_CUE.search(text) is not None
-    )
-
-
 def build_facts(
     topic: Topic,
     extracted: IntakeOutput,

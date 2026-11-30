@@ -34,16 +34,38 @@ function useRows(rows: HoldingRow[]) {
  * "Koşullar olaya uyuyor mu?": each condition of the norm with its source, the case's value and the
  * outcome. A table where the answer column is wide enough, one card per row below that (the
  * container, not the screen, decides: the source panel narrows it).
+ *
+ * `general` (the answer to a bilgi question, task 26b): "Kanundaki koşullar", the conditions and
+ * their sources only; no case is judged, so there is no "Olayda" and no "Sonuç".
  */
 export function HoldingMap({
     rows,
+    general = false,
     onOpenCitation,
 }: {
     rows: HoldingRow[];
+    general?: boolean;
     onOpenCitation: (citation: CitationRef) => void;
 }) {
     const t = useTranslations("chat.holding");
     const items = useRows(rows);
+    if (general) {
+        return (
+            <Card className="overflow-hidden">
+                <h3 className="p-4 pb-3 font-serif text-lg font-medium text-ink">
+                    {t("rulesTitle")}
+                </h3>
+                <ul className="grid grid-cols-1 divide-y divide-line border-t border-line">
+                    {items.map((item) => (
+                        <li key={item.key} className="grid gap-1 p-4">
+                            <p className="wrap-anywhere text-ink">{item.condition}</p>
+                            <CitationLink citation={item.citation} onOpen={onOpenCitation} />
+                        </li>
+                    ))}
+                </ul>
+            </Card>
+        );
+    }
     return (
         <Card className="overflow-hidden">
             <h3 className="p-4 pb-3 font-serif text-lg font-medium text-ink">{t("title")}</h3>

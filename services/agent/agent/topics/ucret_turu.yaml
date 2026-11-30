@@ -10,6 +10,7 @@
 # Görev 19 B6 tur 1 (C2): description ücret şeklinin etkisiyle sınırlandı; "tazminata esas
 # ücret" geniş yazıldığından tur 1'de SB-032 (giydirilmiş ücret) bu şablona düşüyordu.
 id: ucret_turu
+domain: karma
 title: Ücretin şekli (günlük, aylık, saatlik) ve sonuçları
 description: >-
   Ücret şeklinin (günlük, aylık veya maktu) tazminata ve SGK bildirimine etkisi: hafta tatili,

@@ -242,6 +242,10 @@ async def bridge(
                             fields["error"] = event
                         elif event.type in ("facts", "answer", "clarification"):
                             fields[event.type] = getattr(event, event.type)
+                            if event.type == "facts":
+                                # The question's type and field go with the turn (task 26b).
+                                fields["question_type"] = event.question_type
+                                fields["domain"] = event.domain
                         elif event.type == "done":
                             if fields.keys() & {"answer", "clarification", "error"}:
                                 turn = Turn(

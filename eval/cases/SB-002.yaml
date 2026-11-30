@@ -10,7 +10,8 @@ expected:
   # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
   question_type: bilgi
   domain: sosyal_guvenlik
-  status: conditional
+  # Görev 26b: bilgi sorusu kuralla cevaplanır, durum "general" (önceki: conditional).
+  status: general
   headline_contains:
     - toptan ödeme
     - baba
@@ -23,8 +24,9 @@ expected:
     - 5510 m.34
     - 2018/38 m.K4-B6-1.2
     - 2018/38 m.K2-B4-2.2.3
-  must_ask:
-    - ilk_sigortalilik_tarihi
+  # Görev 26b: bilgi sorusunda netleştirme sorulmaz; önceki must_ask olguları (ilk_sigortalilik_tarihi) cevapta "duruma göre değişenler" (missing_info) olarak yazılır.
+  must_ask: []
+  asks: none
   must_not:
     - gelir tespiti şartı aranmamaktadır
     - gelir şartı aranmamaktadır

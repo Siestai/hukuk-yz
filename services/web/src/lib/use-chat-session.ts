@@ -46,6 +46,8 @@ function sentTurn(body: MessageRequest): Turn {
         text: body.text ?? null,
         clarification_answers: body.clarification_answers ?? null,
         skipped: body.skip ?? false,
+        // The server's default; a user turn carries no type of its own.
+        question_type: "olay",
     };
 }
 

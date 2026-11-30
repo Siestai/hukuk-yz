@@ -450,6 +450,15 @@
             "title": "Points",
             "type": "array"
           },
+          "question_type": {
+            "default": "olay",
+            "enum": [
+              "bilgi",
+              "olay"
+            ],
+            "title": "Question Type",
+            "type": "string"
+          },
           "read_sources": {
             "$ref": "#/components/schemas/ReadSources"
           },
@@ -472,7 +481,8 @@
           "status": {
             "enum": [
               "definite",
-              "conditional"
+              "conditional",
+              "general"
             ],
             "title": "Status",
             "type": "string"
@@ -1964,9 +1974,35 @@
       },
       "FactsEvent": {
         "additionalProperties": false,
+        "description": "The facts as understood, and what kind of question they come from: the UI shows the case\n(\"Anladığım olay\") only for an `olay` question. `domain` None: not decided.",
         "properties": {
+          "domain": {
+            "anyOf": [
+              {
+                "enum": [
+                  "is_hukuku",
+                  "sosyal_guvenlik",
+                  "karma"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
           "facts": {
             "$ref": "#/components/schemas/CaseFacts"
+          },
+          "question_type": {
+            "default": "olay",
+            "enum": [
+              "bilgi",
+              "olay"
+            ],
+            "title": "Question Type",
+            "type": "string"
           },
           "type": {
             "const": "facts",
@@ -3257,7 +3293,7 @@
       },
       "HoldingRow": {
         "additionalProperties": false,
-        "description": "One row of the hüküm haritası: a condition of the norm, the case's value for it, the\noutcome.",
+        "description": "One row of the hüküm haritası: a condition of the norm, the case's value for it, the\noutcome. In a `general` answer the row is a rule applied to no case: no `fact_value`, and the\n`result` (written by code, `unknown`) is not shown.",
         "properties": {
           "citation": {
             "$ref": "#/components/schemas/CitationRef"
@@ -4051,7 +4087,7 @@
       },
       "MissingInfo": {
         "additionalProperties": false,
-        "description": "What a conditional answer depends on: if `condition`, then `result`.",
+        "description": "What a conditional answer depends on: if `condition`, then `result`. In a `general` answer:\nwhat varies with the case (\"duruma göre değişenler\").",
         "properties": {
           "citations": {
             "default": [],
@@ -5711,6 +5747,22 @@
             "title": "Created At",
             "type": "string"
           },
+          "domain": {
+            "anyOf": [
+              {
+                "enum": [
+                  "is_hukuku",
+                  "sosyal_guvenlik",
+                  "karma"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
           "error": {
             "anyOf": [
               {
@@ -5734,6 +5786,15 @@
           "id": {
             "format": "uuid",
             "title": "Id",
+            "type": "string"
+          },
+          "question_type": {
+            "default": "olay",
+            "enum": [
+              "bilgi",
+              "olay"
+            ],
+            "title": "Question Type",
             "type": "string"
           },
           "role": {

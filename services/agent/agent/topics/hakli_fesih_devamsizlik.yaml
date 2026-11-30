@@ -10,6 +10,7 @@
 # bentler (II-g, II-e) künyede taşınamaz (agent/sources.py checked_sub); basis madde düzeyindedir,
 # bent metinde ve "why" içinde adıyla anılır.
 id: hakli_fesih_devamsizlik
+domain: is_hukuku
 title: Haklı nedenle fesih ve devamsızlık
 description: >-
   Bildirimsiz (haklı nedenle) fesih: işverenin işçinin devamsızlığı nedeniyle feshi

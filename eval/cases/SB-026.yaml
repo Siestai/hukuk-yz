@@ -24,7 +24,8 @@ expected:
   # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
   question_type: bilgi
   domain: sosyal_guvenlik
-  status: definite
+  # Görev 26b: bilgi sorusu kuralla cevaplanır, durum "general" (önceki: definite).
+  status: general
   headline_contains:
     # Görev 19 B6 tur 1 (F2): eş anlamlı ifade de kabul edilir; tur 1 cevabı "geriye yönelik
     # hizmet" yazdı.
@@ -37,9 +38,9 @@ expected:
   missing_in_kb:
     - SSİY m.18/1-c
     - 2020/20 m.K2-B2-1.3
-  must_ask:
-    - hizmet_yillari
-    - bildirim_durumu
+  # Görev 26b: bilgi sorusunda netleştirme sorulmaz; önceki must_ask olguları (hizmet_yillari, bildirim_durumu) cevapta "duruma göre değişenler" (missing_info) olarak yazılır.
+  must_ask: []
+  asks: none
   must_not:
     - dönem sınırı yok
     - açık nokta

@@ -14,13 +14,13 @@ from pydantic import BaseModel
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent import prompts
+from agent.classify import classify
 from agent.facts import (
     apply_answers,
     build_facts,
     clarification_for,
     critical_unknown,
     follow_up,
-    is_rule_question,
     today_tr,
 )
 from agent.gate import (
@@ -48,7 +48,7 @@ from agent.insufficient import source_gap
 from agent.kb import KbClient, Unreadable
 from agent.kunye import admin_act_section, mapped, parent_section
 from agent.llm import Llm
-from agent.llm_schemas import HoldingDraft, IntakeOutput, draft_output_type
+from agent.llm_schemas import HoldingDraft, IntakeOutput, RuleMapDraft, draft_output_type
 from agent.plan import Plan, make_plan
 from agent.sources import (
     MAX_NAMED_SOURCE_CHARS,
@@ -62,7 +62,7 @@ from agent.sources import (
     split_ref,
     valid_on,
 )
-from agent.topics import SourceRef, Topic, get_topic, load_topics
+from agent.topics import GENERAL, SourceRef, Topic, get_topic, load_topics
 from agent.trace import current_trace
 from hukuk_models.chat import (
     CaseFacts,
@@ -72,8 +72,10 @@ from hukuk_models.chat import (
     FactsEvent,
     HoldingRow,
     MissingReason,
+    QuestionType,
     StepEvent,
 )
+from hukuk_models.law_domain import LawDomain
 
 # The draft is made once more when it fails the gate (docs/tasks/17-agent-v1.md); the last one
 # loses its "-iyor" sentences instead (task 19). A holding map with rows the model can mend (a key
@@ -104,7 +106,8 @@ WHOLE_ACT_SECTIONS = 6
 PARENT_READS = WHOLE_ACT_SECTIONS
 
 STEP_LABELS = {
-    "intake": "Olay kaydediliyor",
+    # Neutral: the step is shown before the question's type is known (task 26b).
+    "intake": "Soru inceleniyor",
     "clarify": "Eksik bilgiler belirleniyor",
     "plan": "Okunacak kaynaklar belirleniyor",
     "retrieve": "Kaynaklar okunuyor",
@@ -132,8 +135,10 @@ class State(TypedDict, total=False):
     source_gap: dict[str, Any] | None
     # Whether the answers of this question already got their one follow-up clarification.
     followed_up: bool
-    # The question asks for a rule and gives no fact: nothing is asked, the answer is conditional.
-    rule_question: bool
+    # The question's type and field (`agent.classify`): a `bilgi` question asks nothing, its map
+    # is a map of rules and its answer is `general`; `olay` is the case flow.
+    question_type: QuestionType
+    domain: LawDomain | None
     gate: dict[str, Any]
     # The dropped rows as the model wrote them; only with `Deps.keep_dropped_text`.
     dropped_text: list[dict[str, str]]
@@ -157,8 +162,9 @@ def _step(node: str) -> None:
     get_stream_writer()(StepEvent(node=node, label=STEP_LABELS[node]).model_dump(mode="json"))
 
 
-def _facts_event(facts: CaseFacts) -> None:
-    get_stream_writer()(FactsEvent(facts=facts).model_dump(mode="json"))
+def _facts_event(facts: CaseFacts, question_type: QuestionType, domain: LawDomain | None) -> None:
+    event = FactsEvent(facts=facts, question_type=question_type, domain=domain)
+    get_stream_writer()(event.model_dump(mode="json"))
 
 
 def _dumps(items: list[BaseModel]) -> list[dict[str, Any]]:
@@ -356,26 +362,40 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             # What the user gave in earlier turns stays given, in this topic or, by key, in the
             # one they were moved to (a correction changes the fact it corrects, nothing else).
             facts = build_facts(topic, out, earlier, question=question, today=deps.today())
-            rule_question = is_rule_question(question, facts, out)
-            # A rule question is answered with the rule, not with questions about a case it has not.
+            # The facts of the earlier turns are judged by the template they were given in.
+            kind = classify(
+                question,
+                model_type=out.question_type,
+                model_domain=out.domain,
+                topic=topic,
+                earlier=earlier,
+                earlier_topic=get_topic(state.get("topic")) if earlier else None,
+                # The former turn's type; a thread from before task 26b counts as a case.
+                earlier_type=state.get("question_type", "olay") if earlier else None,
+                general=topic.id == GENERAL,
+            )
+            rule = kind.question_type == "bilgi"
+            # A bilgi question is answered with the rule, not with questions about a case it has
+            # not.
             sources = (
                 {}
-                if rule_question
+                if rule
                 else await _question_sources(
                     deps.kb, topic, critical_unknown(topic, facts), facts.event_date or deps.today()
                 )
             )
             clarification = (
-                None
-                if rule_question
-                else clarification_for(topic, facts, sources, today=deps.today())
+                None if rule else clarification_for(topic, facts, sources, today=deps.today())
             )
-            _facts_event(facts)
+            _facts_event(facts, kind.question_type, kind.domain)
             if clarification:
                 # Here, not in `clarify`: that node runs again when the user answers.
                 _step("clarify")
             rec.output = {
                 "topic": topic.id,
+                "question_type": kind.question_type,
+                "domain": kind.domain,
+                "decided_by": kind.decided_by,
                 "unknown_critical": critical_unknown(topic, facts),
                 "event_date": facts.event_date,
             }
@@ -392,7 +412,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "source_gap": None,
                 "gate": {},
                 "followed_up": False,
-                "rule_question": rule_question,
+                "question_type": kind.question_type,
+                "domain": kind.domain,
             }
 
     async def clarify(state: State) -> dict[str, Any]:
@@ -414,7 +435,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 CaseFacts.model_validate(state["facts"]),
                 today=deps.today(),
             )
-            _facts_event(facts)
+            _facts_event(facts, state.get("question_type", "olay"), state.get("domain"))
             # An answer that puts the case into a branch asks that branch's facts, once: the
             # answers to the follow-up open no further round.
             more = None
@@ -447,7 +468,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 state["question"],
                 CaseFacts.model_validate(state["facts"]),
                 deps.today(),
-                rule_question=state.get("rule_question", False),
+                question_type=state.get("question_type", "olay"),
+                domain=state.get("domain"),
             )
             rec.output = {"as_of": made.as_of, "must_read": [r.ref for r in made.must_read]}
             return {"plan": made.model_dump(mode="json")}
@@ -539,6 +561,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         applied_on = plan_made.as_of
         # The model is shown, and its rows are checked against, the sources within the budget.
         shown_to_model = holding_input(read, plan_made.must_read)
+        # A bilgi question judges no case: its map is a map of rules, whose case fields code sets.
+        rule_map = state.get("question_type", "olay") == "bilgi"
         async with trace().node("holding_map", {"sources": len(read)}) as rec:
             _step("holding_map")
             verified = Verified([], {}, 0, [])
@@ -548,17 +572,21 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             if shown_to_model.sources:
 
                 async def made(feedback: list[str]) -> HoldingDraft:
+                    prompt = prompts.holding_prompt(
+                        topic,
+                        facts,
+                        shown_to_model.sources,
+                        question=state["question"],
+                        feedback=feedback,
+                        rule_map=rule_map,
+                    )
+                    if rule_map:
+                        rules = await deps.llm.run(
+                            "fast", RuleMapDraft, prompts.RULE_MAP_INSTRUCTIONS, prompt
+                        )
+                        return rules.as_holding()
                     return await deps.llm.run(
-                        "fast",
-                        HoldingDraft,
-                        prompts.HOLDING_INSTRUCTIONS,
-                        prompts.holding_prompt(
-                            topic,
-                            facts,
-                            shown_to_model.sources,
-                            question=state["question"],
-                            feedback=feedback,
-                        ),
+                        "fast", HoldingDraft, prompts.HOLDING_INSTRUCTIONS, prompt
                     )
 
                 draft = await made([])
@@ -567,13 +595,13 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 # Corrected once; the rows that still fail drop below. The correction adds to the
                 # rows of the first draft and cannot take one away.
                 feedback = holding_feedback(draft, shown_to_model.sources, applied_on, facts)
-                thin = is_thin(verified.rows) and any(
+                thin = is_thin(verified.rows, rule_map=rule_map) and any(
                     s.category == "statute"
                     or any(covers(s.ref, r.ref) for r in plan_made.must_read)
                     for s in shown_to_model.sources
                 )
                 if thin:
-                    feedback = [*feedback, thin_feedback(verified.rows)]
+                    feedback = [*feedback, thin_feedback(verified.rows, rule_map=rule_map)]
                 if feedback:
                     draft = await made(feedback)
                     verified = union_verified(
@@ -583,6 +611,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             dropped = sum(verified.dropped_by.values())
             rec.output = {
                 "rows": len(verified.rows),
+                "rule_map": rule_map,
                 "dropped": dropped,
                 "dropped_by": verified.dropped_by,
                 "dropped_rows": [d.trace for d in verified.dropped_rows],
@@ -634,7 +663,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         read = [ReadSource.model_validate(s) for s in state["read"]]
         rows = [HoldingRow.model_validate(r) for r in state["rows"]]
         made = Plan.model_validate(state["plan"])
-        output_type = draft_output_type(topic, facts)
+        question_type = state.get("question_type", "olay")
+        output_type = draft_output_type(topic, facts, question_type=question_type)
         async with trace().node("draft", {"rows": len(rows), "sources": len(read)}) as rec:
             _step("draft")
             drops = GateDrops(
@@ -665,13 +695,15 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                             state["unread"],
                             issues,
                             question=state["question"],
-                            rule_question=state.get("rule_question", False),
+                            question_type=question_type,
                         ),
                     )
                     if forms := progressive_in(output):
                         output = await deps.llm.run(
                             "strong",
-                            draft_output_type(topic, facts, original=output),
+                            draft_output_type(
+                                topic, facts, question_type=question_type, original=output
+                            ),
                             prompts.REWRITE_INSTRUCTIONS,
                             prompts.rewrite_prompt(
                                 output.model_dump_json(),
@@ -694,6 +726,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     date_assumed=made.as_of_assumed,
                     unread=state["unread"],
                     final=attempt == DRAFT_ATTEMPTS,
+                    question_type=question_type,
                 )
                 drops.citations += result.drops.citations
                 drops.points += result.drops.points
@@ -716,6 +749,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     date_assumed=made.as_of_assumed,
                     gap=source_gap(topic, facts, state.get("missing", [])),
                     unread=state["unread"],
+                    question_type=question_type,
                 )
             cited = cited_by_status(answer)
             gate = {

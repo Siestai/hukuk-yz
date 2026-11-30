@@ -6,6 +6,7 @@
 # Görev 19 B2: dayanışma aidatı olguları yalnız sendika_uyeligi = dayanisma_aidati iken, ödenmeyen
 # alacak olguları (tis_maddesi, odenmeyen_donem) diğer hâllerde sorulur (asked_when).
 id: tis_sendikal
+domain: is_hukuku
 title: Toplu iş sözleşmesi ve sendika üyeliği
 description: >-
   Toplu iş sözleşmesinden doğan alacaklar ve yararlanma (6356 m.33-39): TİS ikramiyesi, sosyal

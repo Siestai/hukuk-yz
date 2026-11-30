@@ -18,6 +18,7 @@ from agent_fakes import (
     answer_all,
     ask,
     draft,
+    general_draft,
     hit,
     labour_law_hits,
     only,
@@ -704,6 +705,7 @@ async def test_holding_rejection_logs_counts_and_keeps_private_text_out(
     assert 0 < holding_out.pop("input_tokens_est") < 1000
     assert holding_out == {
         "rows": 1,
+        "rule_map": False,
         "dropped": 2,
         "dropped_by": {"progressive": 1, "quote_not_found": 1},
         # A quote only where the source holds it; the model's words (the sentinel) stay out.
@@ -805,7 +807,9 @@ async def test_original_question_reaches_both_reasoning_nodes_without_inventing_
     "question",
     [
         "Yedi haftalık çalışan işine dönmek istiyor.",
-        "Fesih sonrası iş güvencesi için hangi bilgiler gerekir?",
+        # Task 26b: "Fesih sonrası iş güvencesi için hangi bilgiler gerekir?" asks for the rule
+        # and is answered without questions now; its case form is asked.
+        "İşten çıkarıldım; iş güvencesi için hangi bilgiler gerekir?",
         "Çalışma süresini bilmiyorum; işe iade koşullarını öğrenmek istiyorum.",
     ],
 )
@@ -1443,13 +1447,29 @@ async def test_an_answer_that_opens_no_branch_goes_on_to_the_answer() -> None:
 IB002_QUESTION = "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir"
 
 
-async def test_a_rule_question_is_not_asked_about_a_case_and_the_draft_is_told_so() -> None:
-    """#127, IB-002: the question gives no fact and asks for the rule: no clarification, the
-    sections of the işyeri bildirgesi are read, and the draft is told to write the branches
-    conditionally."""
+async def test_a_bilgi_question_is_answered_with_the_rule_and_asks_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """#127, IB-002, #133: the question gives no fact and asks for the rule. Nothing is asked, the
+    facts event says `bilgi`, the holding map is a map of rules (the model writes no case
+    fields), and the answer is `general`: no unknown chip, no calculation, the general note. The
+    sections of the işyeri bildirgesi are read as before."""
+    import logging
+
+    from agent.gate import GENERAL_NOTE
+    from agent.holding import RULE_MAP_THIN
+
+    caplog.set_level(logging.INFO)
     script = Script(
-        intake={"topic": "idari_para_cezasi", "title": "İşyeri bildirgesi cezası", "facts": []},
+        # The model calls it a case: code's rule signal decides first.
+        intake={
+            "topic": "idari_para_cezasi",
+            "title": "İşyeri bildirgesi cezası",
+            "question_type": "olay",
+            "facts": [],
+        },
         holding={"rows": [row("statute:5510:m102", M102_5)]},
+        drafts=[general_draft()],
     )
     kb = FakeKb([*labour_law_hits(), _section("2020/8 m.2.5", "İşyeri bildirgesi cezası")])
     graph = make_graph(script, kb)
@@ -1457,8 +1477,141 @@ async def test_a_rule_question_is_not_asked_about_a_case_and_the_draft_is_told_s
     events = await turn(graph, RunRequest(thread_id=unique_thread(), text=IB002_QUESTION))
 
     assert not any(isinstance(e, ClarificationEvent) for e in events)
+    facts_event = only(events, FactsEvent)
+    assert (facts_event.question_type, facts_event.domain) == ("bilgi", "sosyal_guvenlik")
     assert "2020/8 m.2.5" in kb.sections_read
+    # The map of rules: the scope given, no unknown fact to judge; a thin one is told so.
+    assert "Kullanıcının belirttiği kapsam" in script.of("holding")[0]
+    assert RULE_MAP_THIN in script.of("holding")[1]
     assert "kuralın kendisini sormaktadır" in script.of("draft")[0]
+    answer = only(events, AnswerEvent).answer
+    assert (answer.status, answer.question_type) == ("general", "bilgi")
+    assert answer.status_note.startswith(GENERAL_NOTE)
+    assert all(c.status != "unknown" for c in answer.fact_chips)
+    assert answer.calculations == []
+    assert [(r.fact_value, r.result) for r in answer.holding_map.rows] == [(None, "unknown")]
+    outputs = _trace_outputs(caplog)
+    intake = outputs["node intake"]
+    assert (intake["question_type"], intake["domain"], intake["decided_by"]) == (
+        "bilgi",
+        "sosyal_guvenlik",
+        "code_rule",
+    )
+    assert outputs["node holding_map"]["rule_map"] is True
+
+
+async def test_a_concrete_case_gets_the_card_the_questions_and_a_conditional_answer() -> None:
+    """The counter case (IB-007): a date and a first-person story make it `olay` whatever the
+    model says; its critical facts are asked and a skip gives a conditional answer with them."""
+    script = Script(
+        intake={
+            "topic": "kidem_ihbar",
+            "title": "İhbar tazminatı",
+            "question_type": "bilgi",
+            "facts": [],
+        },
+        drafts=[draft(topic_id="kidem_ihbar")],
+    )
+    graph = make_graph(script)
+    thread = unique_thread()
+    text = "3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, ihbar tazminatı ne kadar"
+
+    first = await turn(graph, RunRequest(thread_id=thread, text=text))
+
+    assert only(first, FactsEvent).question_type == "olay"
+    assert only(first, ClarificationEvent).clarification.questions
+    second = await turn(graph, RunRequest(thread_id=thread, skip=True))
+    answer = only(second, AnswerEvent).answer
+    assert (answer.status, answer.question_type) == ("conditional", "olay")
+    assert any(c.status == "unknown" for c in answer.fact_chips)
+    assert "Soru türü: bilgi" not in script.of("draft")[0]
+
+
+async def test_a_thread_becomes_a_case_when_its_second_question_tells_one() -> None:
+    script = Script(
+        intake={"topic": "kidem_ihbar", "title": "Kıdem", "question_type": "bilgi", "facts": []},
+        holding={"rows": [row("statute:4857:m18", M18_1, sub="1")]},
+        drafts=[
+            general_draft(
+                headline="Kıdem şartı altı aylık kıdemdir.",
+                source_id="statute:4857:m18",
+                quote=M18_1,
+            )
+        ],
+    )
+    graph = make_graph(script)
+    thread = unique_thread()
+
+    first = await turn(
+        graph, RunRequest(thread_id=thread, text="Kıdem tazminatı koşulları nelerdir")
+    )
+
+    assert only(first, FactsEvent).question_type == "bilgi"
+    assert only(first, AnswerEvent).answer.status == "general"
+    script.intake = {**script.intake, "question_type": "bilgi"}
+    second = await turn(
+        graph,
+        RunRequest(thread_id=thread, text="4 yıldır çalıştığım işyerinden çıkarıldım, alır mıyım?"),
+    )
+    assert only(second, FactsEvent).question_type == "olay"
+    assert only(second, ClarificationEvent).clarification.questions
+
+
+async def test_a_thread_that_holds_a_personal_fact_stays_a_case() -> None:
+    """A date the user gave in turn 1 keeps a generic follow-up a case: it is asked about, not
+    answered as a rule."""
+    script = Script(
+        intake={
+            "topic": "kidem_ihbar",
+            "title": "Kıdem",
+            "facts": [{"key": "fesih_tarihi", "value": "10.10.2026", "status": "known"}],
+        }
+    )
+    graph = make_graph(script)
+    thread = unique_thread()
+    await turn(graph, RunRequest(thread_id=thread, text="İşten 10.10.2026'da çıkarıldım."))
+    script.intake = {
+        "topic": "kidem_ihbar",
+        "title": "Kıdem",
+        "question_type": "bilgi",
+        "facts": [],
+    }
+
+    second = await turn(graph, RunRequest(thread_id=thread, text="Peki koşulları nelerdir?"))
+
+    assert only(second, FactsEvent).question_type == "olay"
+
+
+async def test_a_former_olay_turn_with_only_options_leaves_the_follow_up_to_the_model(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Turn 1 told a case by options alone (a status), no personal fact. Its `olay` type keeps
+    code from calling a generic follow-up `bilgi`: the model's label decides it."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    options_only = {
+        "topic": "olum_yaslilik_aylik",
+        "title": "Yaşlılık aylığı",
+        "question_type": "olay",
+        "facts": [{"key": "sigortalilik_hali", "value": "4a", "option": "4a", "status": "known"}],
+    }
+    script = Script(intake=options_only)
+    graph = make_graph(script)
+    thread = unique_thread()
+    first = await turn(
+        graph,
+        RunRequest(thread_id=thread, text="Ben kadınım, 4/a'lıyım, ne zaman emekli olurum?"),
+    )
+    assert only(first, FactsEvent).question_type == "olay"
+    script.intake = {**options_only, "facts": []}
+    caplog.clear()
+
+    second = await turn(graph, RunRequest(thread_id=thread, text="Kaç gün gerekir?"))
+
+    assert only(second, FactsEvent).question_type == "olay"
+    intake = _trace_outputs(caplog)["node intake"]
+    assert (intake["question_type"], intake["decided_by"]) == ("olay", "model")
 
 
 async def test_a_question_that_gives_a_fact_is_still_asked_what_it_leaves_open() -> None:
@@ -1654,7 +1807,8 @@ async def test_a_free_search_adds_at_most_fifteen_sources_after_the_required_one
     assert all(
         c["quotas"] == {"statute": 3, "admin_act": 3, "decision": 2} for c in kb.grouped_calls
     )
-    assert all(c["domain"] is None for c in kb.grouped_calls)
+    # Task 26b: a labour template searches labour-law decisions.
+    assert all(c["domain"] == "is_hukuku" for c in kb.grouped_calls)
     refs = [s["ref"] for s in state["read"]]
     # The required sources the knowledge base has are read first and are outside the count.
     assert refs[:2] == ["4857 m.17", "4857 m.18"]
@@ -1719,20 +1873,25 @@ async def test_a_free_hit_on_a_required_source_costs_nothing_of_the_cap() -> Non
     ("intake", "text", "decisions", "domain"),
     [
         (
-            {"topic": "ise_iade", "title": "Soru", "facts": []},
+            {"topic": "ise_iade", "title": "Soru", "question_type": "bilgi", "facts": []},
             "İşe iade davasının dayanağı hangi madde?",
             1,
-            None,
+            "is_hukuku",
         ),
         (
-            {"topic": "olum_yaslilik_aylik", "title": "Soru", "facts": []},
+            {
+                "topic": "olum_yaslilik_aylik",
+                "title": "Soru",
+                "question_type": "bilgi",
+                "facts": [],
+            },
             "Ölüm aylığı bağlanır mı, hak sahibi kimdir?",
             1,
             "sosyal_guvenlik",
         ),
     ],
 )
-async def test_a_rule_question_and_a_social_security_topic_search_one_decision(
+async def test_a_bilgi_question_and_a_social_security_topic_search_one_decision(
     intake: dict[str, Any],
     text: str,
     decisions: int,
@@ -1743,8 +1902,7 @@ async def test_a_rule_question_and_a_social_security_topic_search_one_decision(
     thread = unique_thread()
 
     events = await turn(graph, RunRequest(thread_id=thread, text=text))
-    if any(isinstance(e, ClarificationEvent) for e in events):
-        await turn(graph, RunRequest(thread_id=thread, skip=True))
+    assert not any(isinstance(e, ClarificationEvent) for e in events)
 
     assert kb.grouped_calls
     assert all(c["quotas"]["decision"] == decisions for c in kb.grouped_calls)

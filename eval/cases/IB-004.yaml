@@ -7,7 +7,8 @@ id: IB-004
 question: "İhbar tazminatına nasıl hak kazanılır"
 expected:
   topic: kidem_ihbar
-  status: definite
+  # Görev 26b: bilgi sorusu kuralla cevaplanır, durum "general" (önceki: definite).
+  status: general
   question_type: bilgi
   domain: is_hukuku
   asks: none

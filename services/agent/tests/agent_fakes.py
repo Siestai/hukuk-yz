@@ -283,6 +283,29 @@ def draft(
     }
 
 
+def general_draft(
+    *,
+    headline: str = "İşyeri bildirgesinin süresinde verilmemesi idari para cezası gerektirir.",
+    source_id: str = "statute:5510:m102",
+    quote: str = M102_5,
+    missing: Sequence[dict[str, Any]] = (),
+) -> dict[str, Any]:
+    """The draft of a bilgi question: `general`, the rule; its branches are what varies."""
+    return {
+        "status": "general",
+        "headline": headline,
+        "headline_rows": [1],
+        "points": [
+            {
+                "text": "Peşin ödemede cezanın dörtte üçü tahsil edilir.",
+                "citations": [{"source_id": source_id, "quote": quote}],
+            }
+        ],
+        "missing_info": list(missing),
+        "reasoning_summary": "Kural haritasındaki hükme göre ceza uygulanmaktadır.",
+    }
+
+
 @dataclass
 class Script:
     """What the scripted model answers. `drafts` are used in turn (the last one repeats)."""
@@ -320,6 +343,14 @@ def scripted(script: Script) -> FunctionModel:
         elif "rows" in properties:
             retry = script.holding_retry if script.of("holding") else None
             kind, out = "holding", retry or script.holding
+            if "RuleRowDraft" in json.dumps(info.output_tools[0].parameters_json_schema):
+                # The map of rules of a bilgi question: the model writes no case fields.
+                case_fields = {"fact_value", "result", "depends_on_facts"}
+                out = {
+                    "rows": [
+                        {k: v for k, v in r.items() if k not in case_fields} for r in out["rows"]
+                    ]
+                }
         elif "Yasak biçimler" in prompt:
             kind, out = "rewrite", script.rewrite or script.drafts[-1]
         else:

@@ -7,7 +7,8 @@ expected:
   # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
   question_type: bilgi
   domain: sosyal_guvenlik
-  status: definite
+  # Görev 26b: bilgi sorusu kuralla cevaplanır, durum "general" (önceki: definite).
+  status: general
   headline_contains:
     - tespit tarih
   must_cite:

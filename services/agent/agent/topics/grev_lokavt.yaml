@@ -4,6 +4,7 @@
 # 2822 dönemine ait kararlar 6356 metniyle karşılaştırılmadan kullanılmaz; karar tablosu boş
 # olduğundan Yargıtay künyesi dayanak yapılmadı.
 id: grev_lokavt
+domain: is_hukuku
 title: Grev ve lokavt
 description: >-
   Grev ve lokavt (6356 m.58 vd.): kanuni ve kanun dışı grev ve lokavt, grev ve lokavt kararının

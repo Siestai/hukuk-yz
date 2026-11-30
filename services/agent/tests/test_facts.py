@@ -690,13 +690,9 @@ Q_IB001 = (
 )
 
 
-def pension(*facts: IntakeFact, event: date | None = None, asks_rule: bool = False) -> IntakeOutput:
+def pension(*facts: IntakeFact, event: date | None = None) -> IntakeOutput:
     return IntakeOutput(
-        topic=PENSION.id,
-        title="Yaşlılık aylığı",
-        event_date=event,
-        asks_rule=asks_rule,
-        facts=list(facts),
+        topic=PENSION.id, title="Yaşlılık aylığı", event_date=event, facts=list(facts)
     )
 
 
@@ -909,43 +905,3 @@ def test_facts_move_by_key_into_the_template_a_correction_changes_the_topic_to()
     assert moved.event_date == date(2024, 5, 3)
     assert _values(moved)["olay_tarihi"] == "03.05.2024"
     assert {f.key for f in moved.facts} == {f.key for f in fesih.facts}
-
-
-@pytest.mark.parametrize(
-    ("question", "asks_rule", "expected"),
-    [
-        (
-            "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir",
-            False,
-            True,
-        ),
-        ("İşyeri bildirgesi cezası ne kadar", False, True),
-        ("Bu cezanın dayanağı hangi madde", False, True),
-        # "nedir" / "ne kadar" alone is a case, not a rule question: no penalty or statute cue.
-        ("Kıdem tazminatı hesabım ne kadar, 5 yıl çalıştım", False, False),
-        ("Kıdem tazminatı nedir", False, False),
-        ("4857 kanunda ihbar süresi nedir", False, True),
-        ("Bir şey sormak istiyorum", True, True),  # the model's signal, no fact given
-        ("Bir şey sormak istiyorum", False, False),
-        ("5 ay kıdemli işçi işe iade davası açabilir mi", False, False),
-    ],
-)
-def test_a_rule_question_is_one_that_gives_no_fact_and_asks_for_the_rule(
-    question: str, asks_rule: bool, expected: bool
-) -> None:
-    from agent.facts import is_rule_question
-
-    topic = get_topic("idari_para_cezasi")
-    out = IntakeOutput(topic=topic.id, title="Ceza", asks_rule=asks_rule, facts=[])
-    facts = build(topic, out, None, question)
-
-    assert is_rule_question(question, facts, out) is expected
-
-
-def test_a_question_that_gives_a_fact_is_no_rule_question_even_when_it_asks_what_is() -> None:
-    from agent.facts import is_rule_question
-
-    out = pension(known("ilk_sigortalilik_tarihi", "01.02.2008"))
-    facts = build(PENSION, out, None, Q_IB001)
-
-    assert is_rule_question(Q_IB001, facts, out) is False

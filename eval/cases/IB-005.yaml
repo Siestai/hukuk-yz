@@ -4,7 +4,8 @@ id: IB-005
 question: "ihbar tazminatına hak kazanma koşulları nelerdir"
 expected:
   topic: kidem_ihbar
-  status: definite
+  # Görev 26b: bilgi sorusu kuralla cevaplanır, durum "general" (önceki: definite).
+  status: general
   question_type: bilgi
   domain: is_hukuku
   asks: none

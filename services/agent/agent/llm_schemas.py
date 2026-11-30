@@ -16,7 +16,14 @@ from pydantic import (
 )
 
 from agent.topics import Topic
-from hukuk_models.chat import AnswerStatus, CaseFacts, FactStatus, HoldingResult
+from hukuk_models.chat import (
+    AnswerStatus,
+    CaseFacts,
+    FactStatus,
+    HoldingResult,
+    QuestionType,
+)
+from hukuk_models.law_domain import LawDomain
 
 
 class LlmModel(BaseModel):
@@ -38,9 +45,11 @@ class IntakeOutput(LlmModel):
     topic: str
     title: str
     event_date: date | None = None
-    # The question asks what a rule, a penalty or its basis is and gives no fact of a case; the
-    # second signal of `facts.is_rule_question`, after its question pattern.
-    asks_rule: bool = False
+    # The model's label of the question (task 26b): it decides only where the code signals of
+    # `agent.classify` do not. Unset, the question is taken as a case, the safe side.
+    question_type: QuestionType = "olay"
+    # The field of law; it counts only for the general template, which has none of its own.
+    domain: LawDomain | None = None
     facts: list[IntakeFact]
 
 
@@ -59,6 +68,37 @@ class RowDraft(LlmModel):
 
 class HoldingDraft(LlmModel):
     rows: list[RowDraft]
+
+
+class RuleRowDraft(LlmModel):
+    """A row of the map of rules of a `bilgi` question: a condition of the norm and its words. No
+    case is judged, so the model writes no fact value and no result; code sets them."""
+
+    source_id: str
+    sub: Annotated[str, Field(pattern=r"^[\w\- ]{1,20}$")] | None = None
+    condition: str
+    # The words of the source the condition comes from, copied exactly.
+    condition_quote: str
+
+
+class RuleMapDraft(LlmModel):
+    rows: list[RuleRowDraft]
+
+    def as_holding(self) -> HoldingDraft:
+        """The rows as holding rows applied to no case: no fact value, the neutral `unknown`
+        result, no dependency. The checks of `holding.verify_rows` apply to them unchanged."""
+        return HoldingDraft(
+            rows=[
+                RowDraft(
+                    source_id=r.source_id,
+                    sub=r.sub,
+                    condition=r.condition,
+                    condition_quote=r.condition_quote,
+                    result="unknown",
+                )
+                for r in self.rows
+            ]
+        )
 
 
 class CitationPick(LlmModel):
@@ -93,15 +133,26 @@ class DraftOutput(LlmModel):
 
 
 def draft_output_type(
-    topic: Topic, facts: CaseFacts, *, original: DraftOutput | None = None
+    topic: Topic,
+    facts: CaseFacts,
+    *,
+    question_type: QuestionType = "olay",
+    original: DraftOutput | None = None,
 ) -> type[DraftOutput]:
     """Request-local key vocabulary and coverage; rewrite may change generated words only.
 
     Critical coverage is visible in the generation schema, not a claim of source support.
     The internal/public draft still serializes missing_info as an array.
     No shared model or schema is mutated.
+
+    A `bilgi` question judges no case: its draft is `general`, and no unknown fact must have a
+    branch (its branches are what varies with the case, optional). An `olay` draft is `definite`
+    or `conditional`, with a branch for every unknown critical fact.
     """
     from agent.facts import critical_unknown
+
+    general = question_type == "bilgi"
+    status_type: Any = Literal["general"] if general else Literal["definite", "conditional"]
 
     keys = [f.key for f in topic.facts]
     # The provider is offered the template's keys only; a key outside them that still comes
@@ -117,7 +168,7 @@ def draft_output_type(
     missing_type = create_model(
         "RequestMissingDraft", __base__=MissingDraft, fact_key=(key_type, None)
     )
-    required = frozenset(critical_unknown(topic, facts))
+    required = frozenset() if general else frozenset(critical_unknown(topic, facts))
     frozen = _rewrite_structure(original) if original is not None else None
 
     class RequestDraftOutput(DraftOutput):
@@ -185,6 +236,7 @@ def draft_output_type(
     return create_model(
         "RequestDraftOutput",
         __base__=RequestDraftOutput,
+        status=(status_type, ...),
         missing_info=(missing_annotation, missing_default),
     )
 

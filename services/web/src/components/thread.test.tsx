@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { postFeedback } from "@/lib/chat-client";
+import { emptyLive } from "@/lib/chat-state";
 
 import type { Turn } from "@/lib/chat-types";
 import { conditionalAnswer, sourceGap } from "@/test/answer-fixture";
@@ -183,5 +184,89 @@ it("shows a failed turn with what was missing and takes feedback on it", async (
         rating: "up",
         comment: "",
         correction: "",
+    });
+});
+
+describe("the facts card of a turn (task 26b)", () => {
+    const facts = {
+        title: "Kıdem koşulları",
+        facts: [{ key: "kidem", label: "Kıdem", status: "unknown" }],
+    } as NonNullable<Turn["facts"]>;
+    const clarification = {
+        questions: [
+            {
+                id: "q1",
+                text: "Kaç ay çalıştınız?",
+                why: "Neden",
+                fact_key: "kidem",
+                source_refs: [],
+                input: { kind: "text", options: [] },
+            },
+        ],
+        index: 1,
+        total: 1,
+    } as unknown as Turn["clarification"];
+
+    function show(props: Partial<Parameters<typeof Thread>[0]>) {
+        renderWithIntl(
+            <Thread
+                turns={[]}
+                live={null}
+                partial={null}
+                failure={null}
+                mode="short"
+                onSend={vi.fn()}
+                onRetry={vi.fn()}
+                onOpenCitation={vi.fn()}
+                {...props}
+            />,
+        );
+    }
+
+    it.each([
+        ["olay", true],
+        ["bilgi", false],
+    ] as const)("shows the understood case of a stored %s turn: %s", (questionType, shown) => {
+        const turns = [
+            {
+                id: "t",
+                role: "assistant",
+                created_at: "2026-11-30",
+                facts,
+                clarification,
+                question_type: questionType,
+            },
+        ] as Turn[];
+        show({ turns });
+        expect(screen.queryByText("Anladığım olay") !== null).toBe(shown);
+    });
+
+    it("shows the understood case of a turn stored before the type existed", () => {
+        const turns = [
+            { id: "t", role: "assistant", created_at: "2026-11-30", facts, clarification },
+        ] as Turn[];
+        show({ turns });
+        expect(screen.getByText("Anladığım olay")).toBeInTheDocument();
+    });
+
+    it.each([
+        ["olay", true],
+        ["bilgi", false],
+    ] as const)("shows the live case of a %s question: %s", (questionType, shown) => {
+        const live = {
+            ...emptyLive,
+            label: "Soru inceleniyor",
+            facts,
+            questionType,
+            domain: null,
+        };
+        show({ live });
+        expect(screen.getByRole("status")).toHaveTextContent("Soru inceleniyor");
+        expect(screen.queryByText("Anladığım olay") !== null).toBe(shown);
+    });
+
+    it("shows no case for the part of a broken bilgi stream", () => {
+        show({ partial: { ...emptyLive, facts, questionType: "bilgi", domain: null } });
+        expect(screen.queryByText("Anladığım olay")).not.toBeInTheDocument();
     });
 });

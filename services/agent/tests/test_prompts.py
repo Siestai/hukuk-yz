@@ -121,7 +121,7 @@ def test_the_instructions_themselves_use_no_progressive_form() -> None:
     from agent import prompts
     from hukuk_models.formal_turkish import progressive_forms
 
-    for name in ("INTAKE", "HOLDING", "DRAFT", "REWRITE"):
+    for name in ("INTAKE", "HOLDING", "RULE_MAP", "DRAFT", "REWRITE"):
         text = getattr(prompts, f"{name}_INSTRUCTIONS")
         # The forbidden forms are named as quoted examples ("yapılıyor") or as suffixes
         # (-iyorsa); every other word is the register the model is to copy.
@@ -156,3 +156,78 @@ def test_intake_title_rule_is_short_noun_phrase_without_dates_or_names() -> None
     assert "2-5 kelime" in INTAKE_INSTRUCTIONS and "en fazla 40 karakter" in INTAKE_INSTRUCTIONS
     assert "Tarih, tutar ve kişi adı yazma" in INTAKE_INSTRUCTIONS
     assert "İşe iade, 5 ay kıdem" in INTAKE_INSTRUCTIONS
+
+
+def test_the_intake_is_told_the_label_rule_of_the_question_type_and_the_field() -> None:
+    assert "asks_rule" not in INTAKE_INSTRUCTIONS
+    assert '- question_type: "olay" ya da "bilgi"' in INTAKE_INSTRUCTIONS
+    assert "Kuralın kapsamını belirten sözcükler soruyu olay yapmaz" in INTAKE_INSTRUCTIONS
+    assert 'Emin değilsen "olay" yaz.' in INTAKE_INSTRUCTIONS
+    assert "- domain: sorunun dayandığı hukuk alanı" in INTAKE_INSTRUCTIONS
+
+
+def test_the_map_of_rules_shows_the_scope_given_and_no_unknown_fact() -> None:
+    from agent.prompts import holding_prompt
+    from hukuk_models.chat import Fact
+
+    facts = CaseFacts(
+        title="Kıdem",
+        facts=[
+            Fact(key="isci_sayisi", label="İşçi sayısı", value="30 ve üzeri", status="known"),
+            Fact(key="kidem", label="Kıdem", status="unknown"),
+        ],
+    )
+    topic = get_topic("ise_iade")
+
+    rules = holding_prompt(topic, facts, READ, question="Koşullar nelerdir?", rule_map=True)
+    case = holding_prompt(topic, facts, READ, question="Koşullar nelerdir?")
+
+    assert "Kullanıcının belirttiği kapsam" in rules and "isci_sayisi" in rules
+    assert '"kidem"' not in rules and '"kidem"' in case
+
+
+def test_the_draft_of_a_bilgi_question_is_told_to_write_the_rule_not_a_case() -> None:
+    from agent.prompts import GENERAL_DRAFT
+
+    topic, facts = get_topic("ise_iade"), CaseFacts(title="Kıdem", facts=[])
+    bilgi = draft_prompt(
+        topic, facts, [], READ, [], [], question="Koşullar nelerdir?", question_type="bilgi"
+    )
+    olay = draft_prompt(topic, facts, [], READ, [], [], question="Koşullar nelerdir?")
+
+    assert GENERAL_DRAFT in bilgi and GENERAL_DRAFT not in olay
+    assert 'status \\"general\\"' not in GENERAL_DRAFT and 'status "general"' in GENERAL_DRAFT
+    assert '"somut olayda"' in GENERAL_DRAFT and '"duruma göre değişenler"' in GENERAL_DRAFT
+
+
+def test_the_draft_of_a_bilgi_question_sees_only_the_scope_and_no_judged_rows() -> None:
+    """No unknown fact, no `fact_value` and no `result`: they would invite "bilinmediğinden"."""
+    from hukuk_models.chat import Fact
+
+    rows, _, _, _ = verify_rows(
+        HoldingDraft.model_validate({"rows": [row("statute:4857:m18", M18_1, "unknown")]}),
+        READ,
+        date(2026, 10, 3),
+    )
+    facts = CaseFacts(
+        title="Kıdem",
+        facts=[
+            Fact(key="isci_sayisi", label="İşçi sayısı", value="30 ve üzeri", status="known"),
+            Fact(key="kidem", label="Kıdem", status="unknown"),
+        ],
+    )
+    topic = get_topic("ise_iade")
+
+    def holding(prompt: str) -> list[dict[str, object]]:
+        loaded = json.loads(prompt.split("Hüküm haritası:\n", 1)[1].split("\n\n", 1)[0])
+        assert isinstance(loaded, list)
+        return loaded
+
+    bilgi = draft_prompt(topic, facts, rows, READ, [], [], question="x", question_type="bilgi")
+    olay = draft_prompt(topic, facts, rows, READ, [], [], question="x")
+
+    assert "Kullanıcının belirttiği kapsam" in bilgi and "isci_sayisi" in bilgi
+    assert '"kidem"' not in bilgi and '"kidem"' in olay
+    assert holding(bilgi)[0]["condition_quote"] == M18_1
+    assert not {"fact_value", "result"} & set(holding(bilgi)[0])
+    assert holding(olay)[0]["result"] == "unknown" and "fact_value" in holding(olay)[0]

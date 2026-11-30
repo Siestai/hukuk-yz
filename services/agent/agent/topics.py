@@ -12,9 +12,9 @@ from typing import Annotated, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from agent.kb import Domain
 from agent.kunye import admin_act_section
 from hukuk_models.chat import CitationCategory, InputKind
+from hukuk_models.law_domain import LawDomain
 
 TOPICS_DIR = Path(__file__).parent / "topics"
 GENERAL = "genel"
@@ -131,9 +131,10 @@ class Topic(TopicModel):
     # Tells the intake model what the topic covers.
     description: str
     facts: list[TopicFact]
-    # The field of law of the topic, when it is one: a decision search is limited to it (task 25c).
-    # Set for the social security templates; unset, decisions of every field are searched.
-    domain: Domain | None = None
+    # The field of law of the topic (task 26b: every template but the general one names it). A
+    # decision search is limited to it (task 25c) unless it is `karma`; the general template's
+    # field is the question's (`agent.classify`).
+    domain: LawDomain | None = None
     # The fact whose date is the event date (md. 4), if the topic has one.
     event_date_fact: str | None = None
     must_read: list[MustRead] = []

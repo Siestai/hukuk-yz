@@ -13,6 +13,10 @@ EVAL = Path(__file__).parents[1]
 FIXTURES = EVAL / "fixtures"
 CASES = EVAL / "cases"
 IDS = ["SB-001", "SB-016", "SB-026"]
+# The scenarios are the case flow of task 15 (a clarification, then the answer). A case that is a
+# bilgi question (task 26b) asks nothing and is answered `general`: its fixture is the
+# `<id>.general.answer.json`, scored with no question asked.
+NO_QUESTIONS: dict[str, Any] = {"questions": []}
 # The optional expectations of task 26a: question_type, domain, must_read, asks.
 NEW_KEYS = ("question_type", "domain", "must_read", "asks")
 
@@ -38,7 +42,9 @@ def test_cases_are_well_formed() -> None:
         assert case["id"] == path.stem
         assert case["question"].strip()
         expected = case["expected"]
-        assert expected["status"] in ("definite", "conditional")
+        assert expected["status"] in ("definite", "conditional", "general")
+        # A bilgi question is answered with the rule (task 26b).
+        assert (expected["status"] == "general") == (expected.get("question_type") == "bilgi")
         assert expected["topic"]
         assert expected["headline_contains"] and expected["must_cite"]
         assert case["tags"]
@@ -149,24 +155,39 @@ def test_the_users_own_words_in_the_source_gap_are_not_scanned() -> None:
 @pytest.mark.parametrize("case_id", IDS)
 def test_every_fixture_answer_gets_full_marks(case_id: str) -> None:
     case = score_module.load_case(CASES / f"{case_id}.yaml")
+    # The labels of task 26a need the run's classification and read sources, which a fixture
+    # lacks; `asks` is measured against the clarification given.
+    for answer, clarification, flow in _fixture_answers(case_id):
+        metrics = score_module.score(answer, case, clarification)
+        assert {m.name for m in metrics if m.value is None} <= set(NEW_KEYS)
+        # In the case flow `status` is the expected one only for one of the two answers.
+        measured = [m for m in metrics if m.value is not None and (m.name != "status" or not flow)]
+        assert all(m.value == 1.0 for m in measured), score_module.render(case_id, metrics)
+
+
+def _bilgi(case_id: str) -> bool:
+    case = score_module.load_case(CASES / f"{case_id}.yaml")
+    return bool(case["expected"].get("question_type") == "bilgi")
+
+
+def _fixture_answers(case_id: str) -> list[tuple[dict[str, Any], dict[str, Any], bool]]:
+    """The fixture answers of a case, each with the clarification it followed and whether it is
+    one of a case-flow scenario: the two answers of the scenario for a case; the general answer,
+    after no question, for a bilgi question."""
+    if _bilgi(case_id):
+        return [(_fixture_answer(f"{case_id}.general.answer.json"), NO_QUESTIONS, False)]
     scenario = load(FIXTURES / f"{case_id}.scenario.json")
     clarification = score_module.load_clarification(FIXTURES / f"{case_id}.scenario.json")
-    for name in (scenario["on_skip"], scenario["on_complete"]):
-        metrics = score_module.score(load(FIXTURES / name), case, clarification)
-        # `status` is the expected one only for one of the two answers of a scenario. The labels
-        # of task 26a need the run's classification and read sources, which a fixture lacks.
-        assert {m.name for m in metrics if m.value is None} <= set(NEW_KEYS)
-        measured = [m for m in metrics if m.name != "status" and m.value is not None]
-        assert all(m.value == 1.0 for m in measured), score_module.render(case_id, metrics)
+    return [
+        (_fixture_answer(n), clarification, True)
+        for n in (scenario["on_skip"], scenario["on_complete"])
+    ]
 
 
 @pytest.mark.parametrize("case_id", IDS)
 def test_one_fixture_answer_has_the_expected_status(case_id: str) -> None:
     case = score_module.load_case(CASES / f"{case_id}.yaml")
-    scenario = load(FIXTURES / f"{case_id}.scenario.json")
-    statuses = [
-        load(FIXTURES / n)["status"] for n in (scenario["on_skip"], scenario["on_complete"])
-    ]
+    statuses = [answer["status"] for answer, _, _ in _fixture_answers(case_id)]
     assert case["expected"]["status"] in statuses
 
 
@@ -191,8 +212,9 @@ def test_scorer_catches_what_it_should() -> None:
     assert by_name["must_cite"].value < 1.0
     assert by_name["disclaimer"].value == 0.0
     assert by_name["schema"].value == 0.0
-    # must_ask cannot be measured without the clarification
-    none = {m.name: m for m in score_module.score(_fixture_answer("SB-016.answer.json"), case)}
+    # must_ask cannot be measured without the clarification (SB-016 asks nothing since task 26b)
+    sb001 = score_module.load_case(CASES / "SB-001.yaml")
+    none = {m.name: m for m in score_module.score(_fixture_answer("SB-001.answer.json"), sb001)}
     assert none["must_ask"].value is None
 
 
@@ -407,10 +429,7 @@ def test_the_new_expectations_leave_the_old_metrics_and_score_as_they_were(path:
 def test_the_fixture_answers_keep_their_score_with_the_labels_of_their_cases(case_id: str) -> None:
     case = score_module.load_case(CASES / f"{case_id}.yaml")
     assert "question_type" in case["expected"]
-    clarification = score_module.load_clarification(FIXTURES / f"{case_id}.scenario.json")
-    scenario = load(FIXTURES / f"{case_id}.scenario.json")
-    for name in (scenario["on_skip"], scenario["on_complete"]):
-        answer = load(FIXTURES / name)
+    for answer, clarification, _ in _fixture_answers(case_id):
         new = score_module.score(answer, case, clarification)
         old = score_module.score(answer, _without_new_keys(case), clarification)
         assert score_module.total(new) == score_module.total(old)

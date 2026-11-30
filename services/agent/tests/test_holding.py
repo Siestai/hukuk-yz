@@ -7,16 +7,18 @@ from typing import Any
 
 import pytest
 from agent_fakes import M18_1, M18_4, hit, row
+from pydantic import ValidationError
 
 from agent.holding import (
     CHARS_PER_TOKEN,
     MAX_FEEDBACK_QUOTE_CHARS,
+    RULE_MAP_THIN,
     Verified,
     is_thin,
     thin_feedback,
     verify_rows,
 )
-from agent.llm_schemas import HoldingDraft
+from agent.llm_schemas import HoldingDraft, RuleMapDraft
 from agent.sources import ReadSource, as_read_source, citation
 from hukuk_models.chat import HoldingResult, HoldingRow
 
@@ -670,3 +672,75 @@ def test_the_thin_feedback_caps_each_quoted_condition() -> None:
     assert (
         "x" * MAX_FEEDBACK_QUOTE_CHARS in text and "x" * (MAX_FEEDBACK_QUOTE_CHARS + 1) not in text
     )
+
+
+# Task 26b: the map of rules of a bilgi question.
+
+
+def rule(quote: str, sub: str | None = None, source_id: str = "statute:4857:m18") -> dict[str, Any]:
+    return {
+        "source_id": source_id,
+        "sub": sub,
+        "condition": "Kıdem şartı",
+        "condition_quote": quote,
+    }
+
+
+def verify_rules(*rules: dict[str, Any]) -> Verified:
+    drafted = RuleMapDraft.model_validate({"rows": list(rules)})
+    return verify_rows(drafted.as_holding(), READ, DAY)
+
+
+def test_a_rule_row_is_applied_to_no_case_by_code_and_its_quote_is_verified() -> None:
+    rows, dropped, _, _ = verify_rules(rule(M18_1, sub="1"), rule(M18_4, sub="4"))
+
+    assert dropped == {}
+    assert [(r.fact_value, r.result) for r in rows] == [(None, "unknown"), (None, "unknown")]
+    assert [r.citation.ref for r in rows] == ["4857 m.18/1", "4857 m.18/4"]
+
+
+def test_a_rule_row_cannot_carry_case_fields() -> None:
+    with pytest.raises(ValidationError):
+        RuleMapDraft.model_validate({"rows": [{**rule(M18_1), "result": "met"}]})
+
+
+def test_a_rule_row_is_checked_like_any_row() -> None:
+    _, dropped, _, _ = verify_rules(
+        rule("kanunda hiç yazmayan bir ifade"),
+        rule(M18_1, sub="4"),
+        rule("Bu hüküm artık yürürlükte değildir", source_id="statute:old"),
+        rule(M18_1, source_id="statute:none"),
+    )
+
+    assert dropped == {
+        "quote_not_found": 1,
+        "other_paragraph": 1,
+        "not_in_force": 1,
+        "unread_source": 1,
+    }
+
+
+@pytest.mark.parametrize(("count", "thin"), [(0, True), (1, True), (2, False), (3, False)])
+def test_a_map_of_rules_is_thin_with_fewer_than_two_rows(count: int, thin: bool) -> None:
+    rows = rows_of(*["unknown"] * count)
+
+    assert is_thin(rows, rule_map=True) is thin
+    # The same unknown rows are no thin case map: unknown is applicable there.
+    assert is_thin(rows) is (count < 1)
+
+
+def test_a_thin_map_of_rules_is_told_to_write_the_conditions_not_to_recheck_inapplicable_rows() -> (
+    None
+):
+    text = thin_feedback(rows_of("unknown"), rule_map=True)
+
+    assert text == RULE_MAP_THIN
+    assert "not_applicable" not in text
+
+
+def test_rule_rows_do_not_block_the_draft() -> None:
+    from agent.gate import holding_issue
+
+    rows, *_ = verify_rules(rule(M18_1, sub="1"))
+
+    assert holding_issue(rows) is None

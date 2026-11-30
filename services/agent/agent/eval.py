@@ -507,7 +507,13 @@ def _scored(
     # What the run asked in all rounds: nothing when there was no clarification.
     asked = {"questions": [q.model_dump(mode="json") for c in rounds for q in c.questions]}
     read_refs = [s["ref"] for s in state.get("read", [])]
-    scored = score.score(raw, case, asked, read_refs=read_refs) if raw is not None else []
+    # The intake's classification (task 26b), what `expected.question_type` / `domain` match.
+    classified = {"question_type": state.get("question_type"), "domain": state.get("domain")}
+    scored = (
+        score.score(raw, case, asked, read_refs=read_refs, classified=classified)
+        if raw is not None
+        else []
+    )
     metrics: dict[str, float | None] = {m.name: m.value for m in scored}
     expected = case["expected"]
     read_ids = {s["source_id"] for s in state.get("read", [])}

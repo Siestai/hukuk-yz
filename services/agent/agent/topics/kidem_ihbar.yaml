@@ -13,6 +13,7 @@
 # Görev 19 B6 tur 2: description'a muvazzaf askerlik nedeniyle işten ayrılma eklendi; tur 2'de
 # SB-008 ("askere gidecek işçi ne kadar süre önce işten ayrılmalıdır") genel şablona düşüyordu.
 id: kidem_ihbar
+domain: is_hukuku
 title: Kıdem ve ihbar tazminatı
 description: >-
   Kıdem tazminatının hak doğumu (1475 m.14: her geçen tam yıl, fesih halleri) ve ihbar tazminatı

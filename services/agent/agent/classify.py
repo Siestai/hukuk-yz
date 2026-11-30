@@ -1,0 +1,225 @@
+"""The question's type (`bilgi` | `olay`) and field of law, in two layers (task 26b, #133).
+
+1. Code. A **case signal** makes the question `olay` whatever the model says: a full date; a
+   first-person form that tells what happened or how one stands ("çıkardım", "çalıştığım",
+   "alabilir miyim", "vermeliyim", "12 işçimizin"); a personal fact a former turn of the thread
+   gave. A **rule signal** makes it `bilgi`: a generic interrogative ("nedir", "nelerdir", "hangi",
+   "kaç", "nasıl", "... mı") in a question with no case signal and no **personal trace**, in a
+   thread whose former turn was not `olay`.
+2. The intake model's label decides everything else.
+
+A personal trace is a weaker sign of a case: a first-person form that can also be something else
+(a request to the assistant, "diyelim ki" before a first-person story), a story told in the past
+or the progressive ("işveren bildirmiş", "işçiler greve gitti", "denetmen bordro alıyor"), a number
+with a unit ("5 ay kıdem", "beş yıldır") or a singular possessive ("250 günüm"; also "5 dönem"), a
+pointer to a case told before ("bu durumda", "bu örnekte"), a former `olay` turn. It never
+makes a question `olay` by itself; it only keeps code from calling it `bilgi`, so that the costly
+error (a case taken for a rule question gets no clarification) is left to the model, never made
+by code. The signals are linguistic, few and general: no topic's words are listed here.
+
+The scope words of a rule do not make a case: a status (4/a, memur), an employer type, an entry
+year class ("1999 öncesi girenler"), a right's name. So the facts of a template picked from its
+options (a branch, a status) are no personal fact; a date, a number or a text the user gave is.
+
+The field: the template's; for the general template, the statutes the question names
+(`hukuk_models.law_domain`, the mapping the decision index uses too), else the model's label.
+"""
+
+import re
+from typing import Literal, NamedTuple
+
+from agent.topics import Topic
+from hukuk_models.chat import CaseFacts, QuestionType
+from hukuk_models.law_domain import LawDomain, statutes_domain
+
+Layer = Literal["code_case", "code_rule", "model"]
+
+
+class Classified(NamedTuple):
+    question_type: QuestionType
+    domain: LawDomain | None
+    # Who decided the type: a code signal of a case or of a rule, or the model's label.
+    decided_by: Layer
+
+
+class CodeSignal(NamedTuple):
+    """What the code layer sees in a question: the type it decides (None: it does not) and the
+    names of the signals found, for the trace and the eval."""
+
+    question_type: QuestionType | None
+    signals: tuple[str, ...]
+
+
+def _norm(text: str) -> str:
+    """Lower case with the Turkish i, single spaces; apostrophes kept ("4/c'ye")."""
+    return " ".join(text.replace("İ", "i").replace("I", "ı").lower().split())
+
+
+_V = "aeıioöuü"
+_HIGH = "ıiuü"
+_MONTHS = "ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık"
+_SPELLED = (
+    "iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yetmiş|seksen|doksan|yüz"
+)
+# Where a clause ends: a punctuation mark, the end of the text, or a conjunction after the verb.
+_CLAUSE_END = r"(?=\s*(?:[.,;:!?]|$|\s(?:ve|ama|fakat|ancak|sonra|sonrasında)\b))"
+
+# Case signals: each one alone makes the question `olay`.
+_CASE = {
+    # "10.10.2026", "2026-03-15", "3 Mart 2026": the day of something that happened.
+    "date": re.compile(
+        rf"(?<![\d.])\d{{1,2}}\s*[./-]\s*\d{{1,2}}\s*[./-]\s*\d{{4}}(?!\d)"
+        rf"|(?<!\d)\d{{4}}-\d{{1,2}}-\d{{1,2}}(?!\d)"
+        rf"|(?<!\d)\d{{1,2}}\s+(?:{_MONTHS})\s+\d{{4}}(?!\d)"
+    ),
+    # First person past at the end of a clause: "çıkardım,", "istifa ettim ama", "çalıştık."
+    "first_person_past": re.compile(rf"\w+[dt][{_HIGH}][mk]{_CLAUSE_END}"),
+    # A participle of one's own: "çalıştığım işyeri", "aldığımız ücret".
+    "first_person_participle": re.compile(rf"\w+[dt][{_HIGH}]ğ[{_HIGH}]m"),
+    # A question about oneself: "alabilir miyim", "zorunda mıyız".
+    "first_person_question": re.compile(rf"(?<!\w)m[{_HIGH}]y[{_HIGH}][mz](?!\w)"),
+    # One's own obligation: "vermeliyim", "ödemeliyiz", "yapmam lazım", "vermemiz gerekir".
+    "first_person_need": re.compile(
+        rf"\w+m[ae]l[{_HIGH}]y[{_HIGH}][mz](?!\w)"
+        rf"|\w+m[ae]m(?:[{_HIGH}]z)?\s+(?:lazım|gerek)"
+    ),
+    # A number of our own: "12 işçimizin", "3 şubemiz". The plural possessive; the singular one
+    # ("250 günüm") is a trace, since nouns end so too ("5 dönem", "2 durumda").
+    "own_number": re.compile(
+        rf"(?<![\w.,/])\d+\s+\w\w+?(?:[{_HIGH}]m|(?<=[{_V}])m)[{_HIGH}]z"
+        rf"(?:[{_HIGH}]n|[{_HIGH}]|[ae]|d[ae]n?)?(?!\w)"
+    ),
+}
+# A story told as a supposition ("diyelim ki ... verdim", "farz edelim"): its first-person forms
+# are a trace, not a case signal.
+_SUPPOSED = re.compile(r"diyelim|varsayalım|farz ed|düşünelim|(?<!\w)düşün(?!\w)|varsayımıyla")
+
+# Personal traces: none makes a case, each keeps code from calling the question `bilgi`.
+_TRACE = {
+    # Any first- or second-person form or pronoun, also in a request to the assistant ("sorayım",
+    # "istiyorum", "ben", "bize"), and a word ending like a first-person possessive ("kazancım";
+    # nouns such as "ölüm", "durum" end so too, which only costs code a decision).
+    "first_person": re.compile(
+        rf"(?<!\w)(?:ben|beni|bana|benim|bende|biz|bizi|bize|bizim|bizde"
+        rf"|sen|seni|sana|senin|siz|sizi|size|sizin)(?!\w)"
+        rf"|\w(?:yorum|yoruz)(?!\w)"
+        rf"|\w[^{_V}\W\d][{_HIGH}]m(?!\w)"
+        rf"|\w[{_V}]y[{_V}]m(?!\w)"
+        rf"|\w(?:[{_HIGH}]m[{_HIGH}]z|m[{_HIGH}]z)(?:[{_V}]n?|d[ae]n?|l[ae])?(?!\w)"
+        rf"|\w[dt][{_HIGH}][mk](?!\w)"
+        rf"|\w+(?:s[ae]k|s[ae]m)(?!\w)"
+        rf"|\w+(?:[ae]c[ae]ğ[{_HIGH}]m|[ae]c[ae]ğ[{_HIGH}]z)(?!\w)"
+    ),
+    # A story in the past or the progressive: "bildirmiş", "gitti.", "alıyor".
+    "narrative": re.compile(
+        rf"\w+m[{_HIGH}]ş(?:t[{_HIGH}]r)?{_CLAUSE_END}|\w+m[{_HIGH}]şt[{_HIGH}]r(?!\w)"
+        rf"|\w+[dt][{_HIGH}]{_CLAUSE_END}"
+        rf"|\w+(?:yor|yordu|yormuş)(?:lar)?(?!\w)"
+    ),
+    # A number of one's own, or a noun that ends like one: "250 günüm", "5 dönem", "2 durumda".
+    "own_number": re.compile(
+        rf"(?<![\w.,/])\d+\s+\w\w+?(?:[{_HIGH}]m|(?<=[{_V}])m)"
+        rf"(?:[{_HIGH}]n|[{_HIGH}]|[ae]|d[ae]n?)?(?!\w)"
+    ),
+    # A number with a unit: "5 ay kıdem", "28 günlük", "100 çalışan", "50 bin tl", also spelled
+    # ("beş yıldır"; not "bir", which is the indefinite article too: "bir işçi").
+    "number_unit": re.compile(
+        rf"(?:(?<![\w./])\d+\s*|(?<!\w)(?:{_SPELLED})\s+)"
+        r"(?:gün|hafta|ay|yıl|saat|tl|lira|bin|milyon|kişi|işçi|çalışan)"
+    ),
+    # A pointer to a case told before: "bu durumda", "bu örnekte", "söz konusu işçi".
+    "deixis": re.compile(
+        r"(?<!\w)(?:bu|şu|söz konusu)\s+(?:durum|örnek|olay|kişi|işçi|işveren|işyeri|çalışan)"
+    ),
+}
+
+# Rule signals: a generic interrogative. "... mı" is the bare particle, also "mıdır"; a
+# person-marked particle ("miyim", "mısın") is not one.
+_RULE = re.compile(
+    r"(?<!\w)(?:nedir|nelerdir|neler|nasıl|hangi\w*|kaç\w*|ne kadar\w*|ne zaman\w*"
+    r"|ne olur|ne gibi|neden|niçin)(?!\w)"
+    rf"|(?<!\w)m[{_HIGH}](?:d[{_HIGH}]r)?(?!\w)"
+)
+
+
+def _found(patterns: dict[str, re.Pattern[str]], text: str) -> list[str]:
+    return [name for name, pattern in patterns.items() if pattern.search(text)]
+
+
+def code_signal(question: str) -> CodeSignal:
+    """The type the code layer decides for `question` alone (no thread): `olay` on a case signal,
+    `bilgi` on a rule signal with no case signal and no personal trace, else None."""
+    text = _norm(question)
+    case = _found(_CASE, text)
+    if case and _SUPPOSED.search(text):
+        # In a supposition only a date is a case signal; its first-person story is a trace.
+        if "date" not in case:
+            return CodeSignal(None, ("supposed",))
+        case = ["date", "supposed"]
+    if case:
+        return CodeSignal("olay", tuple(case))
+    if traces := _found(_TRACE, text):
+        return CodeSignal(None, tuple(traces))
+    if _RULE.search(text):
+        return CodeSignal("bilgi", ("interrogative",))
+    return CodeSignal(None, ())
+
+
+def personal_facts(topic: Topic, facts: CaseFacts | None) -> list[str]:
+    """The keys of the facts of `facts` that tell a person's case: given (known or said not to
+    apply) and not picked from the template's options. An option is the scope of the rule (a
+    branch, a status), not a fact of a case; an event date always is one."""
+    if facts is None:
+        return []
+    found = [
+        f.key
+        for f in facts.facts
+        if f.status != "unknown" and not ((tf := topic.fact(f.key)) is not None and tf.choices)
+    ]
+    return [*found, *(["event_date"] if facts.event_date is not None else [])]
+
+
+_STATUTE_NUMBER = re.compile(r"(?<![\d./,])(\d{3,4})(?![\d]|[./,]\d)")
+
+
+def statute_numbers(question: str) -> set[int]:
+    """The three- or four-digit numbers the question names that could be a statute's."""
+    return {int(n) for n in _STATUTE_NUMBER.findall(question)}
+
+
+def classify(
+    question: str,
+    *,
+    model_type: QuestionType,
+    model_domain: LawDomain | None,
+    topic: Topic,
+    earlier: CaseFacts | None,
+    earlier_topic: Topic | None,
+    earlier_type: QuestionType | None,
+    general: bool,
+) -> Classified:
+    """The question's type and field. `earlier`: the facts the thread held before this message,
+    given in the template `earlier_topic`; `earlier_type`: the type of the thread's former turn
+    (None: there is none); `general`: `topic` is the general template, which has no field of its
+    own."""
+    signal = code_signal(question)
+    domain = domain_of(question, topic, model_domain, general)
+    if earlier_topic is not None and personal_facts(earlier_topic, earlier):
+        return Classified("olay", domain, "code_case")
+    if signal.question_type == "olay":
+        return Classified("olay", domain, "code_case")
+    # A former `olay` turn is a trace: its case may rest on options alone ("4/a'lıyım, kadınım"),
+    # which are no personal fact, so a follow-up ("Kaç gün prim gerekir?") is left to the model.
+    if signal.question_type == "bilgi" and earlier_type != "olay":
+        return Classified("bilgi", domain, "code_rule")
+    return Classified(model_type, domain, "model")
+
+
+def domain_of(
+    question: str, topic: Topic, model_domain: LawDomain | None, general: bool
+) -> LawDomain | None:
+    """The template's field; for the general template the field of the statutes the question
+    names, else the model's label."""
+    if not general and topic.domain is not None:
+        return topic.domain
+    return statutes_domain(statute_numbers(question)) or model_domain

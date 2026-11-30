@@ -1,6 +1,7 @@
 """The question type eval (`agent.eval_types`, task 26a): the labelled set is well formed and covers
-the eval cases, the report counts what a classifier got right and in which direction it erred, and
-the baseline is today's pattern."""
+the eval cases, the report counts what a classifier got right and in which direction it erred; the
+classifier is the code layer of `agent.classify`, and with `--llm` the intake model after it
+(task 26b)."""
 
 import json
 from pathlib import Path
@@ -10,14 +11,16 @@ import pytest
 import yaml
 
 from agent.eval_types import (
+    CODE_DOMAIN_NOTE,
     DEFAULT_FILE,
     Classified,
     Labelled,
-    baseline,
+    code_layer,
     counts,
     evaluate,
     load_questions,
     main,
+    model_layer,
     render,
 )
 
@@ -94,13 +97,15 @@ def test_a_malformed_set_is_refused(
         load_questions(_write(tmp_path, *items))
 
 
-def test_the_baseline_is_todays_rule_pattern_and_gives_no_domain() -> None:
-    assert baseline("İşyeri bildirgesi vermemenin cezası nedir") == Classified(
+def test_the_code_layer_decides_by_its_signals_and_leaves_the_rest_untyped() -> None:
+    assert code_layer("Kıdem tazminatına hak kazanma koşulları nelerdir") == Classified(
         "bilgi", None, "code_rule"
     )
-    assert baseline("Kıdem tazminatına hak kazanma koşulları nelerdir") == Classified(
-        "olay", None, "default"
+    assert code_layer("5510 102. Maddesine göre işyeri Bildirgesi cezası nedir") == Classified(
+        "bilgi", "sosyal_guvenlik", "code_rule"
     )
+    assert code_layer("İşten 10.10.2026'da çıkarıldım") == Classified("olay", None, "code_case")
+    assert code_layer("Emekliliği hesaplar mısın") == Classified(None, None, "default")
 
 
 def _labelled(qid: str, type_: str, domain: str = "is_hukuku") -> Labelled:
@@ -166,7 +171,7 @@ def test_the_counts_table_is_by_type_and_domain() -> None:
     ]
 
 
-def test_main_prints_the_baseline_and_writes_json(
+def test_main_prints_the_code_layer_and_writes_json(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "r.json"
@@ -174,13 +179,62 @@ def test_main_prints_the_baseline_and_writes_json(
     assert main(["--json", str(out)]) == 0
 
     printed = capsys.readouterr().out
-    assert "taban" in printed and "Alan doğruluğu: -" in printed
-    assert "Hata olay→bilgi:" in printed and "Hata bilgi→olay:" in printed
+    assert "kod katmanı (agent.classify)" in printed and "Alan doğruluğu:" in printed
+    assert "Hata olay→bilgi: 0" in printed and "Hata bilgi→olay:" in printed
     assert "Çoğunluk sınıfı (hep bilgi)" in printed
+    # The code layer's domain accuracy is said not to measure the domain acceptance.
+    assert CODE_DOMAIN_NOTE in printed and "--llm" in CODE_DOMAIN_NOTE
     written = json.loads(out.read_text(encoding="utf-8"))
-    assert written["classifier"] == "baseline" and written["total"] == len(QUESTIONS)
+    assert written["classifier"] == "code_layer" and written["total"] == len(QUESTIONS)
+    assert written["code_olay_to_bilgi"] == 0
+    assert written["domain_note"] == CODE_DOMAIN_NOTE
 
 
-def test_the_model_classifier_is_not_there_yet(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["--llm"]) == 2
-    assert "26b" in capsys.readouterr().err
+def _intake_llm(question_type: str, domain: str | None) -> Any:
+    from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    from agent.llm import Llm, Models
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        out: dict[str, Any] = {
+            "topic": "genel",
+            "title": "Soru",
+            "question_type": question_type,
+            "domain": domain,
+            "facts": [],
+        }
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, json.dumps(out))])
+
+    model = FunctionModel(respond)
+    return Llm(Models(model, model))
+
+
+async def test_the_model_layer_decides_after_the_code_signals() -> None:
+    questions = [
+        "Kıdem tazminatı koşulları nelerdir",
+        "İşten 10.10.2026'da çıkarıldım",
+        "Emekliliği hesaplar mısın",
+    ]
+
+    found = await model_layer(questions, _intake_llm("bilgi", "sosyal_guvenlik"))
+
+    assert found == {
+        questions[0]: Classified("bilgi", "sosyal_guvenlik", "code_rule"),
+        questions[1]: Classified("olay", "sosyal_guvenlik", "code_case"),
+        questions[2]: Classified("bilgi", "sosyal_guvenlik", "model"),
+    }
+
+
+def test_main_with_llm_runs_the_intake_model_on_every_question(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent import eval_types
+
+    monkeypatch.setattr(eval_types, "live_llm", lambda: _intake_llm("olay", None))
+    path = _write(tmp_path, _item("Q1", question="İhbar süresi kaç hafta?"), _item("Q2"))
+
+    assert main(["--file", str(path), "--llm"]) == 0
+
+    printed = capsys.readouterr().out
+    assert "giriş modeli" in printed and "Katmanlar: code_rule 1, model 1" in printed

@@ -16,6 +16,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
 from hukuk_models import Band, ErrorCode
+from hukuk_models.law_domain import LawDomain
 
 DISCLAIMER = "Hukuki görüş değildir."
 
@@ -37,7 +38,10 @@ ReviewStatus = Literal["approved", "analyzed"]
 Verification = Literal["verified", "unverified", "not_applicable"]
 FactStatus = Literal["known", "unknown", "assumed_never"]
 InputKind = Literal["choice", "date", "number", "text"]
-AnswerStatus = Literal["definite", "conditional"]
+# `general`: the answer to a `bilgi` question, the rule itself, applied to no case (task 26b).
+AnswerStatus = Literal["definite", "conditional", "general"]
+# `bilgi`: the question asks for the rule and tells no case; `olay`: it tells one's case (#133).
+QuestionType = Literal["bilgi", "olay"]
 HoldingResult = Literal["met", "not_met", "not_applicable", "unknown"]
 FeedbackKind = Literal["wrong_source", "wrong_conclusion", "missing", "unclear", "other"]
 # Why a source the topic must read was not read: `unmapped` (the künye names no record),
@@ -211,7 +215,8 @@ class AnswerPoint(ChatModel):
 
 
 class MissingInfo(ChatModel):
-    """What a conditional answer depends on: if `condition`, then `result`."""
+    """What a conditional answer depends on: if `condition`, then `result`. In a `general` answer:
+    what varies with the case ("duruma göre değişenler")."""
 
     fact_key: str | None = None
     condition: str
@@ -221,7 +226,8 @@ class MissingInfo(ChatModel):
 
 class HoldingRow(ChatModel):
     """One row of the hüküm haritası: a condition of the norm, the case's value for it, the
-    outcome."""
+    outcome. In a `general` answer the row is a rule applied to no case: no `fact_value`, and the
+    `result` (written by code, `unknown`) is not shown."""
 
     condition: str
     # The words of the norm the condition comes from; the agent checks them against the source.
@@ -294,6 +300,8 @@ class SourceGap(ChatModel):
 
 class Answer(ChatModel):
     status: AnswerStatus
+    # The type of the question answered; `bilgi` is answered `general` (or with the source gap).
+    question_type: QuestionType = "olay"
     # "Verdiğiniz bilgilere göre."
     status_note: str
     headline: str
@@ -322,6 +330,17 @@ class Answer(ChatModel):
                 "a conditional answer says what it depends on (missing_info), "
                 "unless it says the source gap"
             )
+        if self.question_type == "bilgi" and self.status != "general" and self.source_gap is None:
+            raise ValueError("a bilgi question is answered general, unless with the source gap")
+        if self.status == "general":
+            if self.question_type != "bilgi":
+                raise ValueError("a general answer answers a bilgi question")
+            if any(chip.status == "unknown" for chip in self.fact_chips):
+                raise ValueError("a general answer judges no case: it has no unknown fact chip")
+            if self.calculations:
+                raise ValueError("a general answer has no calculation")
+            if any(row.fact_value is not None for row in self.holding_map.rows):
+                raise ValueError("a general answer applies its rules to no fact")
         if self.status == "definite":
             if self.missing_info:
                 raise ValueError("a definite answer has no missing_info")
@@ -353,8 +372,13 @@ class StepEvent(ChatModel):
 
 
 class FactsEvent(ChatModel):
+    """The facts as understood, and what kind of question they come from: the UI shows the case
+    ("Anladığım olay") only for an `olay` question. `domain` None: not decided."""
+
     type: Literal["facts"] = "facts"
     facts: CaseFacts
+    question_type: QuestionType = "olay"
+    domain: LawDomain | None = None
 
 
 class ClarificationEvent(ChatModel):
@@ -449,6 +473,9 @@ class Turn(ChatModel):
     # Assistant turns carry facts and either a clarification, an answer or the error the turn
     # ended in (stored so that it can get feedback).
     facts: CaseFacts | None = None
+    # Of the facts event (task 26b); a turn stored before it is an `olay` with no domain.
+    question_type: QuestionType = "olay"
+    domain: LawDomain | None = None
     clarification: Clarification | None = None
     answer: Answer | None = None
     error: ErrorEvent | None = None

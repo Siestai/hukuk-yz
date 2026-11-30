@@ -69,9 +69,11 @@
     "answer": {
       "status": {
         "definite": "Net cevap",
-        "conditional": "Koşullu cevap"
+        "conditional": "Koşullu cevap",
+        "general": "Genel bilgi"
       },
       "missing": "Tamamlanması gereken bilgiler",
+      "variations": "Duruma göre değişenler",
       "calculation": "Hesap: {title}",
       "needs": "{needs} gerekli",
       "reads": "Okunanlar",
@@ -83,6 +85,7 @@
     },
     "holding": {
       "title": "Koşullar olaya uyuyor mu?",
+      "rulesTitle": "Kanundaki koşullar",
       "condition": "Kanundaki koşul",
       "inCase": "Olayda",
       "result": "Sonuç",
@@ -158,7 +161,9 @@
       "copyText": {
         "basis": "Dayanak",
         "conditional": "Koşullu cevap",
-        "missing": "Tamamlanması gereken bilgiler"
+        "general": "Genel bilgi",
+        "missing": "Tamamlanması gereken bilgiler",
+        "variations": "Duruma göre değişenler"
       }
     },
     "gap": {

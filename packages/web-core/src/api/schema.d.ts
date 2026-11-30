@@ -853,6 +853,12 @@ export interface components {
             missing_info: components["schemas"]["MissingInfo"][];
             /** Points */
             points: components["schemas"]["AnswerPoint"][];
+            /**
+             * Question Type
+             * @default olay
+             * @enum {string}
+             */
+            question_type: "bilgi" | "olay";
             read_sources: components["schemas"]["ReadSources"];
             /**
              * Short Point Count
@@ -864,7 +870,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "definite" | "conditional";
+            status: "definite" | "conditional" | "general";
             /** Status Note */
             status_note: string;
         };
@@ -1369,9 +1375,21 @@ export interface components {
              */
             status: "known" | "unknown" | "assumed_never";
         };
-        /** FactsEvent */
+        /**
+         * FactsEvent
+         * @description The facts as understood, and what kind of question they come from: the UI shows the case
+         *     ("Anladığım olay") only for an `olay` question. `domain` None: not decided.
+         */
         FactsEvent: {
+            /** Domain */
+            domain?: ("is_hukuku" | "sosyal_guvenlik" | "karma") | null;
             facts: components["schemas"]["CaseFacts"];
+            /**
+             * Question Type
+             * @default olay
+             * @enum {string}
+             */
+            question_type: "bilgi" | "olay";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1740,7 +1758,8 @@ export interface components {
         /**
          * HoldingRow
          * @description One row of the hüküm haritası: a condition of the norm, the case's value for it, the
-         *     outcome.
+         *     outcome. In a `general` answer the row is a rule applied to no case: no `fact_value`, and the
+         *     `result` (written by code, `unknown`) is not shown.
          */
         HoldingRow: {
             citation: components["schemas"]["CitationRef"];
@@ -2068,7 +2087,8 @@ export interface components {
         };
         /**
          * MissingInfo
-         * @description What a conditional answer depends on: if `condition`, then `result`.
+         * @description What a conditional answer depends on: if `condition`, then `result`. In a `general` answer:
+         *     what varies with the case ("duruma göre değişenler").
          */
         MissingInfo: {
             /**
@@ -2682,6 +2702,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Domain */
+            domain?: ("is_hukuku" | "sosyal_guvenlik" | "karma") | null;
             error?: components["schemas"]["ErrorEvent"] | null;
             facts?: components["schemas"]["CaseFacts"] | null;
             /**
@@ -2689,6 +2711,12 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Question Type
+             * @default olay
+             * @enum {string}
+             */
+            question_type: "bilgi" | "olay";
             /**
              * Role
              * @enum {string}
