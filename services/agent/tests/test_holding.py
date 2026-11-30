@@ -8,7 +8,14 @@ from typing import Any
 import pytest
 from agent_fakes import M18_1, M18_4, hit, row
 
-from agent.holding import CHARS_PER_TOKEN, Verified, verify_rows
+from agent.holding import (
+    CHARS_PER_TOKEN,
+    MAX_FEEDBACK_QUOTE_CHARS,
+    Verified,
+    is_thin,
+    thin_feedback,
+    verify_rows,
+)
 from agent.llm_schemas import HoldingDraft
 from agent.sources import ReadSource, as_read_source, citation
 from hukuk_models.chat import HoldingResult, HoldingRow
@@ -628,3 +635,38 @@ def test_a_required_source_with_no_room_at_all_is_listed_as_left_out(
 
     assert [s.ref for s in shown.sources] == ["4857 m.1", "4857 m.2"]
     assert shown.left_out == ["4857 m.3", "4857 m.4"]
+
+
+def rows_of(*results: str) -> list[HoldingRow]:
+    return [HoldingRow.model_construct(result=r) for r in results]  # type: ignore[call-arg, arg-type]
+
+
+@pytest.mark.parametrize(
+    ("results", "thin"),
+    [
+        (["not_applicable"], True),
+        (["met"], False),
+        ([], True),
+        (["met", "not_applicable", "not_applicable"], True),
+        (["met", "met"], False),
+        (["met", "unknown", "not_applicable"], False),
+        (["met", "not_applicable"], True),
+        (["met", "met", "not_applicable"], False),
+    ],
+)
+def test_thin_means_few_applicable_with_a_not_applicable_or_none_or_over_half_not_applicable(
+    results: list[str], thin: bool
+) -> None:
+    assert is_thin(rows_of(*results)) is thin
+
+
+def test_the_thin_feedback_caps_each_quoted_condition() -> None:
+    long = HoldingRow.model_construct(  # type: ignore[call-arg]
+        result="not_applicable",
+        condition_quote="x" * 1000,
+        citation=type("C", (), {"source_id": "statute:4857:m18"})(),
+    )
+    text = thin_feedback([long])
+    assert (
+        "x" * MAX_FEEDBACK_QUOTE_CHARS in text and "x" * (MAX_FEEDBACK_QUOTE_CHARS + 1) not in text
+    )

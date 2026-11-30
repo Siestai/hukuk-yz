@@ -296,6 +296,37 @@ def union_verified(first: Verified, second: Verified) -> Verified:
     return Verified(rows, second.dropped_by, second.subs_dropped, second.dropped_rows)
 
 
+def is_thin(rows: list[HoldingRow]) -> bool:
+    """A draft that may have judged away the conditions the question asks for (task 25d): fewer
+    than two applicable rows together with a `not_applicable` row (or no row at all), or more than
+    half of the rows `not_applicable`. One `met` row alone is a legitimate one-condition answer.
+    Applicable: any result but `not_applicable`."""
+    not_applicable = sum(r.result == "not_applicable" for r in rows)
+    applicable = len(rows) - not_applicable
+    return (applicable < 2 and (not_applicable > 0 or not rows)) or not_applicable * 2 > len(rows)
+
+
+# The longest condition quote put back into the correction prompt.
+MAX_FEEDBACK_QUOTE_CHARS = 300
+
+
+def thin_feedback(rows: list[HoldingRow]) -> str:
+    """The correction told to a thin draft: the rows judged not applicable are to be re-checked."""
+    judged = "; ".join(
+        f"{r.citation.source_id} («{r.condition_quote.strip()[:MAX_FEEDBACK_QUOTE_CHARS]}»)"
+        for r in rows
+        if r.result == "not_applicable"
+    )
+    return (
+        "Hüküm haritası dar kaldı (geçerli satır az ya da satırların çoğu not_applicable)."
+        + (f" not_applicable dediğin satırlar: {judged}." if judged else "")
+        + " Bu satırları olgulara ve soruya göre yeniden değerlendir; kaynaklardaki ilgili "
+        "diğer koşulları da satır yap. Soru genel bir koşul sorusu ise ve koşulun karşısına "
+        "koyacak olgu yoksa koşul 'uygulanmaz' değildir: satırı koşul olarak yaz "
+        "(olgu bilinmemektedir ise result=unknown). Önceki geçerli satırlar korunur."
+    )
+
+
 # What the holding model is shown of the sources read (task 25c). Before it the model got every
 # source read (53 sources, 104-157k tokens in IB-001). A character is about a third of a token in
 # Turkish legal text, the ratio the estimate uses; it is an estimate, not a tokenizer count.
