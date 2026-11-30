@@ -4,6 +4,8 @@ import type {
     ChatEvent,
     Clarification,
     ErrorEvent,
+    LawDomain,
+    QuestionType,
     SourceGap,
     Turn,
 } from "./chat-types";
@@ -12,6 +14,9 @@ import type {
 export type LiveTurn = {
     label: string | null;
     facts: CaseFacts | null;
+    /** The question's type and field, from the facts event; null before it. */
+    questionType: QuestionType | null;
+    domain: LawDomain | null;
     clarification: Clarification | null;
     answer: Answer | null;
     error: {
@@ -29,6 +34,8 @@ export type LiveTurn = {
 export const emptyLive: LiveTurn = {
     label: null,
     facts: null,
+    questionType: null,
+    domain: null,
     clarification: null,
     answer: null,
     error: null,
@@ -42,7 +49,12 @@ export function applyEvent(live: LiveTurn, event: ChatEvent): LiveTurn {
         case "step":
             return { ...live, label: event.label };
         case "facts":
-            return { ...live, facts: event.facts };
+            return {
+                ...live,
+                facts: event.facts,
+                questionType: event.question_type,
+                domain: event.domain ?? null,
+            };
         case "clarification":
             return { ...live, clarification: event.clarification, label: null };
         case "answer":
@@ -83,9 +95,19 @@ export function toTurn(live: LiveTurn, createdAt: string): Turn | null {
         created_at: createdAt,
         skipped: false,
         facts: live.facts,
+        question_type: live.questionType ?? "olay",
+        domain: live.domain,
         clarification: live.clarification,
         answer: live.answer,
         error,
         trace_id: live.traceId,
     };
+}
+
+/**
+ * Whether the facts are shown as the user's case ("Anladığım olay"): only for an `olay` question.
+ * A turn stored before the type existed is a case.
+ */
+export function showsCase(questionType: QuestionType | null | undefined): boolean {
+    return questionType !== "bilgi";
 }

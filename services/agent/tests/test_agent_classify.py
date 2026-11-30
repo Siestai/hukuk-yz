@@ -1,0 +1,193 @@
+"""The question's type and field (`agent.classify`, task 26b): the code signals, the order of the
+layers, the facts of earlier turns, the field, and the offline acceptance of the code layer on the
+labelled set `eval/question_types.yaml`."""
+
+import pytest
+
+from agent.classify import Classified, classify, code_signal, personal_facts, statute_numbers
+from agent.eval_types import DEFAULT_FILE, code_layer, evaluate, load_questions
+from agent.topics import get_topic
+from hukuk_models.chat import CaseFacts, Fact, QuestionType
+from hukuk_models.law_domain import LawDomain
+
+IB001 = (
+    "1.2.2008 tarihinde ssk lı olarak işr başladım. Sonrasında 23.07.2013 tarihinde 4c li olarak "
+    "işe başladım ve hala 4c devam ediyorum. 4a günüm 250. Emeklilik şartlarım nedir"
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "signal"),
+    [
+        ("İşverenim beni 15.03.2026'da çıkardı, kıdem alır mıyım?", "date"),
+        ("İşyerimi 3 Mart 2026'da açtım", "date"),
+        (
+            "3 yıl çalışan işçiyi bildirimsiz çıkardım, ihbar tazminatı ne kadar",
+            "first_person_past",
+        ),
+        ("İstifa ettim ama haber vermedim. İhbar ödenir mi?", "first_person_past"),
+        ("4 yıldır çalıştığım işyerinden ayrılırsam ne olur?", "first_person_participle"),
+        ("Kısmi emekli olabilir miyim?", "first_person_question"),
+        ("İşe giriş bildirgelerini en geç hangi gün vermeliyim?", "first_person_need"),
+        ("Çalışan gelmedi, ne yapmam lazım?", "first_person_need"),
+        ("4/a'da 250 günüm var, ne zaman emekli olurum?", "own_number"),
+    ],
+)
+def test_a_case_signal_makes_the_question_a_case(question: str, signal: str) -> None:
+    found = code_signal(question)
+
+    assert found.question_type == "olay"
+    assert signal in found.signals
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Kıdem tazminatına hak kazanma koşulları nelerdir",
+        "İhbar tazminatına nasıl hak kazanılır",
+        "İşyeri bildirgesi cezası ne kadar",
+        "Bu cezanın dayanağı hangi madde",
+        "4857 kanunda ihbar süresi nedir",
+        "Kıdem tazminatı nedir",
+        "İstifa eden işçi kıdem tazminatı alabilir mi?",
+        "4/b sigortalısı kısmi emeklilik için kaç yaşında olmalı?",
+        "1999 öncesi işe girenlerin yaş dışındaki emeklilik şartları nelerdir?",
+    ],
+)
+def test_a_generic_interrogative_with_no_personal_trace_is_a_rule_question(question: str) -> None:
+    """Scope words (a status, an entry-year class, a right's name) make no case."""
+    assert code_signal(question) == (("bilgi", ("interrogative",)))
+
+
+@pytest.mark.parametrize(
+    ("question", "trace"),
+    [
+        # A supposition keeps its first-person story from deciding either way.
+        ("Diyelim ki 30 gün içinde verdim ama 15 gün içinde ödemedim. İndirim var mı?", "supposed"),
+        ("İşveren prime esas kazancı eksik bildirmiş. Ceza nasıl hesaplanır?", "narrative"),
+        ("İşçiler greve gitti. Sendika neler yapabilir?", "narrative"),
+        ("Denetmen bordro alıyor. Ceza uygulanabilir mi?", "narrative"),
+        ("5 ay kıdemli işçi işe iade davası açabilir mi", "number_unit"),
+        ("Bu durumda denetmen ceza uygulayabilir mi", "deixis"),
+        ("Bir çıkarım yapmanı istiyorum. Hangi yaptırım uygulanır?", "first_person"),
+        ("Aylık kazancım azaltılmak istenirse nasıl değerlendirilir?", "first_person"),
+        ("İşyeri bildirgemizi geç verirsek ne olur?", "first_person"),
+    ],
+)
+def test_a_personal_trace_keeps_code_from_calling_a_question_a_rule_question(
+    question: str, trace: str
+) -> None:
+    found = code_signal(question)
+
+    assert found.question_type is None
+    assert trace in found.signals
+
+
+def test_a_question_with_no_signal_is_left_to_the_model() -> None:
+    assert code_signal("Emekliliği hesaplar mısın") == (None, ())
+
+
+def _facts(*given: Fact, event: str | None = None) -> CaseFacts:
+    from datetime import date
+
+    return CaseFacts(
+        title="t", facts=list(given), event_date=date.fromisoformat(event) if event else None
+    )
+
+
+def _run(
+    question: str,
+    model: QuestionType = "bilgi",
+    topic: str = "kidem_ihbar",
+    earlier: CaseFacts | None = None,
+    model_domain: LawDomain | None = None,
+) -> Classified:
+    template = get_topic(topic)
+    return classify(
+        question,
+        model_type=model,
+        model_domain=model_domain,
+        topic=template,
+        earlier=earlier,
+        earlier_topic=template if earlier is not None else None,
+        general=template.id == "genel",
+    )
+
+
+def test_code_decides_before_the_model_and_says_which_layer_decided() -> None:
+    assert _run(IB001, model="bilgi", topic="olum_yaslilik_aylik") == (
+        "olay",
+        "sosyal_guvenlik",
+        "code_case",
+    )
+    assert _run("Kıdem tazminatı koşulları nelerdir", model="olay") == (
+        "bilgi",
+        "is_hukuku",
+        "code_rule",
+    )
+    assert _run("Bir şey sormak istiyorum", model="bilgi").decided_by == "model"
+    assert _run("Bir şey sormak istiyorum", model="olay") == ("olay", "is_hukuku", "model")
+
+
+def test_a_personal_fact_of_an_earlier_turn_keeps_the_thread_a_case() -> None:
+    """A date, a number, a text the user gave is a fact of their case; an option of the template
+    (a branch, a status) is the scope of the rule."""
+    topic = get_topic("olum_yaslilik_aylik")
+    date_fact = Fact(key="ilk_sigortalilik_tarihi", label="x", value="01.02.2008", status="known")
+    status = Fact(key="sigortalilik_hali", label="x", value="4/c", status="known")
+    assert topic.fact("sigortalilik_hali").choices  # type: ignore[union-attr]
+    unknown = Fact(key="ilk_sigortalilik_tarihi", label="x", status="unknown")
+
+    assert personal_facts(topic, _facts(date_fact, status)) == ["ilk_sigortalilik_tarihi"]
+    assert personal_facts(topic, _facts(status, unknown)) == []
+    assert personal_facts(topic, _facts(status, event="2025-01-01")) == ["event_date"]
+    assert personal_facts(topic, None) == []
+
+    question = "Peki şartları nelerdir?"
+    assert _run(question, topic=topic.id, earlier=_facts(date_fact)) == (
+        "olay",
+        "sosyal_guvenlik",
+        "code_case",
+    )
+    assert _run(question, topic=topic.id, earlier=_facts(status)).question_type == "bilgi"
+
+
+@pytest.mark.parametrize(
+    ("question", "model_domain", "expected"),
+    [
+        ("5510 102. Maddesine göre ceza nedir", "is_hukuku", "sosyal_guvenlik"),
+        ("4857 sayılı Kanunda yıllık izin nedir", None, "is_hukuku"),
+        ("1475 m.14 ile 5510 m.28 birlikte nasıl uygulanır", None, "karma"),
+        ("Arabuluculuk nasıl işler", "is_hukuku", "is_hukuku"),
+        ("Arabuluculuk nasıl işler", None, None),
+        # A year or a date is no statute.
+        ("2008 yılında ne değişti", None, None),
+    ],
+)
+def test_the_field_of_the_general_template_is_the_statutes_named_else_the_model_label(
+    question: str, model_domain: LawDomain | None, expected: LawDomain | None
+) -> None:
+    assert _run(question, topic="genel", model_domain=model_domain).domain == expected
+
+
+def test_a_template_with_a_field_keeps_it_whatever_the_question_names() -> None:
+    assert _run("5510 m.80 nedir", topic="kidem_ihbar", model_domain="karma").domain == "is_hukuku"
+
+
+def test_statute_numbers_are_three_or_four_digits_not_part_of_a_date_or_a_section() -> None:
+    assert statute_numbers("5510 102. Maddesine göre") == {5510, 102}
+    assert statute_numbers("01.02.2008 tarihinde, 2020/8 genelge") == set()
+
+
+# Offline acceptance of the code layer (docs/tasks/26, 26b item 7).
+MIN_CODE_ACCURACY = 0.97
+MIN_CODE_SHARE = 0.60
+
+
+def test_the_code_layer_meets_the_offline_acceptance_on_the_labelled_set() -> None:
+    questions = load_questions(DEFAULT_FILE)
+    report = evaluate(questions, code_layer)
+
+    assert report.code_olay_to_bilgi == 0
+    assert report.code_accuracy is not None and report.code_accuracy >= MIN_CODE_ACCURACY
+    assert report.code_share is not None and report.code_share >= MIN_CODE_SHARE

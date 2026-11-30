@@ -35,6 +35,7 @@ from agent.topics import Topic
 from hukuk_models.chat import (
     Answer,
     AnswerPoint,
+    AnswerStatus,
     Calculation,
     CaseFacts,
     CitationRef,
@@ -42,6 +43,7 @@ from hukuk_models.chat import (
     HoldingMap,
     HoldingRow,
     MissingInfo,
+    QuestionType,
     SourceGap,
 )
 from hukuk_models.formal_turkish import progressive_forms
@@ -57,6 +59,19 @@ _ABBREVIATIONS = frozenset(
     {"m", "md", "s", "sy", "vb", "vs", "bkz", "örn", "no", "f", "b", "c", "rg", "yön", "çev"}
 )
 SCHEMA_FAILED = "taslak istenen şemaya uymamıştır"
+# The note of a `general` answer: the rule, not a case (task 26b).
+GENERAL_NOTE = "Genel kural açıklamasıdır; somut olayda sonuç olgulara göre değişir."
+DATE_ASSUMED_NOTE = "Olay tarihi bilinmediğinden bugünün tarihindeki metin esas alınmıştır."
+# A headline that frames a rule as a case: a case named ("somut olayda"), or facts said missing
+# ("bilinmediğinden", "belirtilmemiştir", "verdiğiniz bilgiler"). "belirlenememektedir" is such a
+# frame only next to a fact, a case or information: "... asgari ücretin altında
+# belirlenememektedir" is a rule.
+_CASE_FRAME = re.compile(
+    r"somut\s+olay|bilinmediğinden|bilinmemekte|bilinmemesi|bilinmeyen\s+olgu"
+    r"|belirtilmediğinden|belirtilmemiş|verdiğiniz\s+bilgi|eksik\s+bilgi"
+)
+_UNDETERMINED = re.compile(r"belirlenememekte|belirlenemediğinden|belirlenemez")
+_CASE_WORD = re.compile(r"(?<!\w)(?:olay|olgu|bilgi)\w*")
 
 
 class GateDrops(BaseModel):
@@ -250,9 +265,10 @@ def _cite(
     return cited
 
 
-def _chips(topic: Topic, facts: CaseFacts) -> list[FactChip]:
-    """The facts the answer rests on: those given, and the critical ones still missing."""
-    critical = set(critical_unknown(topic, facts))
+def _chips(topic: Topic, facts: CaseFacts, question_type: QuestionType) -> list[FactChip]:
+    """The facts the answer rests on: those given, and the critical ones still missing. A `bilgi`
+    question judges no case: only what the user gave (the scope) is shown."""
+    critical = set(critical_unknown(topic, facts)) if question_type == "olay" else set()
     return [
         FactChip(fact_key=f.key, label=f.label, status=f.status)
         for f in facts.facts
@@ -260,15 +276,24 @@ def _chips(topic: Topic, facts: CaseFacts) -> list[FactChip]:
     ]
 
 
-def _status_note(status: str, date_assumed: bool, unread: Sequence[str]) -> str:
+def _status_note(status: AnswerStatus, date_assumed: bool, unread: Sequence[str]) -> str:
     if status == "definite":
         return "Verdiğiniz bilgilere göre."
-    note = "Eksik bilgiler nedeniyle koşullu cevaptır."
+    note = GENERAL_NOTE if status == "general" else "Eksik bilgiler nedeniyle koşullu cevaptır."
     if date_assumed:
-        note += " Olay tarihi bilinmediğinden bugünün tarihindeki metin esas alınmıştır."
+        note += f" {DATE_ASSUMED_NOTE}"
     if unread:
         note += f" Okunamayan kaynaklar bulunmaktadır: {', '.join(unread)}."
     return note
+
+
+def case_framed(headline: str) -> bool:
+    """The headline frames a rule as a case (`_CASE_FRAME`), or says a result cannot be
+    determined next to a fact, a case or information."""
+    text = headline.replace("İ", "i").replace("I", "ı").lower()
+    return bool(_CASE_FRAME.search(text)) or bool(
+        _UNDETERMINED.search(text) and _CASE_WORD.search(text)
+    )
 
 
 def _law_text(applied_on: date) -> str:
@@ -286,13 +311,20 @@ def check_draft(
     date_assumed: bool,
     unread: Sequence[str] = (),
     final: bool = False,
+    question_type: QuestionType = "olay",
 ) -> GateResult:
     """The answer of `draft`, or why there is none. `final`: the draft is the last one, made after
     the gate asked for a correction. Its points and branches with a sentence in the "-iyor" form
     drop whole (a sentence of them alone may carry the qualification that gives the rest its
     meaning), and so do its branches whose key is no fact of the template; of its gerekçe only
     such sentences drop. An informal headline, or a draft left with no gerekçe, no point or not a
-    branch for every unknown critical fact, is refused."""
+    branch for every unknown critical fact, is refused.
+
+    A `bilgi` question (task 26b) is answered `general`: the rule, no case. Its branches are what
+    varies with the case and are optional, no unknown fact must have one, and a headline that
+    frames the rule as a case ("somut olayda", "bilinmediğinden") is refused. Everything of md. 25
+    (no citation of a source not read, the quote check) is as for a case."""
+    general = question_type == "bilgi"
     sources = {s.source_id: s for s in read}
     drops = GateDrops()
     issues = []
@@ -376,7 +408,22 @@ def check_draft(
             )
         )
 
-    if draft.status == "definite":
+    if general != (draft.status == "general"):
+        reject(
+            "status_type",
+            'bilgi sorusunun cevabı status "general" ile yazılır'
+            if general
+            else 'olay sorusunun cevabı "general" olamaz; "definite" veya "conditional" yaz',
+        )
+    if general:
+        if case_framed(draft.headline):
+            reject(
+                "case_framed_headline",
+                "başlık kuralı olay gibi çerçevelemektedir (somut olay, bilinmeyen veya "
+                "belirtilmeyen olgu, belirlenemeyen sonuç); bilgi sorusunda başlık kuralın "
+                "kendisini söyler, olaya göre değişen haller missing_info içinde kalır",
+            )
+    elif draft.status == "definite":
         if missing := critical_unknown(topic, facts):
             reject(
                 "critical_unknown",
@@ -416,14 +463,18 @@ def check_draft(
     try:
         answer = Answer(
             status=draft.status,
+            question_type=question_type,
             status_note=_status_note(draft.status, date_assumed, unread),
             headline=draft.headline,
-            fact_chips=_chips(topic, facts),
+            fact_chips=_chips(topic, facts, question_type),
             points=points,
             short_point_count=min(3, len(points)),
             missing_info=missing_info,
             holding_map=HoldingMap(rows=rows, reasoning_summary=reasoning),
-            calculations=[Calculation(title=c.title, needs=c.needs) for c in topic.calculations],
+            # A calculation needs a case; a general answer has none (md. 29).
+            calculations=[]
+            if general
+            else [Calculation(title=c.title, needs=c.needs) for c in topic.calculations],
             read_sources=summarize(read),
             applied_law_date=applied_on,
             applied_law_text=_law_text(applied_on),
@@ -448,9 +499,11 @@ def not_answered(
     date_assumed: bool,
     gap: SourceGap,
     unread: Sequence[str] = (),
+    question_type: QuestionType = "olay",
 ) -> Answer:
     """The "kaynak yetersiz" answer (md. 25), given when no draft could pass the gate: it says so,
-    shows the holding map rows that were verified, if any, and what was missing (`gap`)."""
+    shows the holding map rows that were verified, if any, and what was missing (`gap`). For a
+    `bilgi` question it names no missing fact of a case and shows only the scope the user gave."""
     rows = [r for r in rows if not progressive_forms([r.condition, r.fact_value or ""])]
     shown_rows = (
         "Hüküm haritası yalnız doğrulanan hükümleri göstermektedir."
@@ -458,15 +511,16 @@ def not_answered(
         else "Doğrulanan hüküm bulunmamaktadır."
     )
     note = _status_note("conditional", date_assumed, unread)
+    first = "Eksik bilgiler nedeniyle koşullu cevaptır."
     if not rows:
-        note = note.replace(
-            "Eksik bilgiler nedeniyle koşullu cevaptır.",
-            "Okunan kaynaklarda doğrulanabilen hüküm bulunamamıştır.",
-        )
+        note = note.replace(first, "Okunan kaynaklarda doğrulanabilen hüküm bulunamamıştır.")
     elif all(r.result == "not_applicable" for r in rows):
         note = note.replace(
-            "Eksik bilgiler nedeniyle koşullu cevaptır.",
-            "Doğrulanan hükümler bu soruya uygulanabilir bir cevap için yeterli değildir.",
+            first, "Doğrulanan hükümler bu soruya uygulanabilir bir cevap için yeterli değildir."
+        )
+    elif question_type == "bilgi":
+        note = note.replace(
+            first, "Okunan kaynaklarla doğrulanmış bir genel kural açıklaması yazılamamıştır."
         )
     missing = (
         "Bu soru için gereken kaynaklar okunamamıştır."
@@ -475,9 +529,10 @@ def not_answered(
     )
     answer = Answer(
         status="conditional",
+        question_type=question_type,
         status_note=note,
         headline=NOT_ANSWERED,
-        fact_chips=_chips(topic, facts),
+        fact_chips=_chips(topic, facts, question_type),
         points=[
             AnswerPoint(
                 text=f"{missing} {shown_rows}",

@@ -5,7 +5,7 @@ import { Button } from "@hukuk/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
-import type { LiveTurn } from "@/lib/chat-state";
+import { showsCase, type LiveTurn } from "@/lib/chat-state";
 import type { ChatMode, CitationRef, Reply, Turn } from "@/lib/chat-types";
 import type { Failure } from "@/lib/use-chat-session";
 import { AnswerView, SourceGapNote } from "./answer-view";
@@ -70,7 +70,7 @@ export function Thread({
                             <UserBubble turn={turn} questions={openQuestions(turns, index)} />
                         ) : (
                             <>
-                                {turn.facts && !turn.answer ? (
+                                {turn.facts && !turn.answer && showsCase(turn.question_type) ? (
                                     <FactsCard facts={turn.facts} onCorrect={correct} />
                                 ) : null}
                                 {turn.clarification && latest && !busy ? (
@@ -127,7 +127,9 @@ export function Thread({
             })}
             {live ? (
                 <div className="grid gap-4">
-                    {live.facts ? <FactsCard facts={live.facts} /> : null}
+                    {live.facts && showsCase(live.questionType) ? (
+                        <FactsCard facts={live.facts} />
+                    ) : null}
                     <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-4">
                         <HarbourMark busy className="size-8 shrink-0" />
                         <p role="status" className="text-sm text-ink">
@@ -136,7 +138,9 @@ export function Thread({
                     </div>
                 </div>
             ) : null}
-            {partial?.facts ? <FactsCard facts={partial.facts} /> : null}
+            {partial?.facts && showsCase(partial.questionType) ? (
+                <FactsCard facts={partial.facts} />
+            ) : null}
             {partial?.clarification ? (
                 <QuestionCard
                     clarification={partial.clarification}

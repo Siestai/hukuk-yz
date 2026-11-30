@@ -4,18 +4,14 @@ rule tests need no database; the others are skipped when DATABASE_URL is unset (
 import json
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.chunk_index import sync_decision
-from app.decision_domain import (
-    LABOUR_STATUTES,
-    SOCIAL_SECURITY_STATUTES,
-    decision_domain,
-)
+from app.decision_domain import decision_domain
 from app.kb import approve_extraction
 from app.loaders.decision_domain import backfill
 from app.models.chunk import Chunk
@@ -23,6 +19,7 @@ from app.models.common import DecisionDomain, Extraction, Source
 from app.models.decision import Decision
 from app.models.user import AppUser
 from app.search import search as search_kb
+from hukuk_models.law_domain import LABOUR_STATUTES, SOCIAL_SECURITY_STATUTES, LawDomain
 from tests.test_chunk_index import load_decision
 
 Factory = async_sessionmaker[AsyncSession]
@@ -75,6 +72,8 @@ def test_every_statute_of_the_rule_is_in_one_group_only_and_missing_fields_are_u
     assert SOCIAL_SECURITY_STATUTES == {5510, 506, 1479, 2925, 2926, 4447, 5502}
     assert LABOUR_STATUTES == {4857, 1475, 6356, 7036, 2821, 2822, 5521}
     assert not SOCIAL_SECURITY_STATUTES & LABOUR_STATUTES
+    # The question's field (task 26b) is one of the decision's: a filter by it matches.
+    assert set(get_args(LawDomain)) <= {d.value for d in DecisionDomain}
     assert decision_domain(None, None, None, None) is UNK
     assert decision_domain("yargitay", "daire", "", [{"statute": "4857"}]) is LAB
 

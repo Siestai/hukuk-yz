@@ -6,7 +6,8 @@ id: IB-006
 question: "İşyeri bildirgesi vermemenin cezası nedir"
 expected:
   topic: idari_para_cezasi
-  status: definite
+  # Görev 26b: bilgi sorusu kuralla cevaplanır, durum "general" (önceki: definite).
+  status: general
   question_type: bilgi
   domain: sosyal_guvenlik
   asks: none

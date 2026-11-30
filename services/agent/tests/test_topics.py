@@ -236,18 +236,33 @@ STATED: dict[str, dict[str, str]] = {
 # Asked beyond the case's must_ask, and why it is not out of place.
 ALSO_ASKED: dict[str, set[str]] = {
     # The event date (md. 4) and the full year of service (1475 m.14) hold in the askerlik branch.
-    "SB-008": {"fesih_tarihi", "hizmet_suresi"},
+    # The askerlik facts: see the bilgi cases below.
+    "SB-008": {
+        "fesih_tarihi",
+        "hizmet_suresi",
+        *("sevk_tarihi", "sevk_tehiri", "sonraki_calisma", "ayrilis_gerekcesi"),
+    },
     # The question does not say whether the declaration was late or found by an inspection.
     "SB-014": {"fiil", "kendiliginden"},
     # The act the fine is for decides which sub-clause facts follow; the question does not say.
-    "SB-016": {"fiil"},
+    # The fine type and the own-motion declaration: see the bilgi cases below.
+    "SB-016": {"fiil", "ceza_turu", "kendiliginden"},
     # The six workdays of m.26 run from the day the employer learnt of the absence.
     "SB-027": {"olay_tarihi"},
-    # Rule questions (`expected.asks: none`, task 26a): today's template still asks the facts of a
+    # Rule questions (`expected.asks: none`, task 26a): the template still asks the facts of a
     # case; with the question type of task 26b nothing is asked. This test measures the template.
     "IB-003": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
     "IB-004": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
     "IB-005": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
+    # The same for the bilgi cases whose must_ask task 26b emptied (the facts they asked are now
+    # what the answer says varies): the template still asks them of a case.
+    "SB-002": {"ilk_sigortalilik_tarihi"},
+    "SB-003": {"yazili_bildirim", "yazili_kabul", "dusurulen_kalem", "tis_var_mi"},
+    "SB-012": {"calisma_bicimi"},
+    "SB-013": {"calisma_saati_kaynagi", "kaymanin_kapsami", "somut_etki", "sure_sinirlari"},
+    "SB-024": {"tescil_ve_calistirma_tarihi", "isyeri_kolu"},
+    "SB-026": {"hizmet_yillari", "bildirim_durumu"},
+    "SB-032": {"yardim_niteligi"},
 }
 
 
@@ -536,3 +551,11 @@ def test_a_template_does_not_list_what_it_reads_as_not_read() -> None:
                 "not_read": [{"ref": "4857 m.17", "reason": "low bant"}],
             }
         )
+
+
+def test_every_template_but_the_general_one_names_its_field() -> None:
+    """Task 26b: a template's field limits its decision search; the general template's field is
+    the question's (`agent.classify`)."""
+    topics = load_topics()
+    assert topics[GENERAL].domain is None
+    assert all(t.domain is not None for t in topics.values() if t.id != GENERAL)

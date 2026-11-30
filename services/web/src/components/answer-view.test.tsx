@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { conditionalAnswer, sourceGap } from "@/test/answer-fixture";
+import { conditionalAnswer, generalAnswer, sourceGap } from "@/test/answer-fixture";
 import { renderWithIntl } from "@/test/intl";
 import { AnswerView, SourceGapNote } from "./answer-view";
 
@@ -130,5 +130,47 @@ describe("SourceGapNote", () => {
             />,
         );
         expect(screen.getByText(sourceGap.next_step)).toBeInTheDocument();
+    });
+});
+
+describe("a general answer (task 26b)", () => {
+    function general(mode: "short" | "reasoned") {
+        renderWithIntl(
+            <AnswerView
+                answer={generalAnswer}
+                mode={mode}
+                facts={{ title: "Ceza", facts: [] }}
+                onCorrect={vi.fn()}
+                onOpenCitation={vi.fn()}
+            />,
+        );
+    }
+
+    it("is labelled general information and lists what varies with the case", () => {
+        general("short");
+        expect(screen.getByText("Genel bilgi")).toBeInTheDocument();
+        expect(screen.getByText(generalAnswer.status_note)).toBeInTheDocument();
+        expect(screen.getByText("Duruma göre değişenler")).toBeInTheDocument();
+        expect(screen.queryByText("Tamamlanması gereken bilgiler")).not.toBeInTheDocument();
+        expect(screen.queryByText("Koşullu cevap")).not.toBeInTheDocument();
+    });
+
+    it("shows the scope chips given, with nothing to edit and no calculation", () => {
+        general("short");
+        expect(generalAnswer.fact_chips.every((c) => c.status !== "unknown")).toBe(true);
+        for (const chip of generalAnswer.fact_chips)
+            expect(screen.getByText(chip.label).tagName).toBe("SPAN");
+        expect(screen.queryByRole("button", { name: "Düzenle" })).not.toBeInTheDocument();
+        expect(screen.queryByText(/^Hesap:/)).not.toBeInTheDocument();
+    });
+
+    it("shows the conditions of the law with their sources, no case column and no result", () => {
+        general("reasoned");
+        expect(screen.getByText("Kanundaki koşullar")).toBeInTheDocument();
+        expect(screen.queryByText("Koşullar olaya uyuyor mu?")).not.toBeInTheDocument();
+        for (const name of ["Olayda", "Sonuç", "Bilinmiyor"])
+            expect(screen.queryByText(name)).not.toBeInTheDocument();
+        for (const row of generalAnswer.holding_map.rows)
+            expect(screen.getByText(row.condition)).toBeInTheDocument();
     });
 });

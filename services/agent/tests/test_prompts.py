@@ -121,7 +121,7 @@ def test_the_instructions_themselves_use_no_progressive_form() -> None:
     from agent import prompts
     from hukuk_models.formal_turkish import progressive_forms
 
-    for name in ("INTAKE", "HOLDING", "DRAFT", "REWRITE"):
+    for name in ("INTAKE", "HOLDING", "RULE_MAP", "DRAFT", "REWRITE"):
         text = getattr(prompts, f"{name}_INSTRUCTIONS")
         # The forbidden forms are named as quoted examples ("yapılıyor") or as suffixes
         # (-iyorsa); every other word is the register the model is to copy.
@@ -156,3 +156,43 @@ def test_intake_title_rule_is_short_noun_phrase_without_dates_or_names() -> None
     assert "2-5 kelime" in INTAKE_INSTRUCTIONS and "en fazla 40 karakter" in INTAKE_INSTRUCTIONS
     assert "Tarih, tutar ve kişi adı yazma" in INTAKE_INSTRUCTIONS
     assert "İşe iade, 5 ay kıdem" in INTAKE_INSTRUCTIONS
+
+
+def test_the_intake_is_told_the_label_rule_of_the_question_type_and_the_field() -> None:
+    assert "asks_rule" not in INTAKE_INSTRUCTIONS
+    assert '- question_type: "olay" ya da "bilgi"' in INTAKE_INSTRUCTIONS
+    assert "Kuralın kapsamını belirten sözcükler soruyu olay yapmaz" in INTAKE_INSTRUCTIONS
+    assert 'Emin değilsen "olay" yaz.' in INTAKE_INSTRUCTIONS
+    assert "- domain: sorunun dayandığı hukuk alanı" in INTAKE_INSTRUCTIONS
+
+
+def test_the_map_of_rules_shows_the_scope_given_and_no_unknown_fact() -> None:
+    from agent.prompts import holding_prompt
+    from hukuk_models.chat import Fact
+
+    facts = CaseFacts(
+        title="Kıdem",
+        facts=[
+            Fact(key="isci_sayisi", label="İşçi sayısı", value="30 ve üzeri", status="known"),
+            Fact(key="kidem", label="Kıdem", status="unknown"),
+        ],
+    )
+    topic = get_topic("ise_iade")
+
+    rules = holding_prompt(topic, facts, READ, question="Koşullar nelerdir?", rule_map=True)
+    case = holding_prompt(topic, facts, READ, question="Koşullar nelerdir?")
+
+    assert "Kullanıcının belirttiği kapsam" in rules and "isci_sayisi" in rules
+    assert '"kidem"' not in rules and '"kidem"' in case
+
+
+def test_the_draft_of_a_bilgi_question_is_told_to_write_the_rule_not_a_case() -> None:
+    from agent.prompts import GENERAL_DRAFT
+
+    args = (get_topic("ise_iade"), CaseFacts(title="Kıdem", facts=[]), [], READ, [], [])
+    bilgi = draft_prompt(*args, question="Koşullar nelerdir?", question_type="bilgi")
+    olay = draft_prompt(*args, question="Koşullar nelerdir?")
+
+    assert GENERAL_DRAFT in bilgi and GENERAL_DRAFT not in olay
+    assert 'status \\"general\\"' not in GENERAL_DRAFT and 'status "general"' in GENERAL_DRAFT
+    assert '"somut olayda"' in GENERAL_DRAFT and '"duruma göre değişenler"' in GENERAL_DRAFT

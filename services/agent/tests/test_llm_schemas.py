@@ -234,3 +234,26 @@ def test_additional_entries_cannot_replace_required_critical_properties() -> Non
     }
     with pytest.raises(ValidationError):
         contract.model_validate(data)
+
+
+def test_a_bilgi_draft_is_general_and_needs_no_branch_for_an_unknown_fact() -> None:
+    """Task 26b: the rule is answered; unknown facts are no case's, and what varies is optional."""
+    topic = get_topic("ise_iade")
+    unknown = case(**{f.key: "unknown" for f in topic.facts})
+    contract = draft_output_type(topic, unknown, question_type="bilgi")
+
+    general = payload() | {"status": "general"}
+    assert contract.model_validate(general).missing_info == []
+    assert contract.model_validate(payload("kisaltma") | {"status": "general"}).missing_info
+    with pytest.raises(ValidationError):
+        contract.model_validate(payload(*(f.key for f in topic.facts if f.critical)))
+    schema = json.dumps(contract.model_json_schema())
+    assert "critical" not in schema
+
+
+def test_a_case_draft_cannot_be_general() -> None:
+    topic = get_topic("ise_iade")
+    contract = draft_output_type(topic, case(), question_type="olay")
+
+    with pytest.raises(ValidationError):
+        contract.model_validate(payload() | {"status": "general"})

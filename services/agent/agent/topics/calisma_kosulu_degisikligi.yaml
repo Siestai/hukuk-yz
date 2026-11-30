@@ -7,6 +7,7 @@
 # Görev 19 B2: ücret ve çalışma saati olguları degisiklik_konusu'na bağlı sorulur (asked_when;
 # degisiklik_konusu sorulmaz, giriş adımı seçer); bilinmiyorsa iki dalın olguları da sorulur.
 id: calisma_kosulu_degisikligi
+domain: is_hukuku
 title: Çalışma koşullarında değişiklik
 description: >-
   İşverenin çalışma koşullarında yaptığı değişiklikler (4857 m.22): ücretin, primin, ikramiyenin

@@ -5,7 +5,8 @@ expected:
   # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
   question_type: bilgi
   domain: is_hukuku
-  status: conditional
+  # Görev 26b: bilgi sorusu kuralla cevaplanır, durum "general" (önceki: conditional).
+  status: general
   headline_contains:
     - çalışma saat
   must_cite:
@@ -27,11 +28,9 @@ expected:
     # Görev 19 B6 tur 1 (A): KB'de var ama low bant, okunmuyor (K1); F1 ile madde düzeyinde.
     - 4857 m.63
     - Çalışma Süreleri Yönetmeliği m.8
-  must_ask:
-    - calisma_saati_kaynagi
-    - kaymanin_kapsami
-    - somut_etki
-    - sure_sinirlari
+  # Görev 26b: bilgi sorusunda netleştirme sorulmaz; önceki must_ask olguları (calisma_saati_kaynagi, kaymanin_kapsami, somut_etki, sure_sinirlari) cevapta "duruma göre değişenler" (missing_info) olarak yazılır.
+  must_ask: []
+  asks: none
   must_not:
     - yarım saat önemsizdir
   traps:

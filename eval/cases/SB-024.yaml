@@ -24,7 +24,8 @@ expected:
   # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
   question_type: bilgi
   domain: sosyal_guvenlik
-  status: conditional
+  # Görev 26b: bilgi sorusu kuralla cevaplanır, durum "general" (önceki: conditional).
+  status: general
   headline_contains:
     - bir aylık
   must_cite:
@@ -40,9 +41,9 @@ expected:
     - HMK m.93/1
     - 2013/11 m.K1-B4-2.4
     - 2013/11 m.K1-B5-1.3
-  must_ask:
-    - tescil_ve_calistirma_tarihi
-    - isyeri_kolu
+  # Görev 26b: bilgi sorusunda netleştirme sorulmaz; önceki must_ask olguları (tescil_ve_calistirma_tarihi, isyeri_kolu) cevapta "duruma göre değişenler" (missing_info) olarak yazılır.
+  must_ask: []
+  asks: none
   must_not:
     - TBK m.92
   traps:

@@ -1,4 +1,4 @@
-"""The question type eval (task 26a).
+"""The question type eval (task 26a, classifier of task 26b).
 
     python -m agent.eval_types [--file PATH] [--llm] [--json PATH]
 
@@ -6,30 +6,38 @@ Runs a classifier over the labelled set `eval/question_types.yaml` and prints th
 of the type (`bilgi` | `olay`), the accuracy, the errors by direction (`olay→bilgi` is the costly
 one: a case would get no clarification), the score of the majority class (a classifier that always
 answers the larger type, the floor raw accuracy must beat), the domain accuracy and the share of
-questions the code layer decided. No model is called.
+questions the code layer decided.
 
 A classifier is a function `question -> Classified(type, domain, layer)`: `type` and `domain` may
 be None (no decision), `layer` names who decided (`code_*` for a code layer, `model`, `default`
-for the fallback no layer decided). In task 26a the only classifier is the baseline: the pattern
-part of today's `facts.is_rule_question`. Task 26b plugs its classifier into `evaluate` and keeps
-the report.
+for the fallback no layer decided). Without `--llm` the classifier is the code layer of
+`agent.classify` alone (no model is called; a question it does not decide has no type). With
+`--llm` the real intake model reads each question once (the models of `LlmSettings`; it costs
+money) and `agent.classify` decides as in the graph: the code signals first, then the model's
+label; the field is the template's, for the general one the statutes named, else the model's.
 """
 
 import argparse
+import asyncio
 import json
 import re
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Literal, NamedTuple, get_args
+from typing import Any, NamedTuple, get_args
 
 import yaml
 
-from agent.facts import asks_rule_by_pattern
+from agent import prompts
+from agent.classify import classify, code_signal, statute_numbers
+from agent.llm import Llm, Models
+from agent.llm_schemas import IntakeOutput
+from agent.settings import LlmSettings
+from agent.topics import GENERAL, get_topic, load_topics
+from hukuk_models.chat import QuestionType
+from hukuk_models.law_domain import LawDomain, statutes_domain
 
-QuestionType = Literal["bilgi", "olay"]
-LawDomain = Literal["is_hukuku", "sosyal_guvenlik", "karma"]
 TYPES: tuple[str, ...] = get_args(QuestionType)
 DOMAINS: tuple[str, ...] = get_args(LawDomain)
 DEFAULT_FILE = Path(__file__).parents[3] / "eval" / "question_types.yaml"
@@ -94,13 +102,54 @@ def load_questions(path: Path = DEFAULT_FILE) -> list[Labelled]:
     return questions
 
 
-def baseline(question: str) -> Classified:
-    """Today's pattern (`facts.asks_rule_by_pattern`): a rule question is `bilgi`, decided by
-    code; everything else falls back to `olay`, as the flow treats every other question. No
-    domain."""
-    if asks_rule_by_pattern(question):
-        return Classified("bilgi", None, f"{CODE_LAYER}_rule")
-    return Classified("olay", None, DEFAULT_LAYER)
+def code_layer(question: str) -> Classified:
+    """The code layer of `agent.classify` alone: the type of a case or rule signal (no type where
+    there is none), the field of the statutes the question names (none where it names none)."""
+    signal = code_signal(question)
+    domain = statutes_domain(statute_numbers(question))
+    if signal.question_type is None:
+        return Classified(None, domain, DEFAULT_LAYER)
+    layer = "case" if signal.question_type == "olay" else "rule"
+    return Classified(signal.question_type, domain, f"{CODE_LAYER}_{layer}")
+
+
+# Questions the intake model reads at once in `--llm`.
+LLM_CONCURRENCY = 3
+
+
+async def model_layer(questions: Sequence[str], llm: Llm) -> dict[str, Classified]:
+    """Each question through the intake model and `agent.classify`, as the graph's intake does
+    for the first message of a thread."""
+    topics = load_topics()
+    gate = asyncio.Semaphore(LLM_CONCURRENCY)
+
+    async def one(question: str) -> Classified:
+        async with gate:
+            out = await llm.run(
+                "fast",
+                IntakeOutput,
+                prompts.INTAKE_INSTRUCTIONS,
+                prompts.intake_prompt(question, topics, None),
+            )
+        topic = get_topic(out.topic)
+        kind = classify(
+            question,
+            model_type=out.question_type,
+            model_domain=out.domain,
+            topic=topic,
+            earlier=None,
+            earlier_topic=None,
+            general=topic.id == GENERAL,
+        )
+        return Classified(kind.question_type, kind.domain, kind.decided_by)
+
+    found = await asyncio.gather(*(one(q) for q in questions))
+    return dict(zip(questions, found, strict=True))
+
+
+def live_llm() -> Llm:
+    settings = LlmSettings()
+    return Llm(Models(settings.agent_model_fast, settings.agent_model_strong))
 
 
 @dataclass
@@ -241,25 +290,27 @@ def render(report: Report, name: str) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="The question type eval (task 26a).")
+    parser = argparse.ArgumentParser(description="The question type eval (task 26a, 26b).")
     parser.add_argument("--file", type=Path, default=DEFAULT_FILE)
-    parser.add_argument("--llm", action="store_true", help="the model classifier (task 26b)")
+    parser.add_argument(
+        "--llm", action="store_true", help="the real intake model after the code layer (paid)"
+    )
     parser.add_argument("--json", type=Path, help="write the report as JSON")
     args = parser.parse_args(argv)
-    if args.llm:
-        print(
-            "--llm: model sınıflayıcısı henüz yok (görev 26b); yalnız kod deseni ölçülür.",
-            file=sys.stderr,
-        )
-        return 2
     questions = load_questions(args.file)
-    report = evaluate(questions, baseline)
+    classifier: Classifier = code_layer
+    name, title = "code_layer", "kod katmanı (agent.classify)"
+    if args.llm:
+        found = asyncio.run(model_layer([q.question for q in questions], live_llm()))
+        classifier = found.__getitem__
+        name, title = "code_and_model", "kod katmanı + giriş modeli (agent.classify)"
+    report = evaluate(questions, classifier)
     print("\n".join(counts(questions)))
     print()
-    print(render(report, "taban (facts.is_rule_question deseni)"))
+    print(render(report, title))
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"classifier": "baseline", "file": str(args.file), **report.as_json()}
+        payload = {"classifier": name, "file": str(args.file), **report.as_json()}
         args.json.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", "utf-8")
     return 0
 

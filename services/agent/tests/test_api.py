@@ -100,7 +100,7 @@ async def test_a_turn_streams_steps_facts_and_the_clarification_then_the_answer(
     assert first.headers["content-type"].startswith("text/event-stream")
     names = [name for name, _ in events(first)]
     assert names == ["step", "facts", "step", "clarification", "done"]
-    assert events(first)[0][1]["label"] == "Olay kaydediliyor"
+    assert events(first)[0][1]["label"] == "Soru inceleniyor"
     questions = events(first)[3][1]["clarification"]["questions"]
     assert len(questions) == 6
 

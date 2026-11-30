@@ -1,16 +1,27 @@
 """The gate: what an answer must keep, in pure code."""
 
+from collections.abc import Sequence
 from datetime import date
+from typing import Any
 
 import pytest
 from agent_fakes import M18_1, M18_4, draft, hit, row
 
 from agent.facts import build_facts, critical_unknown
-from agent.gate import check_draft, cited_by_status, not_answered, progressive_in
+from agent.gate import (
+    DATE_ASSUMED_NOTE,
+    GENERAL_NOTE,
+    GateResult,
+    case_framed,
+    check_draft,
+    cited_by_status,
+    not_answered,
+    progressive_in,
+)
 from agent.holding import verify_rows
-from agent.llm_schemas import DraftOutput, HoldingDraft, IntakeOutput
+from agent.llm_schemas import DraftOutput, HoldingDraft, IntakeOutput, RuleMapDraft
 from agent.sources import ReadSource, as_read_source
-from agent.topics import get_topic
+from agent.topics import Topic, get_topic
 from hukuk_models.chat import CaseFacts, Fact, HoldingRow, MissingSource, SourceGap
 
 TOPIC = get_topic("ise_iade")
@@ -922,3 +933,178 @@ def test_the_fallback_says_when_its_rows_rest_only_on_unreviewed_sources() -> No
 
     assert NOTE in only.status_note
     assert NOTE not in approved.status_note
+
+
+# Task 26b: the answer of a bilgi question is `general`.
+
+
+def rule_rows() -> list[HoldingRow]:
+    """The map of rules of a bilgi question: rows applied to no case."""
+    rules = RuleMapDraft.model_validate(
+        {
+            "rows": [
+                {"source_id": "statute:4857:m18", "condition": "Kıdem", "condition_quote": M18_1}
+            ]
+        }
+    )
+    return verify_rows(rules.as_holding(), read(), DAY)[0]
+
+
+def general(**changes: Any) -> dict[str, Any]:
+    output = draft(
+        "general", missing=False, headline="İşe iade için altı aylık kıdem şartı aranır."
+    )
+    return output | changes
+
+
+def check_general(
+    output: dict[str, Any],
+    *,
+    final: bool = False,
+    unread: Sequence[str] = (),
+    topic: Topic = TOPIC,
+    given: CaseFacts | None = None,
+    sources: list[ReadSource] | None = None,
+) -> GateResult:
+    return check_draft(
+        DraftOutput.model_validate(output),
+        topic=topic,
+        facts=given or facts(False),
+        rows=rule_rows(),
+        read=read() if sources is None else sources,
+        applied_on=DAY,
+        date_assumed=True,
+        unread=unread,
+        final=final,
+        question_type="bilgi",
+    )
+
+
+def test_a_general_draft_becomes_a_general_answer_with_no_case_in_it() -> None:
+    kidem = get_topic("kidem_ihbar")
+    no_facts = build_facts(
+        kidem,
+        IntakeOutput.model_validate({"topic": "kidem_ihbar", "title": "t", "facts": []}),
+        None,
+        question="",
+        today=DAY,
+    )
+    assert critical_unknown(kidem, no_facts) and kidem.calculations
+
+    result = check_general(general(), topic=kidem, given=no_facts)
+
+    assert result.issues == []
+    answer = result.answer
+    assert answer is not None
+    assert (answer.status, answer.question_type) == ("general", "bilgi")
+    # No branch is required for the unknown critical facts; no chip, no calculation for them.
+    assert answer.missing_info == [] and answer.fact_chips == [] and answer.calculations == []
+    assert answer.status_note == f"{GENERAL_NOTE} {DATE_ASSUMED_NOTE}"
+    assert [(r.fact_value, r.result) for r in answer.holding_map.rows] == [(None, "unknown")]
+
+
+def test_a_general_answer_shows_only_the_scope_the_user_gave() -> None:
+    answer = check_general(general()).answer
+
+    assert answer is not None
+    assert [(c.fact_key, c.status) for c in answer.fact_chips] == [("kidem", "known")]
+
+
+def test_a_general_answer_keeps_what_varies_with_the_case_as_verified_branches() -> None:
+    branch = {
+        "fact_key": "isci_sayisi",
+        "condition": "İşyerinde otuz veya daha fazla işçi çalışmakta ise",
+        "result": "İş güvencesi hükümleri uygulanır.",
+        "citations": [{"source_id": "statute:4857:m18", "quote": M18_1}],
+    }
+
+    answer = check_general(general(missing_info=[branch])).answer
+
+    assert answer is not None and [m.fact_key for m in answer.missing_info] == ["isci_sayisi"]
+    assert answer.missing_info[0].citations[0].quote == M18_1
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        "Somut olayda işçi sayısı bilinmediğinden sonuç belirlenememektedir.",
+        "Olgular bilinmediğinden kıdem şartının sağlanıp sağlanmadığı söylenemez.",
+        "İşçi sayısı belirtilmediğinden dava hakkı belirlenememektedir.",
+        "Eksik bilgiler nedeniyle sonuç olguya göre belirlenememektedir.",
+    ],
+)
+def test_a_case_framed_headline_is_refused_once_then_the_corrected_one_passes(
+    headline: str,
+) -> None:
+    refused = check_general(general(headline=headline))
+
+    assert refused.answer is None
+    assert refused.issue_counts == {"case_framed_headline": 1}
+    assert check_general(general(), final=True).answer is not None
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        "İşe iade için altı aylık kıdem şartı aranır.",
+        # A rule that something cannot be set below a floor is no case frame.
+        "Prime esas kazanç asgari ücretin altında belirlenememektedir.",
+    ],
+)
+def test_a_headline_that_states_the_rule_is_no_case_frame(headline: str) -> None:
+    assert not case_framed(headline)
+
+
+def test_the_status_must_match_the_question_type() -> None:
+    as_case = check_general(general(status="conditional"))
+    as_rule = check(general())
+
+    assert as_case.answer is None and "status_type" in as_case.issue_counts
+    assert as_rule.answer is None and "status_type" in as_rule.issue_counts
+
+
+def test_md25_holds_for_a_general_answer() -> None:
+    """No citation of a source not read, the quote is checked, and an unread required source is
+    named in the note."""
+    unread_source = general(
+        points=[
+            {
+                "text": "Kural.",
+                "citations": [{"source_id": "statute:4857:m99", "quote": M18_1}],
+            }
+        ]
+    )
+    wrong_quote = general(
+        points=[
+            {
+                "text": "Kural.",
+                "citations": [{"source_id": "statute:4857:m18", "quote": "kanunda yazmayan söz"}],
+            }
+        ]
+    )
+
+    for output in (unread_source, wrong_quote):
+        result = check_general(output)
+        assert result.answer is None and result.drops.citations == 1
+        assert "no_verified_points" in result.issue_counts
+    noted = check_general(general(), unread=["1475 m.14"]).answer
+    assert noted is not None
+    assert noted.status_note.endswith("Okunamayan kaynaklar bulunmaktadır: 1475 m.14.")
+
+
+def test_the_fallback_of_a_bilgi_question_names_no_missing_fact_of_a_case() -> None:
+    answer = not_answered(
+        topic=TOPIC,
+        facts=facts(False),
+        rows=rule_rows(),
+        read=read(),
+        applied_on=DAY,
+        date_assumed=False,
+        gap=GAP,
+        question_type="bilgi",
+    )
+
+    assert (answer.status, answer.question_type) == ("conditional", "bilgi")
+    assert answer.source_gap is not None
+    assert all(c.status != "unknown" for c in answer.fact_chips)
+    assert "Eksik bilgiler" not in answer.status_note

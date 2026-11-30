@@ -55,7 +55,9 @@ export function FeedbackBar({ turnId, answer }: { turnId: string; answer: Answer
                 answerPlainText(answer, {
                     basis: t("copyText.basis"),
                     conditional: t("copyText.conditional"),
+                    general: t("copyText.general"),
                     missing: t("copyText.missing"),
+                    variations: t("copyText.variations"),
                 }),
             );
             setCopied(true);

@@ -4,6 +4,7 @@
 #   karar decision tablosunda yok ve E/K karararama'da teyit edilmedi (must_read'de kalır).
 # - kisaltma: künyesiz cümleydi; dayanak 4857 m.18 eklendi, metin m.18'in söylediğiyle sınırlandı.
 id: ise_iade
+domain: is_hukuku
 title: İşe iade
 description: >-
   İş güvencesi ve işe iade davası: 4857 m.18-21 kapsamı (otuz işçi, altı ay kıdem, belirsiz süreli

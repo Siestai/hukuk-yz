@@ -12,6 +12,7 @@ from hukuk_models.chat import (
     CaseFacts,
     ChatEvent,
     Clarification,
+    FactsEvent,
     MessageRequest,
     QuestionInput,
     Turn,
@@ -226,3 +227,87 @@ def test_a_point_is_unreviewed_exactly_when_one_of_its_citations_is() -> None:
     assert not point([approved]).unreviewed
     assert not point([approved], unreviewed=True).unreviewed
     assert not point([]).unreviewed
+
+
+# Task 26b: the question type and the `general` answer.
+
+
+def _general() -> dict[str, Any]:
+    """SB-016's answer as the answer of a bilgi question: the rule, applied to no case."""
+    raw = _fixture_answer("SB-016.answer.json")
+    raw.update(status="general", question_type="bilgi", calculations=[])
+    for row in raw["holding_map"]["rows"]:
+        row.update(fact_value=None, result="unknown")
+    return raw
+
+
+def test_a_general_answer_answers_a_bilgi_question_and_judges_no_case() -> None:
+    answer = Answer.model_validate(_general())
+    assert (answer.status, answer.question_type) == ("general", "bilgi")
+    # What varies with the case is optional, and may be given.
+    raw = _general()
+    raw["missing_info"] = [{"condition": "Belge geç verilmişse", "result": "İndirim yoktur."}]
+    assert Answer.model_validate(raw).missing_info
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"question_type": "olay"}, "answers a bilgi question"),
+        ({"calculations": [{"title": "Ceza", "needs": ["tutar"]}]}, "no calculation"),
+    ],
+)
+def test_a_general_answer_has_no_case_in_it(change: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        Answer.model_validate(_general() | change)
+
+
+def test_a_general_answer_has_no_unknown_chip_and_no_fact_value() -> None:
+    raw = _general()
+    raw["fact_chips"][0]["status"] = "unknown"
+    with pytest.raises(ValidationError, match="no unknown fact chip"):
+        Answer.model_validate(raw)
+    raw = _general()
+    raw["holding_map"]["rows"][0]["fact_value"] = "15 gün içinde ödenmedi"
+    with pytest.raises(ValidationError, match="no fact"):
+        Answer.model_validate(raw)
+
+
+def test_a_bilgi_question_is_answered_general_unless_with_the_source_gap() -> None:
+    raw = _fixture_answer()
+    raw["question_type"] = "bilgi"
+    with pytest.raises(ValidationError, match="answered general"):
+        Answer.model_validate(raw)
+    raw["source_gap"] = SOURCE_GAP
+    assert Answer.model_validate(raw).question_type == "bilgi"
+
+
+def test_md25_holds_for_a_general_answer() -> None:
+    raw = _general()
+    raw["read_sources"]["items"] = []
+    raw["read_sources"].update(statute_articles=0, decisions=0, admin_acts=0)
+    with pytest.raises(ValidationError, match="cited but not read"):
+        Answer.model_validate(raw)
+    raw = _general()
+    raw["holding_map"]["rows"] = []
+    with pytest.raises(ValidationError, match="holding map row"):
+        Answer.model_validate(raw)
+
+
+def test_old_records_and_clients_are_case_answers_and_events() -> None:
+    """A stored answer, turn or facts event from before task 26b has no type: it is an `olay`
+    with no domain."""
+    raw = _fixture_answer()
+    assert "question_type" not in raw
+    assert Answer.model_validate(raw).question_type == "olay"
+    facts = {"title": "Olay", "facts": []}
+    event = ChatEvent.model_validate({"type": "facts", "facts": facts}).root
+    assert isinstance(event, FactsEvent)
+    assert (event.question_type, event.domain) == ("olay", None)
+    base = {"id": "00000000-0000-4000-8000-000000000000", "created_at": "2026-10-28T00:00:00Z"}
+    turn = Turn.model_validate({**base, "role": "assistant", "facts": facts})
+    assert (turn.question_type, turn.domain) == ("olay", None)
+    typed = FactsEvent(facts=CaseFacts(title="t", facts=[]), question_type="bilgi", domain="karma")
+    assert ChatEvent.model_validate(typed.model_dump(mode="json")).root == typed
+    with pytest.raises(ValidationError):
+        FactsEvent.model_validate({"facts": facts, "domain": "bilinmiyor"})

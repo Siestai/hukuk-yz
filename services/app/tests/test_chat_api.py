@@ -859,6 +859,61 @@ async def test_title_is_written_once_from_the_first_understood_event(
     assert (await client.get(f"/chat/conversations/{id}")).json()["title"] == "İşe iade, 5 ay kıdem"
 
 
+async def test_the_question_type_of_the_facts_event_is_kept_on_the_turn(
+    stack: Any, users_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Task 26b: the turn stores the type and field of the facts event; a turn stored before them
+    (no keys in its JSON payload) reads as an `olay` with no field."""
+    client, *_ = stack
+    id = (await client.post("/chat/conversations")).json()["id"]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        facts = CaseFacts(title="Kıdem koşulları", facts=[])
+        question = ClarificationQuestion(
+            id="q", fact_key="date", text="Tarih?", why="Test", input=QuestionInput(kind="date")
+        )
+        clarification = Clarification(questions=[question], index=1, total=1)
+        event = FactsEvent(facts=facts, question_type="bilgi", domain="is_hukuku")
+        return httpx.Response(
+            200,
+            content=_sse(event)
+            + _sse(ClarificationEvent(clarification=clarification))
+            + _sse(DoneEvent(trace_id="t")),
+        )
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handle))
+    )
+    sent = await client.post(f"/chat/conversations/{id}/messages", json={"text": "Soru"})
+    assert sent.status_code == 200 and '"question_type":"bilgi"' in sent.text
+    old = Turn(
+        id=uuid.uuid4(),
+        role="assistant",
+        created_at=datetime.now(UTC),
+        facts=CaseFacts(title="Eski", facts=[]),
+        trace_id="old",
+    ).model_dump(mode="json")
+    del old["question_type"], old["domain"]
+    async with users_factory() as db:
+        db.add(
+            ChatTurn(
+                id=uuid.UUID(old["id"]),
+                conversation_id=uuid.UUID(id),
+                role="assistant",
+                mode="short",
+                payload=old,
+                trace_id="old",
+                created_at=datetime.now(UTC),
+            )
+        )
+        await db.commit()
+
+    turns = (await client.get(f"/chat/conversations/{id}")).json()["turns"]
+    typed = [(t["question_type"], t["domain"]) for t in turns if t["role"] == "assistant"]
+    assert typed == [("bilgi", "is_hukuku"), ("olay", None)]
+
+
 async def test_pin_limit_ownership_idempotence_and_order(stack: Any) -> None:
     client, user, other, settings, app = stack
     ids = [(await client.post("/chat/conversations")).json()["id"] for _ in range(5)]

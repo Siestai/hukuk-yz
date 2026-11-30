@@ -32,6 +32,9 @@ export function AnswerView({
     const t = useTranslations("chat.answer");
     const [editing, setEditing] = useState(false);
     const definite = answer.status === "definite";
+    // The answer to a bilgi question (task 26b): the rule, no case to edit or to judge.
+    const general = answer.status === "general";
+    const editable = Boolean(facts && onCorrect) && !general;
     const points =
         mode === "short" ? answer.points.slice(0, answer.short_point_count) : answer.points;
     const reads = [
@@ -49,7 +52,9 @@ export function AnswerView({
                 <p
                     className={cn(
                         "inline-flex min-h-8 items-center gap-2 justify-self-start rounded-md px-3 text-sm font-bold",
-                        definite ? "bg-high-soft text-high" : "bg-medium-soft text-medium",
+                        definite && "bg-high-soft text-high",
+                        general && "bg-sunken text-ink-2",
+                        !definite && !general && "bg-medium-soft text-medium",
                     )}
                 >
                     <span aria-hidden="true" className="size-2.5 rounded-sm bg-current" />
@@ -60,44 +65,46 @@ export function AnswerView({
             <h3 className="wrap-anywhere font-serif text-xl leading-snug font-medium tracking-tight text-pretty text-ink sm:text-2xl">
                 {answer.headline}
             </h3>
-            <div className="flex flex-wrap gap-2">
-                {answer.fact_chips.map((chip) => {
-                    const className = cn(
-                        "inline-flex min-h-8 items-center rounded-md px-3 text-sm font-medium",
-                        chip.status === "unknown"
-                            ? "bg-medium-soft text-medium"
-                            : "bg-sunken text-ink-2",
-                    );
-                    return facts && onCorrect ? (
+            {answer.fact_chips.length > 0 || editable ? (
+                <div className="flex flex-wrap gap-2">
+                    {answer.fact_chips.map((chip) => {
+                        const className = cn(
+                            "inline-flex min-h-8 items-center rounded-md px-3 text-sm font-medium",
+                            chip.status === "unknown"
+                                ? "bg-medium-soft text-medium"
+                                : "bg-sunken text-ink-2",
+                        );
+                        return editable ? (
+                            <button
+                                key={chip.fact_key}
+                                type="button"
+                                onClick={() => setEditing(true)}
+                                className={cn(
+                                    className,
+                                    "min-h-11 focus-visible:outline-2 focus-visible:outline-ring",
+                                )}
+                            >
+                                {chip.label}
+                            </button>
+                        ) : (
+                            <span key={chip.fact_key} className={className}>
+                                {chip.label}
+                            </span>
+                        );
+                    })}
+                    {editable ? (
                         <button
-                            key={chip.fact_key}
                             type="button"
-                            onClick={() => setEditing(true)}
-                            className={cn(
-                                className,
-                                "min-h-11 focus-visible:outline-2 focus-visible:outline-ring",
-                            )}
+                            onClick={() => setEditing((open) => !open)}
+                            aria-expanded={editing}
+                            className="lip lip-edge mb-0.5 min-h-11 rounded-md border border-primary-edge bg-primary-soft px-3 text-sm font-semibold text-high focus-visible:outline-2 focus-visible:outline-ring"
                         >
-                            {chip.label}
+                            {t("edit")}
                         </button>
-                    ) : (
-                        <span key={chip.fact_key} className={className}>
-                            {chip.label}
-                        </span>
-                    );
-                })}
-                {facts && onCorrect ? (
-                    <button
-                        type="button"
-                        onClick={() => setEditing((open) => !open)}
-                        aria-expanded={editing}
-                        className="lip lip-edge mb-0.5 min-h-11 rounded-md border border-primary-edge bg-primary-soft px-3 text-sm font-semibold text-high focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                        {t("edit")}
-                    </button>
-                ) : null}
-            </div>
-            {editing && facts && onCorrect ? (
+                    ) : null}
+                </div>
+            ) : null}
+            {editing && editable && facts && onCorrect ? (
                 <FactsCard
                     facts={facts}
                     onCorrect={(message) => {
@@ -112,7 +119,7 @@ export function AnswerView({
                 </div>
             ) : null}
             {definite || answer.missing_info.length === 0 ? null : (
-                <FoldSection title={t("missing")} open>
+                <FoldSection title={t(general ? "variations" : "missing")} open>
                     <ul className="grid gap-3">
                         {answer.missing_info.map((info, index) => (
                             <li key={index} className="font-serif text-lg leading-relaxed text-ink">
@@ -133,6 +140,7 @@ export function AnswerView({
                     {answer.holding_map.rows.length ? (
                         <HoldingMap
                             rows={answer.holding_map.rows}
+                            general={general}
                             onOpenCitation={onOpenCitation}
                         />
                     ) : null}

@@ -18,6 +18,9 @@ export type ErrorEvent = Schemas["ErrorEvent"];
 export type SourceGap = Schemas["SourceGap"];
 export type Turn = Schemas["Turn"];
 export type ChatMode = NonNullable<MessageRequest["mode"]>;
+/** `bilgi`: the question asks for the rule; `olay`: it tells a case (task 26b). */
+export type QuestionType = Turn["question_type"];
+export type LawDomain = NonNullable<Turn["domain"]>;
 /** What the user sends: a question, answers to the open questions, or the choice to skip them. */
 export type Reply = {
     text?: string;
