@@ -1,0 +1,228 @@
+"""Task 25d: the total read cap (priority order, never a silent drop of a must_read) and the
+correction of a thin holding map."""
+
+import logging
+from collections.abc import Sequence
+from datetime import date
+
+import pytest
+from agent_fakes import (
+    M18_1,
+    M18_4,
+    FakeKb,
+    Script,
+    ask,
+    hit,
+    labour_law_hits,
+    only,
+    row,
+    scripted,
+    turn,
+    unique_thread,
+)
+from langgraph.checkpoint.memory import InMemorySaver
+
+from agent import nodes
+from agent.api import RunRequest
+from agent.graph import build_graph
+from agent.holding import is_thin
+from agent.llm import Llm, Models
+from agent.nodes import TOTAL_READ_CAP, Deps, cap_sources
+from agent.plan import Plan
+from agent.sources import ReadSource, as_read_source
+from agent.topics import SourceRef
+from hukuk_models.chat import AnswerEvent, HoldingRow
+
+TODAY = date(2026, 10, 28)
+
+
+def src(ref: str, category: str = "statute") -> ReadSource:
+    found = as_read_source(
+        hit(f"{category}:{ref}", ref, ref, f"{ref} metni burada", category=category)
+    )
+    assert found is not None
+    return found
+
+
+def refs(sources: Sequence[ReadSource]) -> list[str]:
+    return [s.ref for s in sources]
+
+
+def test_the_cap_keeps_must_read_then_named_then_parents_then_free_by_type() -> None:
+    must = [
+        SourceRef(ref="4857 m.18", category="statute"),
+        SourceRef(ref="2020/8 m.2.5.1", category="admin_act"),
+    ]
+    read = [
+        src("9. HD E.1/1 K.1/1", "decision"),
+        src("2020/8 m.9.9", "admin_act"),
+        src("4857 m.99"),
+        src("2020/8 m.2.5", "admin_act"),  # parent of the must_read section
+        src("2020/8 m.2.5.1", "admin_act"),
+        src("4857 m.18"),
+    ]
+    named = {read[5].source_id}
+    free = {read[0].source_id, read[1].source_id, read[2].source_id}
+
+    kept, cut = cap_sources(read, must, named, free, cap=4)
+
+    assert refs(kept) == [r.ref for r in read if r.ref in refs(kept)]  # read order kept
+    assert set(refs(kept)) == {"4857 m.18", "2020/8 m.2.5.1", "2020/8 m.2.5", "4857 m.99"}
+    assert [(c.ref, t) for c, t in cut] == [("2020/8 m.9.9", 4), ("9. HD E.1/1 K.1/1", 6)]
+
+
+def test_many_must_reads_never_exceed_the_cap_and_the_rest_are_cut_in_order() -> None:
+    must = [SourceRef(ref=f"5510 m.{i}", category="statute") for i in range(1, 41)]
+    read = [src(f"5510 m.{i}") for i in range(1, 41)] + [src("2020/8 m.1.1", "admin_act")]
+
+    kept, cut = cap_sources(read, must, set(), set())
+
+    assert len(kept) == TOTAL_READ_CAP == 30
+    assert refs(kept) == [f"5510 m.{i}" for i in range(1, 31)]
+    assert [c.ref for c, _ in cut][-1] == "2020/8 m.1.1"
+    assert len(cut) == 11
+
+
+def test_a_parent_read_twice_counts_once() -> None:
+    parent = src("2020/8 m.2.5", "admin_act")
+    read = [src("2020/8 m.2.5.1", "admin_act"), src("2020/8 m.2.5.2", "admin_act"), parent]
+    must = [
+        SourceRef(ref="2020/8 m.2.5.1", category="admin_act"),
+        SourceRef(ref="2020/8 m.2.5.2", category="admin_act"),
+    ]
+
+    kept, cut = cap_sources(read, must, set(), set(), cap=3)
+
+    assert len(kept) == 3 and cut == []
+
+
+def holdings(*results: str) -> dict:  # type: ignore[type-arg]
+    quotes = [M18_1, M18_4, M18_1 + " ", M18_4 + " "]
+    return {"rows": [row("statute:4857:m18", quotes[i], r) for i, r in enumerate(results)]}
+
+
+def rows_of(*results: str) -> list[HoldingRow]:
+    return [HoldingRow.model_construct(result=r) for r in results]  # type: ignore[call-arg, arg-type]
+
+
+@pytest.mark.parametrize(
+    ("results", "thin"),
+    [
+        (["not_applicable"], True),
+        (["met"], True),
+        ([], True),
+        (["met", "not_applicable", "not_applicable"], True),
+        (["met", "met"], False),
+        (["met", "unknown", "not_applicable"], False),
+        (["met", "not_applicable"], True),
+        (["met", "met", "not_applicable"], False),
+    ],
+)
+def test_thin_means_under_two_applicable_or_over_half_not_applicable(
+    results: list[str], thin: bool
+) -> None:
+    assert is_thin(rows_of(*results)) is thin
+
+
+def build(script: Script) -> tuple:  # type: ignore[type-arg]
+    model = scripted(script)
+    deps = Deps(llm=Llm(Models(model, model)), kb=FakeKb(), today=lambda: TODAY)
+    return build_graph(deps, InMemorySaver()), unique_thread()
+
+
+async def run(script: Script) -> None:
+    graph, thread = build(script)
+    await turn(graph, ask(thread))
+    only(await turn(graph, RunRequest(thread_id=thread, skip=True)), AnswerEvent)
+
+
+async def test_a_one_row_not_applicable_draft_is_corrected_once_and_told_the_rows() -> None:
+    script = Script(
+        holding=holdings("not_applicable"),
+        holding_retry={
+            "rows": [
+                row("statute:4857:m18", M18_1, "met", sub="1"),
+                row("statute:4857:m18", M18_4, "unknown", sub="4"),
+            ]
+        },
+    )
+
+    await run(script)
+
+    calls = script.of("holding")
+    assert len(calls) == 2
+    assert "dar kaldı" in calls[1] and "statute:4857:m18" in calls[1]
+    assert "not_applicable dediğin satırlar" in calls[1]
+
+
+async def test_a_mostly_not_applicable_draft_is_corrected_and_the_union_keeps_the_first_rows() -> (
+    None
+):
+    first = holdings("met", "not_applicable", "not_applicable")
+    first["rows"][1]["condition_quote"] = M18_4
+    first["rows"][2]["condition_quote"] = " ".join(M18_4.split()[:6])
+    script = Script(
+        holding=first,
+        holding_retry={"rows": [row("statute:4857:m18", M18_4, "met", sub="4")]},
+    )
+    graph, thread = build(script)
+    await turn(graph, ask(thread))
+    answer = only(await turn(graph, RunRequest(thread_id=thread, skip=True)), AnswerEvent).answer
+
+    assert len(script.of("holding")) == 2
+    quotes = {r.condition_quote for r in answer.holding_map.rows}
+    # The first draft's row on M18_1 stays; the correction cannot reduce the rows.
+    assert M18_1 in quotes and M18_4 in quotes
+
+
+async def test_a_healthy_draft_is_not_corrected() -> None:
+    script = Script(holding=holdings("met", "unknown"))
+
+    await run(script)
+
+    assert len(script.of("holding")) == 1
+
+
+async def test_no_correction_when_no_statute_and_no_must_read_was_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kb = FakeKb([h for h in labour_law_hits() if h.category != "statute"])
+    script = Script(holding=holdings("not_applicable"))
+    model = scripted(script)
+    deps = Deps(llm=Llm(Models(model, model)), kb=kb, today=lambda: TODAY)
+    graph = build_graph(deps, InMemorySaver())
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    assert len(script.of("holding")) <= 1
+
+
+async def test_a_must_read_over_the_total_cap_is_missing_as_truncated(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    def plan(*args, **kwargs) -> Plan:  # type: ignore[no-untyped-def]
+        return Plan(
+            as_of=TODAY,
+            as_of_assumed=True,
+            must_read=[
+                SourceRef(ref="4857 m.18", category="statute"),
+                SourceRef(ref="4857 m.17", category="statute"),
+            ],
+            queries=[],
+        )
+
+    monkeypatch.setattr(nodes, "make_plan", plan)
+    monkeypatch.setattr(nodes, "TOTAL_READ_CAP", 1)
+    graph, thread = build(Script())
+    await turn(graph, ask(thread))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    records = [r for r in caplog.records if r.name == "agent.trace"]
+    out = {r.getMessage(): r.fields["output"] for r in records}["node retrieve"]  # type: ignore[attr-defined]
+    assert out["read"] == ["4857 m.18"]
+    assert out["missing_source"] == [{"ref": "4857 m.17", "reason": "truncated"}]
+    assert out["read_cap"] == 1 and out["read_by_category"] == {"statute": 1}
+    assert [c["ref"] for c in out["over_cap"]] == ["4857 m.17"]

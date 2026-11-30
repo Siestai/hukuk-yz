@@ -492,7 +492,14 @@ async def test_unread_sources_are_named_to_the_draft() -> None:
 
 
 async def test_the_models_are_called_in_the_order_of_the_graph() -> None:
-    script = Script()
+    script = Script(
+        holding={
+            "rows": [
+                row("statute:4857:m18", M18_1, sub="1"),
+                row("statute:4857:m18", M18_4, sub="4"),
+            ]
+        }
+    )
     graph = make_graph(script)
     thread = unique_thread()
     await turn(graph, ask(thread))
@@ -717,6 +724,7 @@ async def test_holding_rejection_logs_counts_and_keeps_private_text_out(
             },
         ],
         "corrected": True,
+        "thin": True,
         "first_draft_rows": 1,
         "sources_shown": 2,
         "left_out": [],
@@ -860,7 +868,8 @@ async def test_inapplicable_holdings_skip_strong_model_and_use_existing_fallback
         assert only(events, AnswerEvent).answer.source_gap is not None
         assert not script.of("draft")
     elif all(r == "not_applicable" for r in results):
-        assert [k for k, _ in script.calls] == ["intake", "holding"]
+        # A thin draft is corrected once (task 25d); the correction says the same.
+        assert [k for k, _ in script.calls] == ["intake", "holding", "holding"]
         answer = only(events, AnswerEvent).answer
         assert Answer.model_validate(answer.model_dump()) == answer
         assert answer.headline == "Doğrulanmış kaynakla cevap verilemedi."
@@ -1299,7 +1308,9 @@ async def test_the_paragraphs_the_text_read_does_not_bear_out_are_counted() -> N
 
 
 async def test_a_holding_map_with_template_keys_only_is_made_once() -> None:
-    script = Script(holding=_dependent("bildirim_tarihi"))
+    two = _dependent("bildirim_tarihi")
+    two["rows"].append(row("statute:4857:m18", M18_4, "met", sub="4"))
+    script = Script(holding=two)
     graph = make_graph(script)
     thread = unique_thread()
     await turn(graph, ask(thread))

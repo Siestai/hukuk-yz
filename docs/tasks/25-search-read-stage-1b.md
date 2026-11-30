@@ -37,6 +37,12 @@ Bugünkü ölçü (`app.eval.retrieval`) tek sayı veriyor: kalabalığı, okuna
 
 - 2026-11-29, taslak girdi bütçesi: takip. `draft` düğümü okunan tüm kaynakları görür (bütçesiz, v1 kapsamı dışı); girdi boyutu (karakter, tahmini token) izde `draft.input_chars` / `input_tokens_est` olarak tutulur, canlı kabulde bakılır. Bütçe sonraki görevde.
 
+### 25d: toplam okuma sınırı ve hüküm haritası düzeltme tetiği (25c takibi)
+Canlı 25c sonucu (29.11): IB-001 4/5; kaynak 34 (> 30, must_read ve üst bölümler serbest sınırın dışında); başarısız tekrarda ilk taslak tek satır `not_applicable`, düzeltme turu tetiklenmedi, cevap "doğrulanmış kaynakla cevap verilemedi".
+1. `TOTAL_READ_CAP = 30` (`nodes.py`): hüküm haritasına bir turda en çok 30 kaynak girer. Öncelik: must_read → künyesi sorulan → bunların üst bölümleri → serbest kanun → serbest genelge → serbest karar. Sığmayan must_read sessizce düşmez: `missing` içinde `truncated`, `unread`'e eklenir. Bir kez okunan üst bölüm bir kez sayılır. İz: `read_cap`, `read_by_category`, `over_cap` (künye, tür, öncelik).
+2. `holding_map`: doğrulanan taslak "dar" ise (geçerli satır < 2 ya da satırların yarısından fazlası `not_applicable`) ve okunanlar arasında kanun ya da must_read kaynağı varsa tek düzeltme turu çalışır; geri bildirim `not_applicable` satırları sayar, olgularla ve soruyla yeniden değerlendirmeyi, genel koşul sorusunda satırın koşul olarak yazılmasını ister. İki taslağın birleşimi (25c) sürer; düzeltme geçerli satırı azaltamaz. İz: `thin`.
+3. Kabul (canlı, deploy sonrası, Themis ölçer): IB-001 5/5 cevap; okunan kaynak ≤ 30; hüküm haritası girdisi ≤ 30 bin token; 5510 m.28 5/5 okunur; IB-002 cevap verir ve 5510 m.102'ye atıf yapar; kıdem sorusu cevap alır.
+
 ## Kapsam dışı
 
 #133'ün soru türü ayrımı (bilgi / olay) ve olay kartı (sonraki görev), sorgu yeniden yazımı (PR-D), tam metin onarımı (PR-E), vektör indeksi (PR-F), low bant kararı (K2), Aşama 2 yüklemeleri, Denetmenlik.

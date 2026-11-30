@@ -296,6 +296,31 @@ def union_verified(first: Verified, second: Verified) -> Verified:
     return Verified(rows, second.dropped_by, second.subs_dropped, second.dropped_rows)
 
 
+def is_thin(rows: list[HoldingRow]) -> bool:
+    """A draft with fewer than two applicable rows, or more than half of its rows
+    `not_applicable` (task 25d): the model may have judged conditions away that the question asks
+    for. Applicable: any result but `not_applicable`."""
+    applicable = sum(r.result != "not_applicable" for r in rows)
+    return applicable < 2 or (len(rows) - applicable) * 2 > len(rows)
+
+
+def thin_feedback(rows: list[HoldingRow]) -> str:
+    """The correction told to a thin draft: the rows judged not applicable are to be re-checked."""
+    judged = "; ".join(
+        f"{r.citation.source_id} («{r.condition_quote.strip()}»)"
+        for r in rows
+        if r.result == "not_applicable"
+    )
+    return (
+        "Hüküm haritası dar kaldı (geçerli satır az ya da satırların çoğu not_applicable)."
+        + (f" not_applicable dediğin satırlar: {judged}." if judged else "")
+        + " Bu satırları olgulara ve soruya göre yeniden değerlendir; kaynaklardaki ilgili "
+        "diğer koşulları da satır yap. Soru genel bir koşul sorusu ise ve koşulun karşısına "
+        "koyacak olgu yoksa koşul 'uygulanmaz' değildir: satırı koşul olarak yaz "
+        "(olgu bilinmemektedir ise result=unknown). Önceki geçerli satırlar korunur."
+    )
+
+
 # What the holding model is shown of the sources read (task 25c). Before it the model got every
 # source read (53 sources, 104-157k tokens in IB-001). A character is about a third of a token in
 # Turkish legal text, the ratio the estimate uses; it is an estimate, not a tokenizer count.

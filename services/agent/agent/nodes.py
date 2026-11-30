@@ -39,6 +39,8 @@ from agent.holding import (
     Verified,
     holding_feedback,
     holding_input,
+    is_thin,
+    thin_feedback,
     union_verified,
     verify_rows,
 )
@@ -90,6 +92,11 @@ SEARCH_LIMIT = 8
 # most) cannot starve the topic queries after it; within a type the read order is kept.
 FREE_PER_CATEGORY = 5
 FREE_SEARCH_SOURCES = 3 * FREE_PER_CATEGORY
+# The sources that reach the holding map in one turn, whatever brought them in (task 25d; after
+# 25c, IB-001 still read 34: must_read, named sources and their parent sections are outside the free
+# cap). Kept in this order: must_read, named (künye), parents of those, free statute, free
+# admin_act, free decision. A must_read that does not fit goes to `missing` as `truncated`.
+TOTAL_READ_CAP = 30
 # The sections of a genelge named as a whole ("2020/8") that are read, of those the search finds.
 WHOLE_ACT_SECTIONS = 6
 # The parent sections read in one retrieval, whatever the number of hits: a parent is context, not a
@@ -261,6 +268,45 @@ async def _read_ref(
         None,
     )
     return ([source], []) if source is not None else ([], [_missing(ref.ref, "not_found")])
+
+
+def cap_sources(
+    read: Sequence[ReadSource],
+    must_read: Sequence[SourceRef],
+    named: set[str],
+    free: set[str],
+    cap: int = TOTAL_READ_CAP,
+) -> tuple[list[ReadSource], list[tuple[ReadSource, int]]]:
+    """At most `cap` of `read`, in the priority order of `TOTAL_READ_CAP`, each source counted
+    once (a parent already read is one source). Returns the kept sources in their read order and
+    the cut ones with their tier (0 must_read, 1 named, 2 parent of those, 3 free statute, 4 free
+    admin_act, 5 free parent, 6 free decision)."""
+
+    def is_must(s: ReadSource) -> bool:
+        return any(covers(s.ref, r.ref) for r in must_read)
+
+    top = [s for s in read if is_must(s) or s.source_id in named]
+    parents = {p for s in top if s.category == "admin_act" and (p := parent_section(s.ref))}
+    tiers: dict[str, int] = {}
+    for s in read:
+        if s.source_id in named:
+            tier = 1
+        elif is_must(s):
+            tier = 0
+        elif s.ref in parents:
+            tier = 2
+        elif s.category == "statute":
+            tier = 3
+        elif s.category == "admin_act":
+            tier = 4 if s.source_id in free else 5
+        else:
+            tier = 6
+        tiers[s.source_id] = tier
+    order = sorted(range(len(read)), key=lambda i: (tiers[read[i].source_id], i))
+    keep = set(order[:cap])
+    kept = [s for i, s in enumerate(read) if i in keep]
+    cut = [(read[i], tiers[read[i].source_id]) for i in order[cap:]]
+    return kept, cut
 
 
 def _named(ref: SourceRef) -> bool:
@@ -446,6 +492,12 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 read = merge(
                     read, await _read_parents(deps.kb, found, made.as_of, tried_parents, read)
                 )
+            read, over_cap = cap_sources(read, made.must_read, named, set(free), TOTAL_READ_CAP)
+            for ref in made.must_read:
+                if ref.ref not in unread and not any(covers(s.ref, ref.ref) for s in read):
+                    if any(covers(c.ref, ref.ref) for c, _ in over_cap):
+                        unread.append(ref.ref)
+                        missing.append(_missing(ref.ref, "truncated"))
             cut = [
                 shown(s, MAX_NAMED_SOURCE_CHARS if s.source_id in named else MAX_SOURCE_CHARS)
                 for s in read
@@ -464,6 +516,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "read": [s.ref for s in read],
                 "free_search": dict(Counter(s.category for s in free.values())),
                 "free_search_cap": FREE_SEARCH_SOURCES,
+                "read_cap": TOTAL_READ_CAP,
+                "read_by_category": dict(Counter(s.category for s in read)),
+                "over_cap": [
+                    {"ref": c.ref, "category": c.category, "tier": t} for c, t in over_cap
+                ],
                 "unreviewed": [
                     {"ref": s.ref, "band": s.band} for s in read if s.review_status == "analyzed"
                 ],
@@ -484,6 +541,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             verified = Verified([], {}, 0, [])
             feedback: list[str] = []
             first_rows = 0
+            thin = False
             if shown_to_model.sources:
 
                 async def made(feedback: list[str]) -> HoldingDraft:
@@ -505,7 +563,15 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 first_rows = len(verified.rows)
                 # Corrected once; the rows that still fail drop below. The correction adds to the
                 # rows of the first draft and cannot take one away.
-                if feedback := holding_feedback(draft, shown_to_model.sources, applied_on, facts):
+                feedback = holding_feedback(draft, shown_to_model.sources, applied_on, facts)
+                thin = is_thin(verified.rows) and any(
+                    s.category == "statute"
+                    or any(covers(s.ref, r.ref) for r in plan_made.must_read)
+                    for s in shown_to_model.sources
+                )
+                if thin:
+                    feedback = [*feedback, thin_feedback(verified.rows)]
+                if feedback:
                     draft = await made(feedback)
                     verified = union_verified(
                         verified,
@@ -518,6 +584,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "dropped_by": verified.dropped_by,
                 "dropped_rows": [d.trace for d in verified.dropped_rows],
                 "corrected": bool(feedback),
+                "thin": thin,
                 "first_draft_rows": first_rows,
                 "sources_shown": len(shown_to_model.sources),
                 "input_tokens_est": shown_to_model.tokens,
