@@ -18,6 +18,9 @@ facts:
   talep_turu: yaslilik_ayligi
 expected:
   topic: olum_yaslilik_aylik
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: olay
+  domain: sosyal_guvenlik
   status: conditional
   headline_contains:
     - yaşlılık aylığı

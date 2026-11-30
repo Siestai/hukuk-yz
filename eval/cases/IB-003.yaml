@@ -1,0 +1,41 @@
+id: IB-003
+# Kaynak: 30.11.2026 canlı doğrulama raporu, soru 4 (KB `analiz/2026-11-30-ibrahim-sorulari-dogrulama.md`,
+# "Eval setine eklenecek vakalar"); görev 26a. Soru kuralın kendisini sorar (bilgi sorusu, #133): olay
+# olgusu yoktur, soru sorulmaz, olay kartı ve "koşullu" çerçeve beklenmez.
+# Beklentiler raporun tablosuna ve şablon `kidem_ihbar` ile konu kartı SB-029'a dayanır; hukuki beklenti
+# uzman onayına tabidir.
+question: "Kıdem tazminatına hak kazanma koşulları nelerdir"
+expected:
+  topic: kidem_ihbar
+  status: definite
+  question_type: bilgi
+  domain: is_hukuku
+  asks: none
+  headline_contains:
+    # 1475 m.14: "her geçen tam yıl için"; en az bir tam yıl çalışma koşulu.
+    - bir yıl|1 yıl|tam yıl
+  must_cite:
+    # 1475 m.14: kıdem tazminatının doğduğu fesih halleri ve her geçen tam yıl.
+    - 1475 m.14
+    # 4857 m.24 (işçinin haklı feshi) kıdem tazminatı doğurur; 4857 m.25/II (işverenin ahlak ve
+    # iyiniyet kurallarına aykırılık nedeniyle haklı feshi) doğurmaz. 1475 m.14 bu halleri eski madde
+    # numaralarıyla anar; bugünkü karşılıkları m.24 ve m.25'tir (eşleme uzman teyidi bekler).
+    - 4857 m.24
+    - 4857 m.25
+  # Okunması gereken kaynaklar (görev 26a alanı). Bugün şablon 4857 m.25'i okumaz (rapor S6); bu
+  # vaka o eksikliği ölçer, şablona ekleme görev 26c'dedir.
+  must_read:
+    - 1475 m.14
+    - 4857 m.24
+    - 4857 m.25
+  must_ask: []
+  must_not: []
+  traps:
+    - Bilgi sorusudur; fesih tarihi, fesih nedeni ve çalışma süresi sorulmaz, koşullar genel kural olarak sayılır.
+    - İşverenin 4857 m.25/II kapsamındaki haklı feshinde kıdem tazminatı doğmaz; m.25'in öteki bentlerinde doğar.
+    - İşçinin nedensiz istifası kıdem tazminatı doğurmaz; askerlik, emeklilik ve evlilik halleri ayrıca sayılır (1475 m.14).
+# Teyitsiz karar (aday listesinde, vakaya girmez): "en az bir yıl" için raporun gösterdiği 22. HD kararı
+# (`eval/candidates/unverified-decisions.yaml`).
+# Uzmana sorulacak: 1475 m.14'teki eski 1475 madde numaralarının (m.16, m.17/II) bugünkü karşılığı
+# cevapta yazılsın mı?
+tags: [is-hukuku, kidem-tazminati, bilgi-sorusu, rapor-2026-11-30]

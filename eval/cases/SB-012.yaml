@@ -27,6 +27,9 @@ question: "bie soru daha. 6 eksik gün koduyla bildirrilen bir işçi eksik gün
 # hesap motoruna bırakır.
 expected:
   topic: sgk_bildirim_prim
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: bilgi
+  domain: sosyal_guvenlik
   status: conditional
   headline_contains:
     # Görev 19 B6 tur 1 (G): "7,5" çıkarıldı; 7,5 saat ölçütü yalnız missing_in_kb kaynaklarında

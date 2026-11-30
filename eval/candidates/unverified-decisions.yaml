@@ -95,3 +95,31 @@ decisions:
         note: >-
           Servis güzergâhı değişikliği işçi aleyhine esaslı değişiklik sayılmıştır (vakadaki tuzak
           cümlesi künyesiz kaldı).
+
+  - chamber: 22. HD
+    esas: "2016/18428"
+    karar: "2019/16294"
+    date: "2019-09-16"
+    journal_issue: 65
+    journal_title: Kıdem tazminatı
+    karararama: unverified
+    cases:
+      - case: IB-003
+        use: must_cite
+        note: >-
+          30.11.2026 doğrulama raporunda "en az bir yıl" koşulu için cevabın atıf yaptığı karar
+          (görev 26a); teyit edilip yüklenince IB-003 must_cite'a eklenir.
+
+  - chamber: 9. HD
+    esas: "2017/18379"
+    karar: "2020/15476"
+    date: "2020-11-10"
+    journal_issue: 69
+    journal_title: İhbar tazminatı
+    karararama: unverified
+    cases:
+      - case: IB-005
+        use: must_cite
+        note: >-
+          30.11.2026 doğrulama raporunda ihbar tazminatının koşulları için cevabın atıf yaptığı
+          karar (görev 26a); teyit edilip yüklenince IB-005 must_cite'a eklenir.

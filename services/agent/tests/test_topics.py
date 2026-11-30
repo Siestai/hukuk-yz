@@ -12,6 +12,7 @@ import yaml
 from pydantic import ValidationError
 
 from agent.facts import build_facts, clarification_for, follow_up
+from agent.kunye import kunyes_in_text, manifest_key
 from agent.llm_schemas import IntakeFact, IntakeOutput
 from agent.topics import GENERAL, TOPICS_DIR, Topic, get_topic, load_topics, parse_date
 from hukuk_models.chat import CaseFacts, QuestionInput
@@ -225,6 +226,12 @@ STATED: dict[str, dict[str, str]] = {
         "talep_turu": "yaslilik_ayligi",
     },
     "IB-002": {"fiil": "isyeri_bildirgesi"},
+    "IB-003": {"soru_konusu": "hak"},
+    "IB-004": {"soru_konusu": "hak"},
+    "IB-005": {"soru_konusu": "hak"},
+    "IB-006": {"fiil": "isyeri_bildirgesi"},
+    # The amount of the notice pay ("ne kadar") rests on the wage as well: the branch is not given.
+    "IB-007": {"fesih_tarihi": "10.10.2026", "fesih_nedeni": "isveren", "hizmet_suresi": "3 yıl"},
 }
 # Asked beyond the case's must_ask, and why it is not out of place.
 ALSO_ASKED: dict[str, set[str]] = {
@@ -236,6 +243,11 @@ ALSO_ASKED: dict[str, set[str]] = {
     "SB-016": {"fiil"},
     # The six workdays of m.26 run from the day the employer learnt of the absence.
     "SB-027": {"olay_tarihi"},
+    # Rule questions (`expected.asks: none`, task 26a): today's template still asks the facts of a
+    # case; with the question type of task 26b nothing is asked. This test measures the template.
+    "IB-003": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
+    "IB-004": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
+    "IB-005": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
 }
 
 
@@ -435,3 +447,92 @@ def test_the_absence_template_asks_each_document_as_a_date_with_a_no_date_answer
         assert fact is not None and fact.critical and fact.question is not None
         assert fact.question.kind == "date"
         assert [o.value for o in fact.question.options] == ["yok"]
+
+
+# The template audit (task 26a): what a template requires or names is in the knowledge base in a
+# readable band, or listed under `not_read` with the reason. The manifest is a snapshot of the live
+# KB (`eval/kb_manifest.json`, README "KB manifest").
+MANIFEST = json.loads((EVAL / "kb_manifest.json").read_text(encoding="utf-8"))
+BANDS: dict[str, str] = {**MANIFEST["statute"], **MANIFEST["admin_act"]}
+READABLE = set(MANIFEST["readable_bands"])
+
+
+def _required(topic: Topic) -> dict[str, str]:
+    """The manifest künye of each `must_read` and question `basis`, and where it stands; whole
+    genelges and decisions have no manifest künye and are left out."""
+    found: dict[str, str] = {}
+    for source in topic.must_read:
+        if (key := manifest_key(source.ref)) is not None:
+            found.setdefault(key, "must_read")
+    for fact in topic.facts:
+        for basis in fact.question.basis if fact.question else []:
+            if (key := manifest_key(basis.ref)) is not None:
+                found.setdefault(key, f"basis {fact.key}")
+    return found
+
+
+def _named(topic: Topic) -> dict[str, str]:
+    """The künye the template's own texts name (`description`, `traps`, question `why`)."""
+    texts = [("description", topic.description)] + [("traps", t) for t in topic.traps]
+    texts += [(f"why {f.key}", f.question.why) for f in topic.facts if f.question is not None]
+    found: dict[str, str] = {}
+    for where, text in texts:
+        for key in kunyes_in_text(text):
+            found.setdefault(key, where)
+    return found
+
+
+def _not_read(topic: Topic) -> set[str]:
+    return {manifest_key(r.ref) or r.ref for r in topic.not_read}
+
+
+def test_the_manifest_lists_bands_by_kunye() -> None:
+    assert MANIFEST["readable_bands"] == ["approved", "high", "medium"]
+    assert BANDS["4857 m.17"] in READABLE and BANDS["5510 Geçici 2"] in READABLE
+    assert BANDS["2018/38 m.K3-2"] in READABLE
+    assert set(BANDS.values()) <= READABLE | {"low"}
+
+
+@pytest.mark.parametrize("topic_id", sorted(EXPECTED))
+def test_every_source_a_template_requires_is_readable_in_the_kb_or_not_read(
+    topic_id: str,
+) -> None:
+    topic = get_topic(topic_id)
+    unreadable = {
+        key: f"{where}: {BANDS.get(key, 'KB-de yok')}"
+        for key, where in _required(topic).items()
+        if BANDS.get(key) not in READABLE and key not in _not_read(topic)
+    }
+    assert unreadable == {}
+
+
+@pytest.mark.parametrize("topic_id", sorted(EXPECTED))
+def test_every_kunye_a_template_names_is_read_a_basis_or_not_read(topic_id: str) -> None:
+    topic = get_topic(topic_id)
+    listed = set(_required(topic)) | _not_read(topic)
+    assert {k: where for k, where in _named(topic).items() if k not in listed} == {}
+
+
+@pytest.mark.parametrize("topic_id", sorted(EXPECTED))
+def test_a_not_read_entry_is_a_kunye_the_template_names_or_rests_on(topic_id: str) -> None:
+    topic = get_topic(topic_id)
+    for entry in topic.not_read:
+        key = manifest_key(entry.ref)
+        assert key is not None, entry.ref
+        assert key in set(_named(topic)) | set(_required(topic)), entry.ref
+        # What is readable and not read is a gap the template keeps for task 26c, said so.
+        assert BANDS.get(key) not in READABLE or "26c" in entry.reason, entry.ref
+
+
+def test_a_template_does_not_list_what_it_reads_as_not_read() -> None:
+    with pytest.raises(ValidationError, match="not_read names a source the template reads"):
+        Topic.model_validate(
+            {
+                "id": "t",
+                "title": "T",
+                "description": "T.",
+                "facts": [],
+                "must_read": [{"ref": "4857 m.17", "category": "statute"}],
+                "not_read": [{"ref": "4857 m.17", "reason": "low bant"}],
+            }
+        )

@@ -4,6 +4,9 @@ id: SB-014
 question: "İşverene uygulanan işe giriş bildirgesi cezasında bir yıl içinde tekrar halinde ceza 5 kat uygulanıyor. Bahsedilen bir yılın ne zaman başlayacağına ilişkin mevzuat nedir?"
 expected:
   topic: idari_para_cezasi
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: bilgi
+  domain: sosyal_guvenlik
   status: definite
   headline_contains:
     - tespit tarih

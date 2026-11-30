@@ -28,3 +28,5 @@ facts:
       basis:
         - {ref: "5510 m.4", category: statute}
 event_date_fact: olay_tarihi
+not_read:
+  - {ref: "5510 m.4", reason: "low bant (okunamaz); soru dayanağı olarak gösterilir."}

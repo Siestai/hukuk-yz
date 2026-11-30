@@ -14,6 +14,9 @@ question: "5 ay kıdeme sahip bir işçi. İşe iade davası açabilir mi gerek�
 #   teyit edilmedi. Teyit edilip yüklenince geri eklenebilir.
 expected:
   topic: ise_iade
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: olay
+  domain: is_hukuku
   status: conditional
   headline_contains:
     - işe iade

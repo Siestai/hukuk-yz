@@ -25,6 +25,9 @@ question: "İşçinin ücretinin günlük yada maktu olarak belirlenmesi iş akd
 #   künyeleri yazılmamıştır.
 expected:
   topic: ucret_turu
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: bilgi
+  domain: karma
   status: definite
   headline_contains:
     - tazminat

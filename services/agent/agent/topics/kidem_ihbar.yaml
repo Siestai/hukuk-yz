@@ -168,6 +168,11 @@ must_read:
   - {ref: "4857 m.32", category: statute}
   - {ref: "4857 m.50", category: statute}
   - {ref: "4857 m.57", category: statute}
+not_read:
+  - {ref: "506 m.60/A", reason: "KB'de yok (506 sayılı Kanun yüklü değil)."}
+  - {ref: "5510 m.104", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
+  - {ref: "5510 m.28", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
+  - {ref: "5510 m.80", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
 queries:
   - kıdem tazminatı her geçen tam yıl için otuz günlük ücret
   - bildirim süresine ilişkin ücret tutarında tazminat bildirim şartına uymayan taraf

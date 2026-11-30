@@ -506,7 +506,8 @@ def _scored(
     raw = answer.model_dump(mode="json") if answer else None
     # What the run asked in all rounds: nothing when there was no clarification.
     asked = {"questions": [q.model_dump(mode="json") for c in rounds for q in c.questions]}
-    scored = score.score(raw, case, asked) if raw is not None else []
+    read_refs = [s["ref"] for s in state.get("read", [])]
+    scored = score.score(raw, case, asked, read_refs=read_refs) if raw is not None else []
     metrics: dict[str, float | None] = {m.name: m.value for m in scored}
     expected = case["expected"]
     read_ids = {s["source_id"] for s in state.get("read", [])}
@@ -537,7 +538,7 @@ def _scored(
         cost=trace.cost,
         seconds=trace.seconds,
         retrieved={
-            "read": [s["ref"] for s in state.get("read", [])],
+            "read": read_refs,
             "unread": list(state.get("unread", [])),
             "missing": list(state.get("missing", [])),
         },

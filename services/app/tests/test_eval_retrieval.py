@@ -157,8 +157,18 @@ def test_build_result_and_summary() -> None:
 
 def test_the_question_set_is_well_formed() -> None:
     questions = json.loads(DEFAULT_FILE.read_text(encoding="utf-8"))
-    assert len(questions) == 18
-    assert len({q["id"] for q in questions}) == 18
+    # The 18 questions of tasks 14 and 24 stay first and are marked "t14"; task 26a adds its own
+    # after them ("t26"), so a later measurement slices the old set by position or by `set`.
+    assert [q["set"] for q in questions[:18]] == ["t14"] * 18
+    assert len(questions) - 18 >= 14
+    assert all(q["set"] == "t26" for q in questions[18:])
+    assert len({q["id"] for q in questions}) == len(questions)
+    # A new expectation is readable in the knowledge base (`eval/kb_manifest.json`).
+    manifest = json.loads((DEFAULT_FILE.parents[1] / "kb_manifest.json").read_text("utf-8"))
+    bands = manifest["statute"] | manifest["admin_act"]
+    for q in questions[18:]:
+        for e in q["expected"]:
+            assert bands.get(e["ref"]) in manifest["readable_bands"], (q["id"], e["ref"])
     for q in questions:
         assert q["question"] and q["expected"]
         for e in q["expected"]:
@@ -194,6 +204,17 @@ async def test_expectation_status_follows_the_search_filters(
     assert await status(("high",), today) == [NOT_READABLE, MISSING]
     assert await status((), today) == [NOT_READABLE, MISSING]
     assert await status(("high", "medium"), date(1990, 1, 1)) == [NOT_READABLE, MISSING]
+
+
+def test_the_scoring_ignores_the_set_mark_of_a_question() -> None:
+    marked = [{**q, "set": "t26"} for q in QUESTIONS]
+    ranked = [[STATUTE], [OTHER]]
+    status = {("Q1", 0): READABLE, ("Q2", 0): READABLE}
+
+    assert metrics(marked, ranked) == metrics(QUESTIONS, ranked)
+    assert build_result(marked, ranked, {}, status, date(2026, 11, 30)) == build_result(
+        QUESTIONS, ranked, {}, status, date(2026, 11, 30)
+    )
 
 
 def test_collapse_keeps_every_result_without_a_ref() -> None:

@@ -13,6 +13,8 @@ EVAL = Path(__file__).parents[1]
 FIXTURES = EVAL / "fixtures"
 CASES = EVAL / "cases"
 IDS = ["SB-001", "SB-016", "SB-026"]
+# The optional expectations of task 26a: question_type, domain, must_read, asks.
+NEW_KEYS = ("question_type", "domain", "must_read", "asks")
 
 spec = importlib.util.spec_from_file_location("eval_score", EVAL / "score.py")
 assert spec and spec.loader
@@ -30,7 +32,7 @@ def _fixture_answer(name: str) -> dict[str, Any]:
 
 def test_cases_are_well_formed() -> None:
     paths = sorted(CASES.glob("*.yaml"))
-    assert len(paths) == 22
+    assert len(paths) == 27
     for path in paths:
         case = score_module.load_case(path)
         assert case["id"] == path.stem
@@ -151,8 +153,10 @@ def test_every_fixture_answer_gets_full_marks(case_id: str) -> None:
     clarification = score_module.load_clarification(FIXTURES / f"{case_id}.scenario.json")
     for name in (scenario["on_skip"], scenario["on_complete"]):
         metrics = score_module.score(load(FIXTURES / name), case, clarification)
-        # `status` is the expected one only for one of the two answers of a scenario.
-        measured = [m for m in metrics if m.name != "status"]
+        # `status` is the expected one only for one of the two answers of a scenario. The labels
+        # of task 26a need the run's classification and read sources, which a fixture lacks.
+        assert {m.name for m in metrics if m.value is None} <= set(NEW_KEYS)
+        measured = [m for m in metrics if m.name != "status" and m.value is not None]
         assert all(m.value == 1.0 for m in measured), score_module.render(case_id, metrics)
 
 
@@ -374,3 +378,120 @@ def test_the_table_has_a_row_per_case_a_total_and_the_verdict() -> None:
     # must_cite over every case (an error is 0) and over the answered ones only.
     assert "| %50 (cevaplı %100) |" in total
     assert "**FAIL**" in table and "kip" in table
+
+
+def _without_new_keys(case: dict[str, Any]) -> dict[str, Any]:
+    return case | {"expected": {k: v for k, v in case["expected"].items() if k not in NEW_KEYS}}
+
+
+@pytest.mark.parametrize("path", sorted(CASES.glob("*.yaml")), ids=lambda p: p.stem)
+def test_the_new_expectations_leave_the_old_metrics_and_score_as_they_were(path: Path) -> None:
+    case = score_module.load_case(path)
+    answer = _fixture_answer("SB-001.answer.json")
+    clarification = {"questions": [{"fact_key": k} for k in case["expected"].get("must_ask", [])]}
+
+    for given in (None, clarification):
+        new = score_module.score(answer, case, given)
+        old = score_module.score(answer, _without_new_keys(case), given)
+        # A case without `asks` (every case before task 26a) keeps its score exactly.
+        if "asks" not in case["expected"] or given is None:
+            assert score_module.total(new) == score_module.total(old)
+        assert [m for m in new if m.name not in NEW_KEYS] == [
+            m for m in old if m.name not in NEW_KEYS
+        ]
+        # Without the run's labels and read sources, only `asks` can be measured.
+        assert {m.name for m in new if m.name in NEW_KEYS and m.value is not None} <= {"asks"}
+
+
+@pytest.mark.parametrize("case_id", IDS)
+def test_the_fixture_answers_keep_their_score_with_the_labels_of_their_cases(case_id: str) -> None:
+    case = score_module.load_case(CASES / f"{case_id}.yaml")
+    assert "question_type" in case["expected"]
+    clarification = score_module.load_clarification(FIXTURES / f"{case_id}.scenario.json")
+    scenario = load(FIXTURES / f"{case_id}.scenario.json")
+    for name in (scenario["on_skip"], scenario["on_complete"]):
+        answer = load(FIXTURES / name)
+        new = score_module.score(answer, case, clarification)
+        old = score_module.score(answer, _without_new_keys(case), clarification)
+        assert score_module.total(new) == score_module.total(old)
+
+
+def test_must_read_is_the_share_of_the_wanted_sources_read() -> None:
+    case = {"expected": {"must_read": ["4857 m.17", "4857 m.25", "2020/8 m.2.5"]}}
+
+    metric = score_module.must_read_metric(case, ["4857 m.17", "2020/8 m.2.5", "5510 m.80"])
+
+    assert metric.value == 2 / 3 and metric.detail == "4857 m.25"
+    assert score_module.must_read_metric(case, None).value is None
+    assert score_module.must_read_metric({"expected": {}}, ["4857 m.17"]).value is None
+    # A source read covers a paragraph wanted of it, as must_cite does.
+    paragraph = {"expected": {"must_read": ["4857 m.17/2"]}}
+    assert score_module.must_read_metric(paragraph, ["4857 m.17"]).value == 0.0
+    assert score_module.must_read_metric(paragraph, ["4857 m.17/2"]).value == 1.0
+
+
+def test_the_labels_are_scored_from_the_classification_or_the_answer() -> None:
+    case = {"expected": {"status": "definite", "question_type": "bilgi", "domain": "is_hukuku"}}
+
+    def metrics(answer: dict[str, Any], classified: dict[str, Any] | None) -> dict[str, Any]:
+        found = score_module.score(answer, case, classified=classified)
+        return {m.name: m.value for m in found}
+
+    assert metrics({}, None)["question_type"] is None
+    assert metrics({}, {"question_type": "bilgi", "domain": "karma"})["question_type"] == 1.0
+    assert metrics({}, {"question_type": "bilgi", "domain": "karma"})["domain"] == 0.0
+    assert metrics({"question_type": "olay"}, None)["question_type"] == 0.0
+    assert metrics({"question_type": "olay"}, None)["domain"] is None
+    assert metrics({}, {"question_type": "olay"})["domain"] is None
+
+
+@pytest.mark.parametrize(
+    ("asks", "questions", "value"),
+    [("none", 0, 1.0), ("none", 2, 0.0), ("some", 1, 1.0), ("some", 0, 0.0)],
+)
+def test_asks_says_whether_a_clarification_was_due(asks: str, questions: int, value: float) -> None:
+    case = {"expected": {"asks": asks}}
+    clarification = {"questions": [{"fact_key": f"k{i}"} for i in range(questions)]}
+
+    assert score_module.asks_metric(case, clarification).value == value
+    assert score_module.asks_metric(case, None).value is None
+    assert score_module.asks_metric({"expected": {}}, clarification).value is None
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("question_type", "kural"), ("domain", "is"), ("asks", "hepsi"), ("must_read", [4857])],
+)
+def test_a_case_with_an_unknown_label_is_refused(tmp_path: Path, key: str, value: Any) -> None:
+    expected = {"topic": "kidem_ihbar", "status": "definite", key: value}
+    path = tmp_path / "IB-9.yaml"
+    path.write_text(
+        yaml.safe_dump({"id": "IB-9", "question": "?", "expected": expected}), encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match=key):
+        score_module.load_case(path)
+
+
+def test_every_source_a_case_must_read_is_readable_in_the_kb() -> None:
+    manifest = load(EVAL / "kb_manifest.json")
+    bands = manifest["statute"] | manifest["admin_act"]
+    for path in sorted(CASES.glob("*.yaml")):
+        case = score_module.load_case(path)
+        for ref in case["expected"].get("must_read", []):
+            assert bands.get(ref) in manifest["readable_bands"], f"{path.stem}: {ref}"
+
+
+def test_the_new_cases_of_the_report_carry_their_labels() -> None:
+    labels = {
+        p.stem: (c["expected"]["question_type"], c["expected"]["asks"])
+        for p in sorted(CASES.glob("IB-00[3-7].yaml"))
+        if (c := score_module.load_case(p))
+    }
+    assert labels == {
+        "IB-003": ("bilgi", "none"),
+        "IB-004": ("bilgi", "none"),
+        "IB-005": ("bilgi", "none"),
+        "IB-006": ("bilgi", "none"),
+        "IB-007": ("olay", "some"),
+    }

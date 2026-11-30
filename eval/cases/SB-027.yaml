@@ -10,6 +10,9 @@ question: "Ben ik uzmanıyım çalışan 5 gün üstüste mazaretsiz işe gelmed
 # ancak decision tablosunda yok ve E/K teyitsiz: künye yazılmadı.
 expected:
   topic: hakli_fesih_devamsizlik
+  # Görev 26a: soru türü ve alan etiketi (eval/question_types.yaml kuralı).
+  question_type: olay
+  domain: is_hukuku
   status: conditional
   headline_contains:
     # Ünsüz yumuşaması: "devamsızlığın" da aynı kelimedir (k -> ğ); kök aynı, beklenti gevşemez.

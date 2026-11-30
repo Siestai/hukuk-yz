@@ -41,6 +41,15 @@ class MustRead(SourceRef):
     when: dict[str, list[str]] = {}
 
 
+class NotRead(TopicModel):
+    """A künye the template names (in its texts or as a question basis) that the agent does not
+    read, and why: "low bant", "KB'de yok". It changes no behaviour; the template audit
+    (`tests/test_topics.py`) requires every such künye to be read or listed here."""
+
+    ref: str
+    reason: Annotated[str, Field(min_length=1)]
+
+
 class Option(TopicModel):
     value: str
     label: str
@@ -128,6 +137,8 @@ class Topic(TopicModel):
     # The fact whose date is the event date (md. 4), if the topic has one.
     event_date_fact: str | None = None
     must_read: list[MustRead] = []
+    # What the template names but does not read, with the reason (task 26a).
+    not_read: list[NotRead] = []
     queries: list[str] = []
     # The distinctions the cards warn about; they go into the prompts as rules.
     traps: list[str] = []
@@ -148,6 +159,8 @@ class Topic(TopicModel):
             self._check_condition(fact.key, "asked_when", fact.asked_when)
         for source in self.must_read:
             self._check_condition(source.ref, "when", source.when)
+        if read := {r.ref for r in self.not_read} & {r.ref for r in self.must_read}:
+            raise ValueError(f"not_read names a source the template reads: {sorted(read)}")
         return self
 
     def _check_condition(self, owner: str, name: str, condition: dict[str, list[str]]) -> None:

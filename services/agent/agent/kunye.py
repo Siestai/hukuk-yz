@@ -201,3 +201,83 @@ def parent_section(ref: str) -> str | None:
     if head is None:
         return None
     return f"{found['act']} m.{head['prefix'] or ''}{head['head']}"
+
+
+# The künye of the knowledge base manifest (`eval/kb_manifest.json`), as the index writes it: an
+# article "4857 m.17", a transitional or additional article "5510 Geçici 6", "4857 Ek 3", a
+# genelge section "2018/38 m.K3-2", "2020/8 m.2.5".
+_SPECIAL = re.compile(r"(?i:(?P<kind>geçici|ek))\s+(?P<number>\d+)")
+# A clause after a slash: a Roman numeral or a lowercase letter ("25/II-g", "14/1-5"); a single
+# uppercase letter other than a Roman numeral is part of the article ("18/A").
+_ARTICLE_SUFFIX = re.compile(r"(?P<article>\d+)(?:/(?P<suffix>[^/\s]+))?")
+
+
+def _article_key(number: str, article: str) -> str | None:
+    special = _SPECIAL.fullmatch(article.strip())
+    if special is not None:
+        return f"{number} {special['kind'].capitalize()} {special['number']}"
+    found = _ARTICLE_SUFFIX.fullmatch(article.strip())
+    if found is None:
+        return None
+    suffix = found["suffix"]
+    if suffix and len(suffix) == 1 and suffix.isupper() and suffix not in ("I", "V", "X"):
+        return f"{number} m.{found['article']}/{suffix}"
+    return f"{number} m.{found['article']}"
+
+
+def manifest_key(ref: str) -> str | None:
+    """The manifest künye of a template künye: the article without its paragraph ("4857 m.18/1"
+    -> "4857 m.18"), "5510 m.Geçici 6" -> "5510 Geçici 6", a genelge section as written. None for
+    what the manifest does not list by künye: a whole genelge ("2020/8"), a decision, free text."""
+    if (article := statute_article(ref)) is not None:
+        return _article_key(article.number, article.article)
+    section = admin_act_section(ref)
+    if section is None or section.section is None:
+        return None
+    if section.section[0].isdigit() or section.section[0] == "K":
+        return f"{section.act} m.{section.section}"
+    return f"{section.act} {section.section}"
+
+
+_LAW_IN_TEXT = r"(?<![\d/.,])(?P<law>\d{3,4})(?![\d/.,])"
+_STATUTE_IN_TEXT = re.compile(
+    _LAW_IN_TEXT
+    + r"\s+(?:(?P<k1>(?i:geçici|ek))\s+m\.\s?(?P<n1>\d+)"
+    + r"|m\.\s?(?P<k2>(?i:geçici|ek))\s+(?P<n2>\d+)"
+    + r"|m\.\s?(?P<article>\d+)(?:-(?P<to>\d+)(?![\d./-]))?(?:/(?P<suffix>[A-ZÇĞİÖŞÜ])(?!\w))?)"
+)
+_ADMIN_IN_TEXT = re.compile(
+    r"(?<![\d/.])(?P<act>20\d{2}/\d{1,3})(?![\d/])\s+(?:m\.\s?)?"
+    r"(?P<section>K\d[\w.-]*[^\W_]|\d+(?:\.\d+)+)"
+)
+
+
+def kunyes_in_text(text: str) -> list[str]:
+    """The statute articles and genelge sections a template text names by künye, as manifest
+    künye ("4857 m.17", "1475 m.14/1" -> "1475 m.14", "5510 Geçici m.6" -> "5510 Geçici 6",
+    "2018/38 K2-B3-7" -> "2018/38 m.K2-B3-7"), in order, without repeats. An article range
+    ("4857 m.18-21") names each article of it. Deterministic and narrow: an article without its
+    law number ("m.50") or a whole act ("2018/38 sayılı genelge") is not a künye here."""
+    found: list[tuple[int, str]] = []
+    for m in _STATUTE_IN_TEXT.finditer(text):
+        law = m["law"]
+        if 1900 <= int(law) < 2100:  # a year, not a law number
+            continue
+        if (kind := m["k1"] or m["k2"]) is not None:
+            found.append((m.start(), f"{law} {kind.capitalize()} {m['n1'] or m['n2']}"))
+            continue
+        first = int(m["article"])
+        last = int(m["to"]) if m["to"] and int(m["to"]) > first else first
+        suffix = m["suffix"]
+        for n in range(first, last + 1):
+            if suffix and suffix not in ("I", "V", "X") and last == first:
+                found.append((m.start(), f"{law} m.{n}/{suffix}"))
+            else:
+                found.append((m.start(), f"{law} m.{n}"))
+    for m in _ADMIN_IN_TEXT.finditer(text):
+        found.append((m.start(), f"{m['act']} m.{m['section']}"))
+    keys: list[str] = []
+    for _, key in sorted(found, key=lambda item: item[0]):
+        if key not in keys:
+            keys.append(key)
+    return keys
