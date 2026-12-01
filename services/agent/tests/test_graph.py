@@ -2152,10 +2152,44 @@ async def test_the_ask_guard_fills_a_stated_fact_and_asks_only_what_is_still_mis
         "kisaltma",
     ]
     # The user's words stay out of the trace (KVKK md.31): key, value and the quote's length.
-    assert trace["filled"] == [{"key": "isci_sayisi", "value": "30 veya fazla", "quote_chars": 7}]
+    assert trace["filled"] == [
+        {"key": "isci_sayisi", "value": "30 veya fazla", "quote_chars": 7, "from": "model"}
+    ]
     assert "45 işçi" not in json.dumps(trace, ensure_ascii=False)
     assert trace["rejected"] == [{"key": "sozlesme_turu", "reason": "quote_not_in_message"}]
     assert "isci_sayisi" not in _node_outputs(caplog)["node intake"]["unknown_critical"]
+
+
+async def test_a_date_written_in_the_guard_s_quote_is_not_asked_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Task 26e: the model's value has day and month swapped; the quote holds the user's date."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    question = "Fesih bildirimi 3.10.2026 tarihinde elime ulaştı. İşe iade davası açabilir miyim?"
+    guard = {
+        "answers": [
+            {
+                "key": "bildirim_tarihi",
+                "status": "stated",
+                "value": "2026-03-10",
+                "quote": "3.10.2026 tarihinde elime ulaştı",
+            }
+        ]
+    }
+    graph = make_graph(Script(ask_guard=guard))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=question))
+
+    asked = {q.fact_key for q in only(events, ClarificationEvent).clarification.questions}
+    assert "bildirim_tarihi" not in asked
+    out = _node_outputs(caplog)["node intake"]
+    assert out["event_date"] == date(2026, 10, 3)
+    assert out["ask_guard"]["filled"] == [
+        {"key": "bildirim_tarihi", "value": "2026-10-03", "quote_chars": 32, "from": "quote"}
+    ]
+    assert out["ask_guard"]["rejected"] == []
 
 
 async def test_when_the_ask_guard_finds_every_fact_the_turn_goes_on_without_a_question() -> None:

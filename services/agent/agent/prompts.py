@@ -2,8 +2,9 @@
 project's (formal register, nothing cited that was not read, no calculation by the model)."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
+from agent.gate import cite_list
 from agent.sources import ReadSource
 from agent.topics import GENERAL, Topic
 from hukuk_models.chat import AskedAspect, CaseFacts, HoldingRow, QuestionType
@@ -257,10 +258,12 @@ def aspect_block(asked_aspects: Sequence[AskedAspect]) -> str:
     return "\n".join(lines)
 
 
-def must_cite_block(refs: Sequence[str]) -> str:
+def must_cite_block(refs: Sequence[str], groups: Mapping[str, str] | None = None) -> str:
+    """`groups`: künye to group, one of a group being enough ("4857 m.24 veya 4857 m.25")."""
     return (
-        f"Atfı zorunlu kaynaklar (okunmuştur): {', '.join(refs)}. Her birinin soruya ilişkin "
-        "hükmünü bir noktada veya dalda kaynaktan birebir alıntıyla göster."
+        f"Atfı zorunlu kaynaklar (okunmuştur): {cite_list(refs, groups or {})}. Her birinin "
+        '("veya" ile bağlananlardan birinin) soruya ilişkin hükmünü bir noktada veya dalda '
+        "kaynaktan birebir alıntıyla göster."
     )
 
 
@@ -390,6 +393,7 @@ def draft_prompt(
     asked_aspects: Sequence[AskedAspect] = (),
     status_order: bool = False,
     must_cite: Sequence[str] = (),
+    cite_groups: Mapping[str, str] | None = None,
 ) -> str:
     """The draft prompt. Task 26d: the answer skeleton of `asked_aspects`, the status order when
     the insurance history calls for it (`status_order`), the sources it must cite."""
@@ -421,7 +425,7 @@ def draft_prompt(
     if status_order:
         parts.append(STATUS_ORDER)
     if must_cite:
-        parts.append(must_cite_block(must_cite))
+        parts.append(must_cite_block(must_cite, cite_groups))
     if unread:
         parts.append("Okunamayan kaynaklar (bunlara dayanma): " + ", ".join(unread))
     if feedback:

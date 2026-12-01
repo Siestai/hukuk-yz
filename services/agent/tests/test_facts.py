@@ -935,7 +935,12 @@ def test_the_guard_fills_a_fact_the_message_states_with_a_verbatim_quote() -> No
     assert statuses(result.facts)["isci_sayisi"] == "known"
     assert next(f for f in result.facts.facts if f.key == "isci_sayisi").value == "30 veya fazla"
     assert result.filled == [
-        {"key": "isci_sayisi", "value": "30 veya fazla", "quote": "45 işçi çalışıyor"}
+        {
+            "key": "isci_sayisi",
+            "value": "30 veya fazla",
+            "quote": "45 işçi çalışıyor",
+            "from": "model",
+        }
     ]
     assert result.rejected == []
     assert "isci_sayisi" not in critical_unknown(TOPIC, result.facts)
@@ -951,30 +956,51 @@ def test_the_guard_fills_a_date_and_it_becomes_the_event_date() -> None:
 
 
 @pytest.mark.parametrize(
-    ("answer", "reason"),
+    ("answer", "rejected"),
     [
-        (stated("isci_sayisi", "gte_30", "50 işçi çalışıyor"), "quote_not_in_message"),
-        (stated("isci_sayisi", "gte_30", None), "no_quote"),
-        (stated("isci_sayisi", "gte_30", "  "), "no_quote"),
-        (stated("isci_sayisi", None, "45 işçi"), "no_value"),
-        (stated("isci_sayisi", "çok", "45 işçi"), "not_an_option"),
-        (stated("bildirim_tarihi", "geçen ay", "45 işçi"), "not_a_date"),
+        (
+            stated("isci_sayisi", "gte_30", "50 işçi çalışıyor"),
+            {"reason": "quote_not_in_message"},
+        ),
+        (stated("isci_sayisi", "gte_30", None), {"reason": "no_quote"}),
+        (stated("isci_sayisi", "gte_30", "  "), {"reason": "no_quote"}),
+        (stated("isci_sayisi", None, "45 işçi"), {"reason": "no_value"}),
+        (stated("isci_sayisi", "çok", "45 işçi"), {"reason": "not_an_option"}),
+        (
+            stated("bildirim_tarihi", "geçen ay", "45 işçi"),
+            {"reason": "not_a_date", "value_shape": "a a"},
+        ),
+        # A date fact without a value and without a date in its quote has nothing to fill.
+        (stated("bildirim_tarihi", None, "45 işçi"), {"reason": "no_value"}),
+        (stated("bildirim_tarihi", None, None), {"reason": "no_value"}),
         # A fact that was not about to be asked is not the guard's to fill.
-        (stated("kidem", "5 ay", "45 işçi"), "not_asked"),
+        (stated("kidem", "5 ay", "45 işçi"), {"reason": "not_asked"}),
     ],
 )
 def test_the_guard_fills_nothing_without_a_quote_in_the_message_or_a_fitting_value(
-    answer: GuardFact, reason: str
+    answer: GuardFact, rejected: dict[str, str]
 ) -> None:
     message = "İşyerimizde 45 işçi çalışıyor. İşe iade davası açılabilir mi?"
 
     result = _guard(message, answer)
 
     assert result.filled == []
-    assert result.rejected == [{"key": answer.key, "reason": reason}]
+    assert result.rejected == [{"key": answer.key, **rejected}]
     assert critical_unknown(TOPIC, result.facts) == critical_unknown(
         TOPIC, build(TOPIC, intake(), None, message)
     )
+
+
+def test_a_date_fact_without_a_model_value_takes_its_date_from_the_quote() -> None:
+    message = "Fesih bildirimi 3.10.2026 tarihinde elime ulaştı, dava açabilir miyim?"
+
+    result = _guard(message, stated("bildirim_tarihi", None, "3.10.2026 tarihinde"))
+    blank = _guard(message, stated("bildirim_tarihi", "  ", "3.10.2026 tarihinde"))
+
+    for guarded in (result, blank):
+        assert guarded.rejected == []
+        assert [(f["key"], f["from"]) for f in guarded.filled] == [("bildirim_tarihi", "quote")]
+        assert guarded.facts.event_date == date(2026, 10, 3)
 
 
 def test_the_guard_never_takes_a_start_date_or_a_future_date_as_the_event_date() -> None:
@@ -988,7 +1014,9 @@ def test_the_guard_never_takes_a_start_date_or_a_future_date_as_the_event_date()
 
     for guarded in (result, future):
         assert guarded.filled == []
-        assert guarded.rejected == [{"key": "bildirim_tarihi", "reason": "date_rule"}]
+        assert [r["reason"] for r in guarded.rejected] == ["date_rule"]
+        assert guarded.rejected[0]["value_shape"] == "yyyy-mm-dd"
+        assert guarded.rejected[0]["from"] == "quote"
         assert guarded.facts.event_date is None
         assert "bildirim_tarihi" in critical_unknown(TOPIC, guarded.facts)
 
@@ -1007,6 +1035,136 @@ def test_what_the_guard_does_not_find_stated_is_still_asked() -> None:
     clarification = clarification_for(TOPIC, result.facts, {})
     assert clarification is not None
     assert "isci_sayisi" not in {q.fact_key for q in clarification.questions}
+
+
+# Task 26e: a date fact takes its date from the verbatim quote, not from the model's value.
+
+DATE_MESSAGE = "Fesih bildirimi {} tarihinde elime ulaştı, dava açabilir miyim?"
+
+
+def test_the_quote_s_date_wins_over_a_model_value_with_day_and_month_swapped() -> None:
+    message = DATE_MESSAGE.format("3.10.2026")
+
+    result = _guard(message, stated("bildirim_tarihi", "2026-03-10", "3.10.2026 tarihinde"))
+
+    assert result.facts.event_date == date(2026, 10, 3)
+    assert result.filled == [
+        {
+            "key": "bildirim_tarihi",
+            "value": "2026-10-03",
+            "quote": "3.10.2026 tarihinde",
+            "from": "quote",
+        }
+    ]
+    assert result.rejected == []
+    assert "bildirim_tarihi" not in critical_unknown(TOPIC, result.facts)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "3.10.2026",
+        "03.10.2026",
+        "3/10/2026",
+        "3-10-2026",
+        "2026-10-03",
+        "3 Ekim 2026",
+        "03 ekim 2026",
+    ],
+)
+def test_the_quote_s_date_is_read_in_each_spelling_users_write(written: str) -> None:
+    message = DATE_MESSAGE.format(written)
+
+    result = _guard(message, stated("bildirim_tarihi", "10.03.2026", f"{written} tarihinde"))
+
+    assert result.facts.event_date == date(2026, 10, 3)
+    assert [(f["key"], f["from"]) for f in result.filled] == [("bildirim_tarihi", "quote")]
+
+
+def test_a_quote_without_a_date_keeps_the_model_value_and_its_rules() -> None:
+    message = "Fesih bildirimi 3.10.2026 günü, işyerinde elden verildi; dava açabilir miyim?"
+
+    kept = _guard(message, stated("bildirim_tarihi", "2026-10-03", "işyerinde elden verildi"))
+    swapped = _guard(message, stated("bildirim_tarihi", "2026-03-10", "işyerinde elden verildi"))
+
+    assert kept.facts.event_date == date(2026, 10, 3)
+    assert [(f["key"], f["from"]) for f in kept.filled] == [("bildirim_tarihi", "model")]
+    # Without a date in the quote the model's value is checked as before: not in the message.
+    assert swapped.filled == []
+    assert swapped.rejected == [
+        {
+            "key": "bildirim_tarihi",
+            "reason": "date_rule",
+            "from": "model",
+            "value_shape": "yyyy-mm-dd",
+        }
+    ]
+
+
+def test_a_quote_with_two_dates_is_not_guessed_between() -> None:
+    message = "İşe 1.3.2020 tarihinde girdim, 3.10.2026 tarihinde fesih bildirimi geldi."
+
+    result = _guard(
+        message,
+        stated("bildirim_tarihi", "2026-10-03", "1.3.2020 tarihinde girdim, 3.10.2026 tarihinde"),
+    )
+
+    assert result.filled == []
+    assert result.rejected == [
+        {"key": "bildirim_tarihi", "reason": "ambiguous_quote_date", "value_shape": "yyyy-mm-dd"}
+    ]
+    assert result.facts.event_date is None
+
+
+def test_a_quote_s_date_counts_only_when_the_quote_is_in_the_message() -> None:
+    message = DATE_MESSAGE.format("3.10.2026")
+
+    result = _guard(message, stated("bildirim_tarihi", "2026-10-03", "4.10.2026 tarihinde"))
+
+    assert result.filled == []
+    assert [r["reason"] for r in result.rejected] == ["quote_not_in_message"]
+
+
+def test_a_future_date_in_the_quote_is_still_refused_by_the_date_rule() -> None:
+    message = DATE_MESSAGE.format("5.11.2026")
+
+    result = _guard(message, stated("bildirim_tarihi", "2026-05-11", "5.11.2026 tarihinde"))
+
+    assert result.filled == []
+    assert [(r["reason"], r["from"]) for r in result.rejected] == [("date_rule", "quote")]
+    assert result.facts.event_date is None
+
+
+def test_a_refused_date_is_traced_by_its_form_never_its_digits() -> None:
+    message = "İşyerimizde 45 işçi çalışıyor. İşe iade davası açılabilir mi?"
+
+    result = _guard(
+        message,
+        stated("bildirim_tarihi", "15.07.2026", "45 işçi"),
+        stated("bildirim_tarihi", "2026-07-15", "45 işçi çalışıyor"),
+    )
+
+    shapes = [r["value_shape"] for r in result.rejected]
+    assert shapes == ["dd.mm.yyyy", "yyyy-mm-dd"]
+    assert not any(ch.isdigit() for r in result.rejected for v in r.values() for ch in v)
+
+
+def test_the_first_insurance_date_is_taken_from_the_quote_not_the_swapped_value() -> None:
+    asked = ["ilk_sigortalilik_tarihi"]
+    facts = old_age()
+    result = guard_fill(
+        OLD_AGE,
+        IntakeOutput(topic=OLD_AGE.id, title="Emeklilik", facts=[]),
+        facts,
+        None,
+        [stated("ilk_sigortalilik_tarihi", "2008-01-02", "1.2.2008 tarihinde ssk lı olarak")],
+        asked,
+        question=IB001_TEXT,
+        today=TODAY,
+    )
+
+    assert value(result.facts, "ilk_sigortalilik_tarihi") == "2008-02-01"
+    assert [f["from"] for f in result.filled] == ["quote"]
 
 
 # Task 26d: the insurance history and the status determination.

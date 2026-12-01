@@ -30,6 +30,12 @@ DEFAULT_QUOTAS: dict[CitationCategory, int] = {
 }
 
 
+class CiteRef(SourceRef):
+    """A source the answer must cite; one of a `group` is enough (`MustRead.cite_group`)."""
+
+    group: str | None = None
+
+
 class Plan(BaseModel):
     # The date whose law applies (md. 4): the event date, or today when it is not known.
     as_of: date
@@ -37,7 +43,7 @@ class Plan(BaseModel):
     must_read: list[SourceRef]
     # Those of the template's must_read the answer must cite (task 26d, `MustRead.cite`): in a
     # branch the facts are known to be in (or common); the draft node keeps the ones read.
-    must_cite: list[SourceRef] = []
+    must_cite: list[CiteRef] = []
     # The free searches, in this order (task 26c): the question, the intake's legal-language
     # queries, the template's queries of the branch; each once.
     queries: list[str]
@@ -140,9 +146,9 @@ def make_plan(
             question,
         ),
         must_cite=[
-            SourceRef(ref=r.ref, category=r.category)
+            CiteRef(ref=r.ref, category=r.category, group=r.cite_group)
             for r in topic.must_read
-            if r.cite and holds_known(topic, facts, r.when)
+            if r.cite and holds_known(topic, facts, r.when if r.cite_when is None else r.cite_when)
         ],
         queries=queries,
         model_queries=[q for q in queries if _key(q) in model],

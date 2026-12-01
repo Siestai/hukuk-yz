@@ -364,8 +364,9 @@ async def _question_sources(
 
 
 class Guarded(NamedTuple):
-    """The facts after the ask guard, and its trace: `checked`, `filled` (key, value, quote length),
-    `rejected` (key, reason), or the `error` that left the questions as they were."""
+    """The facts after the ask guard, and its trace: `checked`, `filled` (key, value, quote length,
+    `from` model or quote), `rejected` (key, reason; a date's `value_shape`), or the `error` that
+    left the questions as they were."""
 
     facts: CaseFacts
     trace: dict[str, Any]
@@ -504,7 +505,12 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         )
         # The user's own words stay out of the trace (KVKK md.31): only the quote's length.
         filled = [
-            {"key": f["key"], "value": f["value"], "quote_chars": len(f["quote"])}
+            {
+                "key": f["key"],
+                "value": f["value"],
+                "quote_chars": len(f["quote"]),
+                "from": f["from"],
+            }
             for f in result.filled
         ]
         return Guarded(result.facts, {**trace_out, "filled": filled, "rejected": result.rejected})
@@ -789,6 +795,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             for r in made.must_cite
             if r.ref not in state["unread"] and any(covers(s.ref, r.ref) for s in read)
         ]
+        # Of a group (task 26e), one cited is enough.
+        cite_groups = {r.ref: r.group for r in made.must_cite if r.group}
         order = status_order(topic, facts)
         async with trace().node("draft", {"rows": len(rows), "sources": len(read)}) as rec:
             _step("draft")
@@ -826,6 +834,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                             asked_aspects=aspects,
                             status_order=bool(order),
                             must_cite=must_cite,
+                            cite_groups=cite_groups,
                         ),
                     )
                     if forms := progressive_in(output):
@@ -859,6 +868,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     question_type=question_type,
                     asked_aspects=aspects,
                     must_cite=must_cite,
+                    cite_groups=cite_groups,
                 )
                 drops.citations += result.drops.citations
                 drops.points += result.drops.points

@@ -28,6 +28,9 @@
 # - Takma adlar sorulan dalı adlandırır, kişiyi ya da geçmişi değil: "kıdemli" ve geçmişteki
 #   askerlik ("askerliğimi yaptım") dal seçmez. "Kıdem ve ihbar" iki dalı birden adlandırır,
 #   olgu bilinmiyor kalır.
+# Görev 26e: ihbar dalında 4857 m.24 / m.25 (haklı fesih: ihbar tazminatı doğmaz) atfı zorunlu,
+# ikisinden biri yeter (cite_group: fesih_hakli_neden); kıdem dalında zorunlu değil. Uzman sorusu
+# olarak teyit bekler (decisions.md, 26e).
 id: kidem_ihbar
 domain: is_hukuku
 title: Kıdem ve ihbar tazminatı
@@ -190,8 +193,18 @@ event_date_fact: fesih_tarihi
 must_read:
   - {ref: "1475 m.14", category: statute, when: {soru_konusu: [kidem_hakki, esas_ucret, askerlik, unknown]}}
   - {ref: "4857 m.17", category: statute, when: {soru_konusu: [ihbar, esas_ucret, unknown]}}
-  - {ref: "4857 m.24", category: statute, when: {soru_konusu: [kidem_hakki, ihbar, unknown]}}
-  - {ref: "4857 m.25", category: statute, when: {soru_konusu: [kidem_hakki, ihbar, unknown]}}
+  - ref: "4857 m.24"
+    category: statute
+    when: {soru_konusu: [kidem_hakki, ihbar, unknown]}
+    cite: true
+    cite_when: {soru_konusu: [ihbar]}
+    cite_group: fesih_hakli_neden
+  - ref: "4857 m.25"
+    category: statute
+    when: {soru_konusu: [kidem_hakki, ihbar, unknown]}
+    cite: true
+    cite_when: {soru_konusu: [ihbar]}
+    cite_group: fesih_hakli_neden
   - ref: "5510 m.28"
     category: statute
     when: {soru_konusu: [kidem_hakki, unknown], fesih_nedeni: [isci_emeklilik, unknown]}

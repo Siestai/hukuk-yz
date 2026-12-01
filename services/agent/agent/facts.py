@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from agent.llm_schemas import GuardFact, IntakeFact, IntakeOutput
 from agent.topics import (
+    MONTHS,
     SEVERAL_YES,
     UNKNOWN,
     Option,
@@ -20,6 +21,7 @@ from agent.topics import (
     Topic,
     TopicFact,
     alias_form,
+    dates_in,
     parse_date,
 )
 from hukuk_models.chat import (
@@ -76,9 +78,6 @@ def _extracted(fact: TopicFact, extracted: IntakeOutput) -> Fact | None:
     return Fact(key=fact.key, label=fact.label, value=value, status=status)
 
 
-_MONTHS = "ocak şubat mart nisan mayıs haziran temmuz ağustos eylül ekim kasım aralık".split()
-
-
 def stated_in(day: date, question: str) -> bool:
     """The question names `day`: "3.10.2026", "03/10/2026", "2026-10-03" or "3 Ekim 2026"."""
     text = _norm(question)
@@ -87,7 +86,7 @@ def stated_in(day: date, question: str) -> bool:
     patterns = (
         rf"(?<!\d){day_no}\s*[./-]\s*{month_no}\s*[./-]\s*{year}(?!\d)",
         rf"(?<!\d){year}-{month_no}-{day_no}(?!\d)",
-        rf"(?<!\d){day_no}\s+{_MONTHS[day.month - 1]}\s+{year}(?!\d)",
+        rf"(?<!\d){day_no}\s+{MONTHS[day.month - 1]}\s+{year}(?!\d)",
     )
     return any(re.search(p, text) for p in patterns)
 
@@ -120,7 +119,7 @@ def _date_spans(day: date, question: str) -> list[tuple[int, int]]:
     patterns = (
         rf"(?<!\d){day_no}\s*[./-]\s*{month_no}\s*[./-]\s*{day.year}(?!\d)",
         rf"(?<!\d){day.year}-{month_no}-{day_no}(?!\d)",
-        rf"(?<!\d){day_no}\s+{_MONTHS[day.month - 1]}\s+{day.year}(?!\d)",
+        rf"(?<!\d){day_no}\s+{MONTHS[day.month - 1]}\s+{day.year}(?!\d)",
     )
     return [m.span() for p in patterns for m in re.finditer(p, text)]
 
@@ -421,6 +420,24 @@ def _guard_fact(tf: TopicFact, value: str) -> tuple[IntakeFact | None, str]:
     return IntakeFact(key=tf.key, value=value, status="known"), ""
 
 
+def value_shape(value: str) -> str:
+    """The form of a date value with no date in it, for the trace (KVKK md.31): a four-digit
+    run as "yyyy", the others as "d" and "m" in the order the form puts them (ISO: month first),
+    then "n"; words as "a". "1.2.2008": "d.m.yyyy"; "2008-02-01": "yyyy-mm-dd"."""
+    runs = re.findall(r"\d+|[^\W\d_]+|[\W_]", value.strip())
+    numbers = [r for r in runs if r.isdigit()]
+    # Day first, as the user writes it; month first after a leading year (ISO).
+    order = ["m", "d"] if numbers and len(numbers[0]) == 4 else ["d", "m"]
+    shape = []
+    for run in runs:
+        if run.isdigit():
+            placeholder = "y" if len(run) == 4 else order.pop(0) if order else "n"
+            shape.append(placeholder * len(run))
+        else:
+            shape.append("a" if run[0].isalpha() else run)
+    return "".join(shape)[:24]
+
+
 def guard_fill(
     topic: Topic,
     extracted: IntakeOutput,
@@ -434,12 +451,15 @@ def guard_fill(
 ) -> GuardResult:
     """The facts of `asked` the ask guard found stated in `question` (task 26c), filled only when
     its quote is in the message word for word (case and spacing aside) and its value fits the
-    fact: an option of a choice, a date (or a no-date option) of a date fact. The facts are then
-    built again by `build_facts`, whose date rules hold unchanged: a date not written in the
-    message, a future date, or an event date that is a start date stays unknown. `facts`: the
-    facts built from `extracted` and `previous`, returned as they are when nothing is filled."""
+    fact: an option of a choice, a date (or a no-date option) of a date fact. A date fact takes
+    its date from the quote when the quote holds exactly one (task 26e: the model's own value may
+    be the date misread, day and month swapped); two dates in the quote are not guessed between.
+    The facts are then built again by `build_facts`, whose date rules hold unchanged: a date not
+    written in the message, a future date, or an event date that is a start date stays unknown.
+    `facts`: the facts built from `extracted` and `previous`, returned as they are when nothing
+    is filled. The trace has no date: a refused date's form only (`value_shape`)."""
     text = _norm(question)
-    candidates: list[tuple[IntakeFact, str]] = []
+    candidates: list[tuple[IntakeFact, str, str, str]] = []
     rejected = []
     for answer in answers:
         if answer.status != "stated":
@@ -447,35 +467,55 @@ def guard_fill(
         tf = topic.fact(answer.key)
         value = (answer.value or "").strip()
         quote = _norm(answer.quote or "")
-        reason = ""
+        is_date = tf is not None and tf.question is not None and tf.question.kind == "date"
+        source, reason = "model", ""
         if answer.key not in asked or tf is None or tf.question is None:
             reason = "not_asked"
-        elif not value:
+        elif not value and not (is_date and quote):
             reason = "no_value"
         elif not quote:
             reason = "no_quote"
         elif quote not in text:
             reason = "quote_not_in_message"
+        elif is_date and (not value or _matching_option(tf, value) is None):
+            # A date fact with no value of the model's may still have its date in the quote.
+            quoted = dates_in(quote)
+            if len(quoted) > 1:
+                reason = "ambiguous_quote_date"
+            elif quoted:
+                source = "quote"
+            elif not value:
+                reason = "no_value"
+        shape = {"value_shape": value_shape(value)} if is_date and value else {}
         if reason:
-            rejected.append({"key": answer.key, "reason": reason})
+            rejected.append({"key": answer.key, "reason": reason, **shape})
             continue
         assert tf is not None
-        fact, reason = _guard_fact(tf, value)
+        quoted_value = dates_in(quote)[0].isoformat() if source == "quote" else value
+        fact, reason = _guard_fact(tf, quoted_value)
         if fact is None:
-            rejected.append({"key": answer.key, "reason": reason})
+            rejected.append({"key": answer.key, "reason": reason, **shape})
             continue
-        candidates.append((fact, answer.quote or ""))
+        candidates.append((fact, answer.quote or "", source, shape.get("value_shape", "")))
     if not candidates:
         return GuardResult(extracted, facts, [], rejected)
-    guarded = with_facts(extracted, [f for f, _ in candidates])
+    guarded = with_facts(extracted, [f for f, *_ in candidates])
     facts = build_facts(topic, guarded, previous, question=question, today=today)
     by_key = {f.key: f for f in facts.facts}
     filled = []
-    for fact, quote in candidates:
+    for fact, quote, source, shape_of in candidates:
         if by_key[fact.key].status == "unknown":
-            rejected.append({"key": fact.key, "reason": "date_rule"})
+            shape = {"value_shape": shape_of} if shape_of else {}
+            rejected.append({"key": fact.key, "reason": "date_rule", "from": source, **shape})
         else:
-            filled.append({"key": fact.key, "value": by_key[fact.key].value or "", "quote": quote})
+            filled.append(
+                {
+                    "key": fact.key,
+                    "value": by_key[fact.key].value or "",
+                    "quote": quote,
+                    "from": source,
+                }
+            )
     return GuardResult(guarded, facts, filled, rejected)
 
 

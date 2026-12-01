@@ -14,9 +14,11 @@ from agent.gate import (
     GateResult,
     case_framed,
     check_draft,
+    cite_sets,
     cited_by_status,
     not_answered,
     progressive_in,
+    uncited_required,
 )
 from agent.holding import verify_rows
 from agent.llm_schemas import DraftOutput, HoldingDraft, IntakeOutput, RuleMapDraft
@@ -1141,6 +1143,7 @@ def check_aspects(
     *,
     final: bool = False,
     must_cite: Sequence[str] = (),
+    cite_groups: dict[str, str] | None = None,
 ) -> GateResult:
     return check_draft(
         DraftOutput.model_validate(output),
@@ -1153,6 +1156,7 @@ def check_aspects(
         final=final,
         asked_aspects=aspects,
         must_cite=must_cite,
+        cite_groups=cite_groups,
     )
 
 
@@ -1225,6 +1229,39 @@ def test_a_required_source_cited_at_a_paragraph_counts_and_asks_nothing() -> Non
     result = check_aspects(draft(), [], must_cite=["4857 m.18"])
 
     assert result.answer is not None and result.uncited == [] and result.kept is None
+
+
+# Task 26e: required sources of one group are alternatives; one cited is enough.
+GROUP = {"4857 m.24": "fesih_hakli_neden", "4857 m.25": "fesih_hakli_neden"}
+
+
+def test_a_group_none_of_whose_sources_is_cited_is_corrected_once_then_listed_whole() -> None:
+    refs = ["4857 m.24", "4857 m.25"]
+
+    first = check_aspects(draft(), [], must_cite=refs, cite_groups=GROUP)
+
+    assert first.answer is None and first.issue_counts == {"uncited_required": 1}
+    assert any("4857 m.24 veya 4857 m.25" in i for i in first.issues)
+    assert first.kept is not None and first.uncited == refs
+
+    last = check_aspects(draft(), [], must_cite=refs, cite_groups=GROUP, final=True)
+    assert last.answer is not None and last.issues == []
+    assert last.uncited == refs
+
+
+def test_one_cited_source_of_a_group_satisfies_the_group() -> None:
+    groups = {"4857 m.18": "g", "5510 m.11": "g"}
+
+    result = check_aspects(draft(), [], must_cite=["4857 m.18", "5510 m.11"], cite_groups=groups)
+
+    assert result.answer is not None and result.uncited == [] and result.kept is None
+
+
+def test_uncited_required_keeps_lone_sources_apart_from_groups() -> None:
+    refs = ["4857 m.17", "4857 m.24", "4857 m.25"]
+
+    assert uncited_required(refs, [], GROUP) == refs
+    assert cite_sets(refs, GROUP) == [["4857 m.17"], ["4857 m.24", "4857 m.25"]]
 
 
 def test_an_answer_refused_for_a_hard_issue_keeps_nothing() -> None:

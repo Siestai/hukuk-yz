@@ -245,5 +245,33 @@ def test_a_required_citation_is_demanded_in_its_known_branch_only() -> None:
     assert [r.ref for r in other.must_cite] == ["5510 m.102"]
 
 
+def _subject(value: str | None) -> CaseFacts:
+    topic = get_topic("kidem_ihbar")
+    fact = topic.fact("soru_konusu")
+    assert fact is not None
+    label = next((o.label for o in fact.choices if o.value == value), None)
+    status = "known" if label else "unknown"
+    return CaseFacts(
+        title="Kıdem", facts=[Fact(key="soru_konusu", label=fact.label, value=label, status=status)]
+    )
+
+
+def test_a_branch_scoped_citation_is_demanded_in_the_known_cite_when_branch_only() -> None:
+    topic = get_topic("kidem_ihbar")
+
+    ihbar = make_plan(topic, "İhbar tazminatı", _subject("ihbar"), TODAY)
+    kidem = make_plan(topic, "Kıdem tazminatı", _subject("kidem_hakki"), TODAY)
+    unknown = make_plan(topic, "Tazminat", _subject(None), TODAY)
+
+    assert [(r.ref, r.group) for r in ihbar.must_cite] == [
+        ("4857 m.24", "fesih_hakli_neden"),
+        ("4857 m.25", "fesih_hakli_neden"),
+    ]
+    # Read in the kıdem branch and while the branch is unknown, but not demanded there (task 26e).
+    for plan in (kidem, unknown):
+        assert {"4857 m.24", "4857 m.25"} <= {r.ref for r in plan.must_read}
+        assert plan.must_cite == []
+
+
 def test_a_template_without_required_citations_demands_none() -> None:
     assert make_plan(get_topic("ise_iade"), "İşe iade", EMPTY, TODAY).must_cite == []
