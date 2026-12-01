@@ -263,6 +263,7 @@ def verify_rows(
                 citation=cited,
                 fact_value=fact_value,
                 result=result,
+                aspect=row.aspect,
             )
         )
     return Verified(rows, dict(dropped), subs_dropped, dropped_rows)

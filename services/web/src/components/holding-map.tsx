@@ -1,6 +1,16 @@
 "use client";
 
-import { Card, cn, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@hukuk/ui";
+import {
+    Badge,
+    Card,
+    cn,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@hukuk/ui";
 import { useTranslations } from "next-intl";
 
 import type { CitationRef, HoldingRow } from "@/lib/chat-types";
@@ -27,7 +37,33 @@ function useRows(rows: HoldingRow[]) {
         symbol: t(`symbols.${row.result}`),
         label: t(`results.${row.result}`),
         tone: TONE[row.result],
+        // Task 26d: a step to use the right, not a condition of it; other aspects need no label.
+        procedure: row.aspect === "usul",
     }));
+}
+
+type Item = ReturnType<typeof useRows>[number];
+
+/**
+ * The condition, with a small "usul" label on a row of the procedure. Screen readers and the hover
+ * title get the full meaning ("Usul adımı (hak kazanma koşulu değil)"), not the bare word.
+ */
+function Condition({ item }: { item: Item }) {
+    const t = useTranslations("chat.holding");
+    return (
+        <p className="wrap-anywhere text-ink">
+            {item.condition}
+            {item.procedure ? (
+                <>
+                    {" "}
+                    <Badge variant="outline" title={t("aspects.usulDescription")}>
+                        <span aria-hidden="true">{t("aspects.usul")}</span>
+                        <span className="sr-only">{t("aspects.usulDescription")}</span>
+                    </Badge>
+                </>
+            ) : null}
+        </p>
+    );
 }
 
 /**
@@ -37,6 +73,9 @@ function useRows(rows: HoldingRow[]) {
  *
  * `general` (the answer to a bilgi question, task 26b): "Kanundaki koşullar", the conditions and
  * their sources only; no case is judged, so there is no "Olayda" and no "Sonuç".
+ *
+ * A row of the procedure (`aspect` "usul", task 26d) carries a small "usul" label; a row stored
+ * before the aspect (no `aspect`) renders as before.
  */
 export function HoldingMap({
     rows,
@@ -58,7 +97,7 @@ export function HoldingMap({
                 <ul className="grid grid-cols-1 divide-y divide-line border-t border-line">
                     {items.map((item) => (
                         <li key={item.key} className="grid gap-1 p-4">
-                            <p className="wrap-anywhere text-ink">{item.condition}</p>
+                            <Condition item={item} />
                             <CitationLink citation={item.citation} onOpen={onOpenCitation} />
                         </li>
                     ))}
@@ -82,7 +121,7 @@ export function HoldingMap({
                         {items.map((item) => (
                             <TableRow key={item.key} className="align-top">
                                 <TableCell className="py-3 align-top whitespace-normal">
-                                    <p className="wrap-anywhere text-ink">{item.condition}</p>
+                                    <Condition item={item} />
                                     <CitationLink
                                         citation={item.citation}
                                         onOpen={onOpenCitation}
@@ -105,7 +144,7 @@ export function HoldingMap({
             <ul className="grid grid-cols-1 divide-y divide-line border-t border-line @xl:hidden">
                 {items.map((item) => (
                     <li key={item.key} className="grid gap-1 p-4">
-                        <p className="wrap-anywhere text-ink">{item.condition}</p>
+                        <Condition item={item} />
                         <CitationLink citation={item.citation} onOpen={onOpenCitation} />
                         <p className="flex items-baseline justify-between gap-3 text-sm">
                             <span className="wrap-anywhere text-ink-2">{item.value}</span>

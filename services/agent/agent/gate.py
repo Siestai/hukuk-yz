@@ -10,6 +10,13 @@ sentences of its gerekçe, unless the answer loses its meaning (an informal head
 
 Headline support is structural only: the headline names verified rows that can carry it. Whether
 its words say what those rows say is not checked here (no LLM judge in task 19).
+
+Task 26d adds two rules. A question that asks the conditions of a right and not its procedure
+(`asked_aspects`) may not rest its headline on a `usul` row, nor a point on `usul` row quotes
+alone: the draft is corrected once, then such a point drops and such a headline row is not
+counted. And a source the template requires to be cited (`must_cite`, read and in its branch) is
+cited by a point or a branch: the draft is corrected once, then the answer passes and the trace
+names it (`uncited_required`).
 """
 
 import re
@@ -25,6 +32,7 @@ from agent.sources import (
     ReadSource,
     checked_sub,
     citation,
+    covers,
     kunye_sub,
     locate,
     named_source,
@@ -85,6 +93,9 @@ class GateDrops(BaseModel):
     branches: int = 0
     # The paragraphs of kept citations the text read did not bear out: cited at article level.
     subs: int = 0
+    # Of the last draft (task 26d): the points resting on `usul` rows alone and the `usul` rows
+    # named as the headline's basis, in a question about conditions.
+    usul: int = 0
 
 
 class GateCited(BaseModel):
@@ -111,6 +122,51 @@ class GateResult:
     drops: GateDrops = field(default_factory=GateDrops)
     # Fixed codes only: detailed issues belong in model feedback, never in logs.
     issue_counts: dict[str, int] = field(default_factory=dict)
+    # The required sources the answer does not cite (task 26d); on a passing answer only.
+    uncited: list[str] = field(default_factory=list)
+    # A draft refused for a soft issue alone (`SOFT_ISSUES`) still makes this answer: the one kept
+    # if the corrected draft fails, so that a correction asked for cannot cost the answer.
+    kept: Answer | None = None
+
+
+# The issues a draft is corrected for once and that never cost the answer.
+SOFT_ISSUES = frozenset({"uncited_required"})
+
+
+def usul_rule(asked_aspects: Sequence[str]) -> bool:
+    """The condition/procedure rule (task 26d) holds: the conditions are asked, the procedure
+    is not."""
+    return "kosul" in asked_aspects and "usul" not in asked_aspects
+
+
+def _quote_key(text: str) -> str:
+    return " ".join(text.casefold().split())
+
+
+def _rests_on(cited: CitationRef, row: HoldingRow) -> bool:
+    """`cited` quotes the row's words: the same source, one quote inside the other."""
+    if cited.source_id != row.citation.source_id or not cited.quote:
+        return False
+    a, b = _quote_key(cited.quote), _quote_key(row.condition_quote)
+    return a in b or b in a
+
+
+def usul_only(citations: Sequence[CitationRef], rows: Sequence[HoldingRow]) -> bool:
+    """Every citation quotes a `usul` row and no row of another aspect: the item says nothing but
+    the procedure. A citation that quotes no row is not of the procedure."""
+    if not citations:
+        return False
+    for cited in citations:
+        on = [r for r in rows if _rests_on(cited, r)]
+        if not on or any(r.aspect != "usul" for r in on):
+            return False
+    return True
+
+
+def uncited_required(must_cite: Sequence[str], citations: Iterable[CitationRef]) -> list[str]:
+    """The künyes of `must_cite` that no citation is of (or of a part of)."""
+    refs = [c.ref for c in citations]
+    return [ref for ref in must_cite if not any(covers(r, ref) for r in refs)]
 
 
 def holding_issue(rows: Sequence[HoldingRow]) -> tuple[str, str] | None:
@@ -205,11 +261,12 @@ def _headline_supported(
     rows: Sequence[HoldingRow],
     sources: dict[str, ReadSource],
     applied_on: date,
+    numbers: Sequence[int],
 ) -> bool:
-    """The headline names at least one row; every row it names is one of the holding map and
-    stands on a source that was read and is in force on the date of the law applied; not all of
-    them are inapplicable, and a definite headline names a row that is met or not met."""
-    numbers = draft.headline_rows
+    """The headline names at least one row (`numbers`, of `draft.headline_rows`); every row it
+    names is one of the holding map and stands on a source that was read and is in force on the
+    date of the law applied; not all of them are inapplicable, and a definite headline names a row
+    that is met or not met."""
     if not numbers or any(not 1 <= n <= len(rows) for n in numbers):
         return False
     named = [rows[n - 1] for n in numbers]
@@ -312,6 +369,8 @@ def check_draft(
     unread: Sequence[str] = (),
     final: bool = False,
     question_type: QuestionType = "olay",
+    asked_aspects: Sequence[str] = (),
+    must_cite: Sequence[str] = (),
 ) -> GateResult:
     """The answer of `draft`, or why there is none. `final`: the draft is the last one, made after
     the gate asked for a correction. Its points and branches with a sentence in the "-iyor" form
@@ -323,7 +382,10 @@ def check_draft(
     A `bilgi` question (task 26b) is answered `general`: the rule, no case. Its branches are what
     varies with the case and are optional, no unknown fact must have one, and a headline that
     frames the rule as a case ("somut olayda", "bilinmediğinden") is refused. Everything of md. 25
-    (no citation of a source not read, the quote check) is as for a case."""
+    (no citation of a source not read, the quote check) is as for a case.
+
+    `asked_aspects`: what the question asks (task 26d), for the condition/procedure rule;
+    `must_cite`: the künyes the answer must cite (read, in their branch)."""
     general = question_type == "bilgi"
     sources = {s.source_id: s for s in read}
     drops = GateDrops()
@@ -356,9 +418,35 @@ def check_draft(
             "oluşmaktadır; bunlar düşünce cevap anlamını yitirmektedir",
             len(progressive_forms(lost)),
         )
-    if not blocked and not _headline_supported(draft, rows, sources, applied_on):
+    procedure = usul_rule(asked_aspects)
+    usul_named = [
+        n
+        for n in draft.headline_rows
+        if procedure and 1 <= n <= len(rows) and rows[n - 1].aspect == "usul"
+    ]
+    headline_rows = [n for n in draft.headline_rows if n not in usul_named]
+    if usul_named and final:
+        drops.usul += len(usul_named)
+    elif usul_named:
         reject(
-            "unsupported_headline",
+            "usul_headline",
+            "soru hakkın koşullarını sormaktadır, usulünü sormamaktadır: usul satırı "
+            f"({', '.join(str(n) for n in usul_named)}) başlığın dayanağı (headline_rows) "
+            "olamaz; başlığı koşul satırlarına dayandır.",
+            len(usul_named),
+        )
+    if not blocked and not _headline_supported(
+        draft, rows, sources, applied_on, draft.headline_rows if not final else headline_rows
+    ):
+        # A final headline that falls only because it rested on usul rows is traced apart
+        # (review of 26d), so a live run tells it from a headline with no basis at all.
+        on_usul = (
+            final
+            and bool(usul_named)
+            and _headline_supported(draft, rows, sources, applied_on, draft.headline_rows)
+        )
+        reject(
+            "usul_headline_final" if on_usul else "unsupported_headline",
             "headline_rows, başlığın sonucunu dayandırdığı hüküm haritası satırlarının row "
             "numaralarını içermelidir; her numara verilen bir satıra karşılık gelmelidir, "
             "satırların tamamı uygulanamaz olamaz ve kesin cevapta en az biri met veya "
@@ -377,13 +465,29 @@ def check_draft(
         )
 
     points = []
-    for p in draft.points:
+    usul_points = []
+    for number, p in enumerate(draft.points, start=1):
         dropped = final and _informal([p.text, *(c.used_for for c in p.citations)])
         cited = [] if dropped else _cite(p.citations, sources, applied_on, drops)
+        if procedure and usul_only(cited, rows):
+            if final:
+                drops.usul += 1
+                drops.points += 1
+                continue
+            usul_points.append(number)
         if cited:
             points.append(AnswerPoint(text=p.text, citations=cited))
         else:
             drops.points += 1
+    if usul_points:
+        reject(
+            "usul_point",
+            "soru hakkın koşullarını sormaktadır, usulünü sormamaktadır: şu noktalar yalnız usul "
+            f"satırlarının alıntısına dayanmaktadır: {', '.join(map(str, usul_points))}. "
+            "Usul adımını (istek, başvuru, bildirim, belge, onay, sevk, ilişik kesme) koşul gibi "
+            "yazma; bu noktaları çıkar veya koşul satırlarının alıntısına dayandır.",
+            len(usul_points),
+        )
     if not points:
         reject("no_verified_points", "atıfı doğrulanan nokta kalmamıştır")
     missing_info = []
@@ -457,7 +561,19 @@ def check_draft(
                 "veya atıf uydurma; netleştirme iste veya kaynak yetersizliğini belirt.",
                 len(uncovered),
             )
-    if issues:
+    cited_all = [c for p in points for c in p.citations]
+    uncited = uncited_required(
+        must_cite, cited_all + [c for m in missing_info for c in m.citations]
+    )
+    if uncited and not final:
+        reject(
+            "uncited_required",
+            "şu kaynaklar okunmuştur ve cevapta atıf yapılması zorunludur: "
+            f"{', '.join(uncited)}. Bu kaynağın soruya ilişkin hükmünü bir noktada veya dalda "
+            "kaynaktan birebir alıntıyla göster.",
+            len(uncited),
+        )
+    if issues and not set(issue_counts) <= SOFT_ISSUES:
         return GateResult(None, issues, drops, issue_counts)
 
     try:
@@ -486,7 +602,12 @@ def check_draft(
             drops,
             {"answer_schema": exc.error_count()},
         )
-    return GateResult(_with_unreviewed_note(answer), [], drops)
+    if issues:
+        # Refused for a soft issue alone: corrected once, this answer is kept in case it fails.
+        return GateResult(
+            None, issues, drops, issue_counts, uncited, kept=_with_unreviewed_note(answer)
+        )
+    return GateResult(_with_unreviewed_note(answer), [], drops, uncited=uncited)
 
 
 def not_answered(

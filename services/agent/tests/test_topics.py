@@ -14,7 +14,15 @@ from pydantic import ValidationError
 from agent.facts import alias_picks, build_facts, clarification_for, follow_up
 from agent.kunye import kunyes_in_text, manifest_key
 from agent.llm_schemas import IntakeFact, IntakeOutput
-from agent.topics import GENERAL, TOPICS_DIR, Topic, get_topic, load_topics, parse_date
+from agent.topics import (
+    GENERAL,
+    TOPICS_DIR,
+    StatusRole,
+    Topic,
+    get_topic,
+    load_topics,
+    parse_date,
+)
 from hukuk_models.chat import CaseFacts, QuestionInput
 from hukuk_models.formal_turkish import progressive_forms
 
@@ -585,7 +593,12 @@ def test_the_branch_facts_are_the_unasked_option_facts_and_the_option_facts_a_co
     None
 ):
     assert get_topic("kidem_ihbar").branch_facts == {"soru_konusu", "fesih_nedeni"}
-    assert get_topic("olum_yaslilik_aylik").branch_facts == {"talep_turu"}
+    # Task 26d: the first status and several statuses are picked, never asked.
+    assert get_topic("olum_yaslilik_aylik").branch_facts == {
+        "talep_turu",
+        "ilk_sigortalilik_hali",
+        "birden_fazla_hal",
+    }
     assert get_topic("ise_iade").branch_facts == set()
 
 
@@ -763,3 +776,163 @@ def test_a_death_question_about_a_retired_person_never_falls_into_the_old_age_br
 )
 def test_the_pay_of_the_worker_names_no_change_of_pay(message: str, picked: dict[str, str]) -> None:
     assert _picks("calisma_kosulu_degisikligi", message) == picked
+
+
+# Task 26d: the required citation and the insurance history.
+
+# The sources whose citation the answer must carry, per template: the expert reviews this list
+# (PR description); a change to it is a change of this table.
+CITED = {
+    "idari_para_cezasi": {"5510 m.102", "5510 m.11"},
+    "olum_yaslilik_aylik": {"5510 m.Geçici 2", "2018/38 m.K3-2"},
+}
+
+
+def test_the_required_citations_are_the_reviewed_list() -> None:
+    found = {t.id: {r.ref for r in t.must_read if r.cite} for t in load_topics().values()}
+    assert {k: v for k, v in found.items() if v} == CITED
+
+
+@pytest.mark.parametrize("topic_id", sorted(EXPECTED))
+def test_a_required_citation_is_a_readable_article_or_section_never_low_band(
+    topic_id: str,
+) -> None:
+    for source in get_topic(topic_id).must_read:
+        if not source.cite:
+            continue
+        key = manifest_key(source.ref)
+        assert key is not None, f"{source.ref}: no single article or section"
+        assert BANDS.get(key) in READABLE, f"{source.ref}: {BANDS.get(key, 'KB-de yok')}"
+
+
+def test_cite_is_a_field_of_must_read_only() -> None:
+    basis_cited = {
+        "key": "olgu",
+        "label": "Olgu",
+        "question": {
+            "text": "Olgu?",
+            "why": "Gerekir.",
+            "kind": "text",
+            "basis": [{"ref": "4857 m.17", "category": "statute", "cite": True}],
+        },
+    }
+    with pytest.raises(ValidationError):
+        _topic(basis_cited)
+    with pytest.raises(ValidationError):
+        Topic.model_validate(
+            {
+                "id": "t",
+                "title": "T",
+                "description": "T.",
+                "facts": [],
+                "not_read": [{"ref": "5510 m.4", "reason": "low", "cite": True}],
+            }
+        )
+    topic = Topic.model_validate(
+        {
+            "id": "t",
+            "title": "T",
+            "description": "T.",
+            "facts": [],
+            "must_read": [{"ref": "4857 m.17", "category": "statute", "cite": True}],
+        }
+    )
+    assert topic.must_read[0].cite
+
+
+STATUSES = [{"value": "a", "label": "4/a"}, {"value": "c", "label": "4/c"}]
+SEVERAL = [{"value": "evet", "label": "Birden fazla"}, {"value": "hayir", "label": "Tek"}]
+
+
+def _history(**override: Any) -> list[dict[str, Any]]:
+    facts = {
+        "first": {"key": "ilk", "label": "İlk", "status_role": "first_status", "options": STATUSES},
+        "last": {"key": "son", "label": "Son", "status_role": "last_status", "options": STATUSES},
+        "several": {
+            "key": "coklu",
+            "label": "Çoklu",
+            "status_role": "several_statuses",
+            "options": SEVERAL,
+        },
+    }
+    facts.update(override)
+    return [f for f in facts.values() if f is not None]
+
+
+def test_the_insurance_history_is_held_whole() -> None:
+    assert {f.status_role for f in _topic(*_history()).facts} == {
+        "first_status",
+        "last_status",
+        "several_statuses",
+    }
+    with pytest.raises(ValidationError, match="held whole"):
+        _topic(*_history(several=None))
+    with pytest.raises(ValidationError, match="same options"):
+        _topic(*_history(last={**_history()[1], "options": STATUSES[:1]}))
+    with pytest.raises(ValidationError, match="evet and hayir"):
+        _topic(*_history(several={**_history()[2], "options": STATUSES}))
+    with pytest.raises(ValidationError, match="never asked"):
+        first = {
+            "key": "ilk",
+            "label": "İlk",
+            "status_role": "first_status",
+            "critical": True,
+            "question": {"text": "İlk?", "why": "Gerekir.", "kind": "choice", "options": STATUSES},
+        }
+        _topic(*_history(first=first))
+    with pytest.raises(ValidationError, match="needs the first_date"):
+        Topic.model_validate(
+            {
+                "id": "t",
+                "title": "T",
+                "description": "T.",
+                "status_transition": "2008-10-01",
+                "facts": _history(),
+            }
+        )
+
+
+def _names_a_status(fact: Any) -> bool:
+    """A fact whose options are insurance statuses ("4/1-a", "4/a")."""
+    return any("4/" in o.label for o in fact.choices)
+
+
+@pytest.mark.parametrize(
+    "topic_id",
+    sorted(
+        t.id for t in load_topics().values() if t.domain == "sosyal_guvenlik" or t.id == GENERAL
+    ),
+)
+def test_a_social_security_template_holds_the_insurance_history_as_separate_facts(
+    topic_id: str,
+) -> None:
+    topic = get_topic(topic_id)
+    statuses = [f for f in topic.facts if _names_a_status(f)]
+    # A status is never one fact alone: each is a part of the history, and the history is whole
+    # (the template's validator), so the first and the last status are apart.
+    assert all(f.status_role in ("first_status", "last_status") for f in statuses)
+    if statuses:
+        assert topic.status_fact("several_statuses") is not None
+
+
+def test_the_templates_that_name_a_status_are_the_old_age_and_the_general_one() -> None:
+    held = {t.id for t in load_topics().values() if t.status_fact("last_status") is not None}
+    assert held == {"olum_yaslilik_aylik", GENERAL}
+    old_age = get_topic("olum_yaslilik_aylik")
+    first_date = old_age.status_fact("first_date")
+    assert first_date is not None and first_date.key == "ilk_sigortalilik_tarihi"
+    assert old_age.status_transition == date(2008, 10, 1)
+    # The facts of the history that are picked, never asked (no clarification question).
+    roles: tuple[StatusRole, ...] = ("first_status", "several_statuses")
+    for role in roles:
+        for topic in (old_age, get_topic(GENERAL)):
+            fact = topic.status_fact(role)
+            assert fact is not None and fact.question is None and not fact.critical
+
+
+def test_the_status_sources_are_read_unless_one_status_is_known() -> None:
+    topic = get_topic("olum_yaslilik_aylik")
+    deciding = {"5510 m.Geçici 2", "2018/38 m.K3-2", "2018/38 m.K3-2.3"}
+    for source in topic.must_read:
+        if source.ref in deciding:
+            assert source.when["birden_fazla_hal"] == ["evet", "unknown"]

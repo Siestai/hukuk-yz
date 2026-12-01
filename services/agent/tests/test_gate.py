@@ -1108,3 +1108,126 @@ def test_the_fallback_of_a_bilgi_question_names_no_missing_fact_of_a_case() -> N
     assert answer.source_gap is not None
     assert all(c.status != "unknown" for c in answer.fact_chips)
     assert "Eksik bilgiler" not in answer.status_note
+
+
+# Task 26d: the condition/procedure rule and the required citation.
+
+M18_4_POINT: dict[str, Any] = {
+    "text": "Süreler birleştirilerek hesap edilir.",
+    "citations": [{"source_id": "statute:4857:m18", "sub": "4", "quote": M18_4}],
+}
+M18_1_POINT: dict[str, Any] = {
+    "text": "Altı aylık kıdem şartı aranmaktadır.",
+    "citations": [{"source_id": "statute:4857:m18", "sub": "1", "quote": M18_1}],
+}
+
+
+def aspect_rows() -> list[HoldingRow]:
+    """Row 1 a condition (m.18/1), row 2 a procedure (m.18/4)."""
+    holding = HoldingDraft.model_validate(
+        {
+            "rows": [
+                row("statute:4857:m18", M18_1, "met", sub="1", aspect="kosul"),
+                row("statute:4857:m18", M18_4, "met", sub="4", aspect="usul"),
+            ]
+        }
+    )
+    return verify_rows(holding, read(), DAY)[0]
+
+
+def check_aspects(
+    output: dict[str, Any],
+    aspects: Sequence[str],
+    *,
+    final: bool = False,
+    must_cite: Sequence[str] = (),
+) -> GateResult:
+    return check_draft(
+        DraftOutput.model_validate(output),
+        topic=TOPIC,
+        facts=facts(False),
+        rows=aspect_rows(),
+        read=read(),
+        applied_on=DAY,
+        date_assumed=False,
+        final=final,
+        asked_aspects=aspects,
+        must_cite=must_cite,
+    )
+
+
+def test_a_kosul_question_refuses_a_usul_row_as_the_headline_basis_then_drops_it() -> None:
+    first = check_aspects(draft(headline_rows=(2,)), ["kosul"])
+
+    assert first.answer is None and first.issue_counts.get("usul_headline") == 1
+    assert any("usul satırı (2)" in i for i in first.issues)
+    # The last draft: the usul row no longer counts; with a condition row left the answer stands.
+    last = check_aspects(draft(headline_rows=(1, 2)), ["kosul"], final=True)
+    assert last.answer is not None and last.drops.usul == 1
+    # Left with the usul row alone, the headline has no basis, as any unsupported headline, but
+    # the trace names why: it rested on usul rows only.
+    alone = check_aspects(draft(headline_rows=(2,)), ["kosul"], final=True)
+    assert alone.answer is None and alone.issue_counts.get("usul_headline_final") == 1
+    assert "unsupported_headline" not in alone.issue_counts
+    # A final headline with no basis of any kind is still `unsupported_headline`.
+    none = check_aspects(draft(headline_rows=(9,)), ["kosul"], final=True)
+    assert none.answer is None and "unsupported_headline" in none.issue_counts
+    assert "usul_headline_final" not in none.issue_counts
+
+
+def test_a_kosul_question_refuses_a_point_on_usul_quotes_alone_then_drops_it() -> None:
+    output = draft(points=[M18_1_POINT, M18_4_POINT])
+
+    first = check_aspects(output, ["kosul", "sure"])
+    assert first.answer is None and first.issue_counts.get("usul_point") == 1
+    assert any("yalnız usul satırlarının alıntısına" in i and ": 2." in i for i in first.issues)
+
+    last = check_aspects(output, ["kosul", "sure"], final=True)
+    assert last.answer is not None
+    assert [p.text for p in last.answer.points] == [M18_1_POINT["text"]]
+    assert last.drops.usul == 1 and last.drops.points == 1
+    # The row stays in the holding map, labelled.
+    assert [r.aspect for r in last.answer.holding_map.rows] == ["kosul", "usul"]
+
+
+def test_a_point_on_a_usul_and_a_kosul_quote_is_not_usul_alone() -> None:
+    both = {**M18_4_POINT, "citations": M18_4_POINT["citations"] + M18_1_POINT["citations"]}
+
+    result = check_aspects(draft(points=[both]), ["kosul"])
+
+    assert result.answer is not None and result.issues == []
+
+
+@pytest.mark.parametrize("aspects", [["kosul", "usul"], ["usul"], [], ["sure"]])
+def test_the_usul_rule_is_off_when_the_procedure_is_asked_or_no_condition_is(
+    aspects: list[str],
+) -> None:
+    result = check_aspects(draft(headline_rows=(2,), points=[M18_4_POINT]), aspects)
+
+    assert result.issues == []
+    assert result.answer is not None and result.drops.usul == 0
+
+
+def test_a_required_source_not_cited_is_corrected_once_then_the_answer_passes() -> None:
+    first = check_aspects(draft(), [], must_cite=["4857 m.18", "5510 m.11"])
+
+    assert first.answer is None and first.issue_counts == {"uncited_required": 1}
+    assert any("5510 m.11" in i and "4857 m.18" not in i for i in first.issues)
+    # Refused for that alone, the answer is kept in case the correction fails.
+    assert first.kept is not None and first.uncited == ["5510 m.11"]
+
+    last = check_aspects(draft(), [], must_cite=["4857 m.18", "5510 m.11"], final=True)
+    assert last.answer is not None and last.issues == []
+    assert last.uncited == ["5510 m.11"]
+
+
+def test_a_required_source_cited_at_a_paragraph_counts_and_asks_nothing() -> None:
+    result = check_aspects(draft(), [], must_cite=["4857 m.18"])
+
+    assert result.answer is not None and result.uncited == [] and result.kept is None
+
+
+def test_an_answer_refused_for_a_hard_issue_keeps_nothing() -> None:
+    result = check_aspects(draft(headline="Dava açılıyor."), [], must_cite=["5510 m.11"])
+
+    assert result.answer is None and result.kept is None

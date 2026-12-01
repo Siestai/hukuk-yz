@@ -275,3 +275,29 @@ def test_the_intake_s_search_queries_are_cut_to_two_of_25_words_never_refused() 
     assert IntakeOutput(topic="genel", title="Soru", facts=[]).search_queries == []
     schema = IntakeOutput.model_json_schema()["properties"]["search_queries"]
     assert schema["maxItems"] == 2
+
+
+# Task 26d: the asked aspects of the intake.
+
+
+def intake(**extra: Any) -> IntakeOutput:
+    return IntakeOutput.model_validate({"topic": "genel", "title": "t", "facts": [], **extra})
+
+
+def test_the_asked_aspects_default_to_none_and_no_aspect_is_assumed() -> None:
+    assert intake().asked_aspects == []
+    assert intake(asked_aspects=None).asked_aspects == []
+    assert intake(asked_aspects=[]).asked_aspects == []
+
+
+def test_an_invalid_aspect_drops_and_the_order_and_the_rest_stay() -> None:
+    found = intake(asked_aspects=["yaptirim", "koşul", "dayanak", "usul", "dayanak", 3, None])
+
+    assert found.asked_aspects == ["yaptirim", "dayanak", "usul"]
+
+
+def test_a_list_of_aspects_is_offered_to_the_model_as_the_six_values() -> None:
+    schema = json.dumps(IntakeOutput.model_json_schema(), ensure_ascii=False)
+
+    for aspect in ("kosul", "usul", "tutar", "sure", "yaptirim", "dayanak"):
+        assert f'"{aspect}"' in schema

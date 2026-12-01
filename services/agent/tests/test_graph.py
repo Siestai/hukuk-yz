@@ -2255,3 +2255,298 @@ async def test_the_model_queries_leave_the_read_budget_as_it_was() -> None:
     free = [s for s in state["read"] if s["source_id"].startswith("grp-")]
     assert len(free) == FREE_SEARCH_SOURCES == 15
     assert len(state["read"]) <= TOTAL_READ_CAP
+
+
+# Task 26d: the asked aspect, the condition/procedure rule, the required citation, the status order.
+
+M11_TEXT = (
+    "İşveren, örneğine uygun işyeri bildirgesini en geç sigortalı çalıştırmaya başladığı tarihte"
+)
+M38_TEXT = "Sigortalılık süresi, sigortalının bu Kanuna göre ilk defa sigortalı sayıldığı tarihten"
+K32_TEXT = "birden fazla sigortalılık haline tabi olanlarda son yedi yıllık fiili hizmet süresi"
+
+
+def _point(text: str, source_id: str, quote: str) -> dict[str, Any]:
+    return {"text": text, "citations": [{"source_id": source_id, "quote": quote}]}
+
+
+async def test_a_condition_question_keeps_its_procedure_rows_out_of_the_answer(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A bilgi question about conditions: the aspect is in the state and the trace; a point on a
+    usul row alone is sent back once, then dropped; the row stays in the map, labelled."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    rows = [
+        row("statute:4857:m18", M18_1, sub="1", aspect="kosul"),
+        row("statute:4857:m18", M18_4, sub="4", aspect="usul"),
+    ]
+    both = general_draft(source_id="statute:4857:m18", quote=M18_1)
+    both["points"].append(_point("Süreler birleştirilir.", "statute:4857:m18", M18_4))
+    script = Script(
+        intake={"topic": "ise_iade", "title": "İşe iade şartları", "facts": []},
+        holding={"rows": rows},
+        drafts=[both],
+    )
+    graph = make_graph(script)
+    thread = unique_thread()
+
+    events = await turn(
+        graph, RunRequest(thread_id=thread, text="İşe iade için hak kazanma şartları nelerdir?")
+    )
+
+    assert len(script.of("draft")) == 2
+    assert "Sorulan yönler: kosul." in script.of("draft")[0]
+    assert "yalnız usul satırlarının alıntısına" in script.of("draft")[1]
+    answer = only(events, AnswerEvent).answer
+    assert [p.text for p in answer.points] == [both["points"][0]["text"]]
+    assert [r.aspect for r in answer.holding_map.rows] == ["kosul", "usul"]
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert state["asked_aspects"] == ["kosul"]
+    outputs = _trace_outputs(caplog)
+    assert (outputs["node intake"]["asked_aspects"], outputs["node intake"]["aspects_by"]) == (
+        ["kosul"],
+        "code",
+    )
+    assert outputs["node draft"]["usul_dropped"] == 1
+    assert outputs["node draft"]["asked_aspects"] == ["kosul"]
+
+
+async def test_the_model_s_aspects_count_where_the_code_finds_none_and_usul_turns_the_rule_off(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    usul_only = general_draft(source_id="statute:4857:m18", quote=M18_4)
+    script = Script(
+        intake={
+            "topic": "ise_iade",
+            "title": "İşe iade",
+            "facts": [],
+            "asked_aspects": ["kosul", "usul", "başka"],
+        },
+        holding={"rows": [row("statute:4857:m18", M18_4, sub="4", aspect="usul")] * 2},
+        drafts=[usul_only],
+    )
+    graph = make_graph(script)
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text="İşe iade nedir?"))
+
+    assert len(script.of("draft")) == 1
+    assert only(events, AnswerEvent).answer.points
+    intake = _trace_outputs(caplog)["node intake"]
+    assert (intake["asked_aspects"], intake["aspects_by"]) == (["kosul", "usul"], "model")
+
+
+async def test_a_required_source_read_in_its_branch_is_demanded_once_then_traced(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    m11 = hit("statute:5510:m11", "5510 m.11", "5510 sayılı Kanun m.11", M11_TEXT)
+    script = Script(
+        intake={"topic": "idari_para_cezasi", "title": "İşyeri bildirgesi cezası", "facts": []},
+        holding={"rows": [row("statute:5510:m102", M102_5)] * 2},
+        drafts=[general_draft()],
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), m11]))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=IB002_QUESTION))
+
+    drafts = script.of("draft")
+    assert len(drafts) == 2
+    assert "Atfı zorunlu kaynaklar (okunmuştur): 5510 m.102, 5510 m.11." in drafts[0]
+    assert "5510 m.11" in drafts[1].split("kapıdan geçemedi", 1)[1]
+    assert only(events, AnswerEvent).answer.points
+    out = _trace_outputs(caplog)["node draft"]
+    assert out["must_cite"] == ["5510 m.102", "5510 m.11"]
+    assert out["uncited_required"] == ["5510 m.11"]
+    assert out["fallback"] is False
+
+
+@pytest.mark.parametrize(
+    ("text", "hits"),
+    [
+        # The branch is unknown: m.11 is read but not demanded.
+        ("İdari para cezası indirimi şartları nelerdir?", "with_m11"),
+        # The branch is known but m.11 could not be read: nothing to cite.
+        (IB002_QUESTION, "without_m11"),
+    ],
+)
+async def test_no_citation_is_demanded_out_of_its_branch_or_of_a_source_not_read(
+    caplog: pytest.LogCaptureFixture, text: str, hits: str
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    m11 = hit("statute:5510:m11", "5510 m.11", "5510 sayılı Kanun m.11", M11_TEXT)
+    kb = FakeKb([*labour_law_hits(), *([m11] if hits == "with_m11" else [])])
+    script = Script(
+        intake={"topic": "idari_para_cezasi", "title": "Ceza", "facts": []},
+        holding={"rows": [row("statute:5510:m102", M102_5)] * 2},
+        drafts=[general_draft()],
+    )
+
+    await turn(make_graph(script, kb), RunRequest(thread_id=unique_thread(), text=text))
+
+    outputs = _trace_outputs(caplog)
+    assert ("5510 m.11" in outputs["node retrieve"]["read"]) == (hits == "with_m11")
+    out = outputs["node draft"]
+    assert out["must_cite"] == ["5510 m.102"]
+    assert out["uncited_required"] == []
+    assert len(script.of("draft")) == 1
+
+
+async def test_a_correction_asked_for_a_missing_citation_alone_never_costs_the_answer(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The first draft lacks a required citation only; the corrected one fails the gate outright:
+    the first answer stands, and the trace still names the source."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    m11 = hit("statute:5510:m11", "5510 m.11", "5510 sayılı Kanun m.11", M11_TEXT)
+    script = Script(
+        intake={"topic": "idari_para_cezasi", "title": "İşyeri bildirgesi cezası", "facts": []},
+        holding={"rows": [row("statute:5510:m102", M102_5)] * 2},
+        drafts=[general_draft(), general_draft(headline="Ceza uygulanıyor.")],
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), m11]))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=IB002_QUESTION))
+
+    answer = only(events, AnswerEvent).answer
+    assert answer.headline == general_draft()["headline"]
+    out = _trace_outputs(caplog)["node draft"]
+    assert (out["fallback"], out["uncited_required"]) == (False, ["5510 m.11"])
+
+
+def _old_age_kb() -> FakeKb:
+    return FakeKb(
+        [
+            *labour_law_hits(),
+            hit("statute:5510:m38", "5510 m.38", "5510 sayılı Kanun m.38", M38_TEXT),
+            _section("2018/38 m.K3-2", K32_TEXT),
+        ]
+    )
+
+
+OLD_AGE_FACTS = [
+    {
+        "key": "talep_turu",
+        "value": "yaslilik_ayligi",
+        "option": "yaslilik_ayligi",
+        "status": "known",
+    },
+    {"key": "ilk_sigortalilik_hali", "value": "ssk", "option": "4a", "status": "known"},
+    {"key": "sigortalilik_hali", "value": "4c", "option": "4c", "status": "known"},
+    {"key": "ilk_sigortalilik_tarihi", "value": "01.02.2008", "status": "known"},
+]
+
+
+async def test_a_case_with_two_statuses_is_told_the_status_order_and_asked_nothing_more(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """IB-001's shape: the history is in the message, so nothing of it is asked; the several
+    statuses follow from the two given; the draft is told to settle the governing status first,
+    and the status source that was read must be cited."""
+    import logging
+
+    from agent.prompts import STATUS_ORDER
+
+    caplog.set_level(logging.INFO)
+    script = Script(
+        intake={"topic": "olum_yaslilik_aylik", "title": "Emeklilik", "facts": OLD_AGE_FACTS},
+        holding={"rows": [row("statute:5510:m38", M38_TEXT, "unknown", aspect="kosul")] * 2},
+        drafts=[
+            general_draft(source_id="statute:5510:m38", quote=M38_TEXT)
+            | {"status": "conditional", "missing_info": [_branch()]}
+        ],
+    )
+    graph = make_graph(script, _old_age_kb())
+    thread = unique_thread()
+    text = (
+        "1.2.2008 tarihinde ssk lı olarak işe başladım. Sonrasında 23.07.2013 tarihinde 4c li "
+        "olarak işe başladım. Emeklilik şartlarım nedir"
+    )
+
+    events = await turn(graph, RunRequest(thread_id=thread, text=text))
+
+    assert not any(isinstance(e, ClarificationEvent) for e in events)
+    facts = {f.key: f for f in only(events, FactsEvent).facts.facts}
+    assert facts["birden_fazla_hal"].status == "known"
+    assert STATUS_ORDER in script.of("draft")[0]
+    out = _trace_outputs(caplog)["node draft"]
+    assert out["status_order"] == ["several_statuses", "status_changed", "first_before_transition"]
+    # Geçici m.2 is not in this knowledge base: only the section read is demanded.
+    assert out["must_cite"] == ["2018/38 m.K3-2"]
+    assert out["uncited_required"] == ["2018/38 m.K3-2"]
+    assert only(events, AnswerEvent).answer.points
+
+
+async def test_a_model_no_on_several_statuses_gives_way_to_two_different_statuses(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Review of 26d: the intake model says "one status", the statuses say 4a then 4c. The
+    statuses win: the determining sources are read and the status order applies."""
+    import logging
+
+    from agent.prompts import STATUS_ORDER
+
+    caplog.set_level(logging.INFO)
+    facts = [
+        *OLD_AGE_FACTS,
+        {"key": "birden_fazla_hal", "value": "hayir", "option": "hayir", "status": "known"},
+    ]
+    script = Script(
+        intake={"topic": "olum_yaslilik_aylik", "title": "Emeklilik", "facts": facts},
+        holding={"rows": [row("statute:5510:m38", M38_TEXT, "unknown", aspect="kosul")] * 2},
+        drafts=[general_draft(source_id="statute:5510:m38", quote=M38_TEXT)],
+    )
+    graph = make_graph(script, _old_age_kb())
+    text = (
+        "1.2.2008 tarihinde SSK'lı başladım, şimdi 4c'liyim, tek statüm var sanıyorum. "
+        "Emeklilik şartlarım nedir"
+    )
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=text))
+
+    shown = {f.key: f for f in only(events, FactsEvent).facts.facts}
+    assert shown["birden_fazla_hal"].value == "Birden fazla sigortalılık haline tabi olunmuştur"
+    assert STATUS_ORDER in script.of("draft")[0]
+    out = _trace_outputs(caplog)["node draft"]
+    assert out["status_order"][:2] == ["several_statuses", "status_changed"]
+    assert out["must_cite"] == ["2018/38 m.K3-2"]
+
+
+def _branch() -> dict[str, Any]:
+    return {
+        "fact_key": None,
+        "condition": "Esas alınacak hal belirlenememekte ise",
+        "result": "İki dal ayrı yazılır.",
+        "citations": [],
+    }
+
+
+async def test_the_history_is_never_asked_in_a_bilgi_question() -> None:
+    script = Script(
+        intake={
+            "topic": "olum_yaslilik_aylik",
+            "title": "Yaşlılık aylığı",
+            "facts": [OLD_AGE_FACTS[0]],
+        },
+        holding={"rows": [row("statute:5510:m38", M38_TEXT)] * 2},
+        drafts=[general_draft(source_id="statute:5510:m38", quote=M38_TEXT)],
+    )
+
+    events = await turn(
+        make_graph(script, _old_age_kb()),
+        RunRequest(thread_id=unique_thread(), text="Yaşlılık aylığı şartları nelerdir?"),
+    )
+
+    assert not any(isinstance(e, ClarificationEvent) for e in events)
+    assert only(events, FactsEvent).question_type == "bilgi"
+    assert only(events, AnswerEvent).answer.status == "general"
