@@ -827,3 +827,37 @@ def test_the_decision_domain_migration_adds_and_removes_the_columns_and_the_type
     finally:
         command.upgrade(alembic_config, "head")
     assert len(_sql(database_url, columns)) == 2
+
+
+def test_the_searchable_migration_swaps_the_index_and_adds_and_removes_the_columns(
+    alembic_config: Config, database_url: str
+) -> None:
+    command.upgrade(alembic_config, "head")
+    columns = (
+        "SELECT column_name, is_nullable, is_generated FROM information_schema.columns "
+        "WHERE table_name = 'chunk' AND column_name IN ('band', 'searchable') ORDER BY 1"
+    )
+    indexes = (
+        "SELECT indexname, indexdef FROM pg_indexes "
+        "WHERE tablename = 'chunk' AND indexname LIKE 'ix_chunk_embedding%' ORDER BY 1"
+    )
+    try:
+        assert _sql(database_url, columns) == [
+            ("band", "YES", "NEVER"),
+            ("searchable", "YES", "ALWAYS"),
+        ]
+        ((name, definition),) = _sql(database_url, indexes)
+        assert name == "ix_chunk_embedding_searchable"
+        assert "hnsw (embedding vector_cosine_ops)" in definition
+        assert "WHERE (searchable AND (embedding IS NOT NULL))" in definition
+        with pytest.raises(DBAPIError):  # a value outside the enum is rejected
+            _sql(database_url, "UPDATE chunk SET band = 'baska'")
+        with pytest.raises(DBAPIError):  # generated: never written
+            _sql(database_url, "UPDATE chunk SET searchable = true")
+        command.downgrade(alembic_config, "0022")
+        assert _sql(database_url, columns) == []
+        assert [r[0] for r in _sql(database_url, indexes)] == ["ix_chunk_embedding"]
+        assert not _sql(database_url, "SELECT 1 FROM pg_type WHERE typname = 'confidence_band'")
+    finally:
+        command.upgrade(alembic_config, "head")
+    assert len(_sql(database_url, columns)) == 2

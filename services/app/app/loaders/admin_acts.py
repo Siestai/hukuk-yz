@@ -13,7 +13,9 @@ Idempotency: a section is loaded once per (parser version, section number, sha25
 content hash); the content hash is the sha256 of the canonical JSON of its `fields`
 (`app.loaders.statutes.content_hash`). A rerun adds nothing; a new parser version, a new file or
 a changed section adds an extraction and leaves the old ones alone; the search chunks of every
-section written are rebuilt in the same transaction (`chunk_index.sync_admin_act_section`). A
+section written are rebuilt in the same transaction (`chunk_index.sync_admin_act_section`), and the
+review facts of every chunk of the genelge refreshed (task 27a: a section the new load no longer
+has stops waiting for review). A
 record without sections (the scan left the file as `needs_ocr`, or the file names another genelge)
 is reported as an error and loads nothing. As in the statute loader it is a read-then-insert:
 concurrent runs are not supported.
@@ -35,7 +37,7 @@ from sqlalchemy import insert, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.chunk_index import sync_admin_act_section
+from app.chunk_index import admin_act_scope, sync_admin_act_section
 from app.db import make_engine, make_session_factory
 from app.loaders.decisions import error_name, finish_job, is_row_error
 from app.loaders.report import BANDS
@@ -54,6 +56,7 @@ from app.models.common import (
     SourceCategory,
     SourceRank,
 )
+from app.searchable import refresh_bands, section_scope_where
 from app.settings import get_settings
 from hukuk_ingest.admin_acts import confidence as band_rules
 from hukuk_ingest.admin_acts.citation import act_label
@@ -250,6 +253,8 @@ async def _write_act(
     )
     for s in pending:  # the index follows the newest extraction
         await sync_admin_act_section(session, act.ref, s.section_no)
+    # a section the newest load no longer has does not wait for review any more (task 27a)
+    await refresh_bands(session, section_scope_where(act.ref), admin_act_scope(act.ref))
 
 
 async def load(

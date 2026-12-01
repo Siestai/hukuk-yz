@@ -30,11 +30,13 @@ from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.auth import normalize_email
+from app.chunk_index import decision_scope
 from app.db import make_engine, make_session_factory
 from app.kb import publish_batch, queue
 from app.loaders.confidence import confidence
 from app.loaders.normalize import normalize
 from app.loaders.report import LoadCounts, PreparedRecord, build_summary, write_report
+from app.models.chunk import Chunk
 from app.models.common import (
     PARSER_NAME,
     Extraction,
@@ -50,6 +52,7 @@ from app.models.common import (
     SourceRank,
 )
 from app.models.user import AppUser
+from app.searchable import refresh_bands
 from app.settings import get_settings
 from hukuk_ingest.decisions.parse import DecisionRecord
 from hukuk_ingest.decisions.report import dup_kind
@@ -235,7 +238,8 @@ async def write_batch(
     job_id: uuid.UUID,
 ) -> None:
     """One batch with executemany inserts. A file already loaded under an older parser version
-    keeps its ingest_file and source; only a new extraction is added."""
+    keeps its ingest_file and source; only a new extraction is added, and the chunks of the
+    source get their review facts refreshed (the older extraction no longer waits)."""
     new_files: list[dict[str, Any]] = []
     new_sources: list[dict[str, Any]] = []
     extractions: list[dict[str, Any]] = []
@@ -283,6 +287,11 @@ async def write_batch(
         await session.execute(insert(Source), new_sources)
         await session.execute(insert(IngestFile), new_files)
     await session.execute(insert(Extraction), extractions)
+    # A newer extraction of a source already indexed puts the chunks of the older one out of
+    # search until the index is rebuilt (task 27a).
+    reloaded = [old.source_id for p in items if (old := existing.get(p.sha256))]
+    if reloaded:
+        await refresh_bands(session, Chunk.source_id.in_(reloaded), decision_scope())
 
 
 def is_row_error(exc: DBAPIError) -> bool:

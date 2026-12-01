@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import select, text, true, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.auth import hash_password
@@ -35,6 +35,7 @@ from app.models.common import (
 from app.models.user import AppUser, UserRole
 from app.search import STOP_WORDS, _query_words, _tsquery
 from app.search import search as search_kb
+from app.searchable import refresh_bands
 from app.settings import Settings, get_settings
 from tests.conftest import FakeEmbedder
 from tests.test_chunk_index import SUMMARY, load_decision
@@ -145,9 +146,11 @@ async def test_a_statute_search_returns_the_version_in_force_on_as_of(
 
 
 async def set_band(factory: Factory, band: str) -> None:
-    """The confidence band of every loaded extraction, as the loader would have set it."""
+    """The confidence band of every loaded extraction, as the loader (or a rescore) would have
+    set it: the chunks follow, as on every write path (task 27a)."""
     async with factory() as session:
         await session.execute(update(Extraction).values(confidence={"band": band, "reasons": []}))
+        await refresh_bands(session, true())
         await session.commit()
 
 
@@ -227,7 +230,8 @@ async def test_a_superseded_or_rejected_extraction_is_not_searched_even_if_its_c
         return {r["ref"] for r in found}
 
     assert await refs() == {"4857 m.18", "4857 m.5", "4857 Geçici 1"}
-    # a reject review alone, without the index being synced
+    # a reject review without the chunks being rebuilt: only the review facts are refreshed, as
+    # every write path does (task 27a)
     async with kb_factory() as session:
         session.add(
             Review(
@@ -236,6 +240,8 @@ async def test_a_superseded_or_rejected_extraction_is_not_searched_even_if_its_c
                 decision=ReviewDecision.reject,
             )
         )
+        await session.flush()
+        await refresh_bands(session, true())
         await session.commit()
     assert await refs() == {"4857 m.18", "4857 Geçici 1"}
     # a newer extraction in the low band; the loader does not touch the index
@@ -425,11 +431,14 @@ async def test_unreviewed_genelge_sections_are_searched_by_band_and_never_when_r
                 select(Extraction.id).where(Extraction.fields["section_no"].as_string() == "2")
             )
         ).scalar_one()
+        # no review path for a section yet: the reject review and the refresh any path must do
         session.add(
             Review(
                 extraction_id=extraction_id, reviewer_id=reviewer.id, decision=ReviewDecision.reject
             )
         )
+        await session.flush()
+        await refresh_bands(session, true())
         await session.commit()
     assert set(await sections()) == {"2020/8 m.1", "2020/8 m.1.2"}
 

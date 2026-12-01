@@ -6,7 +6,8 @@ and source rank, and grouped into records: a record scores as its best chunk. Wh
 
 - `rejected` sources never; records no reviewer has approved (chunks of an `extraction`) only
   in the confidence bands of `KB_TEST_SOURCE_BANDS` (decision K1; never `low`), and then
-  labelled `analyzed` with their `band`;
+  labelled `analyzed` with their `band`. Read from the chunk itself (`searchable`, `band`; kept
+  by `app.searchable`), so the vector ranking can use the partial HNSW index (task 27a);
 - `as_of`: a statute version in force on that day (`valid_from <= as_of < valid_to`; a `gap` has
   no chunk, so a day in a gap finds no version) and decisions dated on or before it (a decision
   without a date is not dated "before" anything and is left out);
@@ -34,11 +35,9 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import ColumnElement, and_, case, func, literal, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.admin_acts import readable_section_ids
 from app.auth import Db, kb_reader
-from app.chunk_index import APPROVED_PARENTS, EXTRACTION, INDEXED_STATUSES, review_status
+from app.chunk_index import EXTRACTION, INDEXED_STATUSES, review_status
 from app.embeddings import Embedder, get_embedder
-from app.kb import newest_extractions, statute_queue
 from app.models.chunk import Chunk
 from app.models.common import (
     ChunkKind,
@@ -49,6 +48,7 @@ from app.models.common import (
     SourceCategory,
 )
 from app.models.decision import Decision
+from app.searchable import readable
 from app.settings import Settings, TestBand, get_settings
 from hukuk_ingest.index.rrf import Scored, authority_weight, group_by_record, rrf
 from hukuk_models import (
@@ -113,26 +113,6 @@ def _query_words(q: str) -> list[str]:
     return list(dict.fromkeys(kept))[:_MAX_TOKENS]
 
 
-def _unreviewed(bands: Sequence[TestBand]) -> ColumnElement[bool]:
-    """Chunks of an extraction that still waits for its review in one of `bands`: the newest
-    extraction of its decision source, or of its statute article or genelge section and not
-    rejected. The index is not trusted for this: a loader writes a newer extraction without
-    touching the chunks of the one before. (A rejected decision is out by its source status; its
-    reject review stays after a reopen, so it does not count here.)"""
-    decisions = newest_extractions()
-    articles = statute_queue(status="pending").subquery()
-    waiting = or_(
-        Chunk.parent_id.in_(
-            select(decisions.c.id).where(
-                decisions.c.confidence["band"].as_string().in_(list(bands))
-            )
-        ),
-        Chunk.parent_id.in_(select(articles.c.id).where(articles.c.band.in_(list(bands)))),
-        Chunk.parent_id.in_(readable_section_ids(bands)),
-    )
-    return and_(Chunk.parent_kind == EXTRACTION, waiting)
-
-
 def _filters(
     *,
     unreviewed_bands: Sequence[TestBand],
@@ -143,11 +123,11 @@ def _filters(
     date_to: date | None,
     domain: str | None = None,
 ) -> list[ColumnElement[bool]]:
-    readable: ColumnElement[bool] = Chunk.parent_kind.in_(APPROVED_PARENTS)
-    if unreviewed_bands:
-        readable = or_(readable, _unreviewed(unreviewed_bands))
     is_decision = Chunk.category == SourceCategory.decision
-    conditions: list[ColumnElement[bool]] = [Source.status.in_(INDEXED_STATUSES), readable]
+    conditions: list[ColumnElement[bool]] = [
+        Source.status.in_(INDEXED_STATUSES),
+        *readable(unreviewed_bands),
+    ]
     if categories:
         conditions.append(Chunk.category.in_([SourceCategory(c) for c in categories]))
     if court_level:
@@ -241,15 +221,23 @@ async def _vector_ranking(
     if await _has_iterative_scan(db):
         # The category filter applies after the scan: with 45k decision chunks closer than the
         # statutes, a filtered scan must keep going until it has `limit` rows (pgvector >= 0.8).
-        # `relaxed_order` may return rows slightly out of order; the ORDER BY below fixes that.
         await db.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
-    rows = await db.execute(
-        select(Chunk.id)
+    distance = Chunk.embedding.cosine_distance(vector)
+    # The nearest `limit` by distance alone, then ordered by (distance, id) outside: the planner
+    # uses the HNSW index only for an ORDER BY of the distance by itself (with the id tie-break
+    # in the same ORDER BY it sorts the whole table), and `relaxed_order` may return the rows
+    # slightly out of order. `embedding IS NOT NULL` with the `searchable` of `conditions` is
+    # the predicate of the partial index, so the planner may use it (task 27a). A small
+    # category is scanned exactly instead (the planner's choice: cheaper, and exact).
+    nearest = (
+        select(Chunk.id, distance.label("distance"))
         .join(Source, Source.id == Chunk.source_id)
-        .where(*conditions, Chunk.embedding_model == model_id)
-        .order_by(Chunk.embedding.cosine_distance(vector), Chunk.id)
+        .where(*conditions, Chunk.embedding.is_not(None), Chunk.embedding_model == model_id)
+        .order_by(distance)
         .limit(limit)
+        .subquery()
     )
+    rows = await db.execute(select(nearest.c.id).order_by(nearest.c.distance, nearest.c.id))
     return list(rows.scalars())
 
 
