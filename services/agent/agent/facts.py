@@ -471,18 +471,21 @@ def guard_fill(
         source, reason = "model", ""
         if answer.key not in asked or tf is None or tf.question is None:
             reason = "not_asked"
-        elif not value:
+        elif not value and not (is_date and quote):
             reason = "no_value"
         elif not quote:
             reason = "no_quote"
         elif quote not in text:
             reason = "quote_not_in_message"
-        elif is_date and _matching_option(tf, value) is None:
+        elif is_date and (not value or _matching_option(tf, value) is None):
+            # A date fact with no value of the model's may still have its date in the quote.
             quoted = dates_in(quote)
             if len(quoted) > 1:
                 reason = "ambiguous_quote_date"
             elif quoted:
                 source = "quote"
+            elif not value:
+                reason = "no_value"
         shape = {"value_shape": value_shape(value)} if is_date and value else {}
         if reason:
             rejected.append({"key": answer.key, "reason": reason, **shape})

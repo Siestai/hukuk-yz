@@ -886,6 +886,11 @@ def test_cite_when_and_cite_group_parse_on_a_cited_source() -> None:
 
     assert (source.cite_when, source.cite_group) == ({"dal": ["a"]}, "g")
     assert _cite_topic(cite=True).must_read[0].cite_when is None
+    # Within its when, or a common source (no when): accepted.
+    branched = _cite_topic(
+        cite=True, common=False, when={"dal": ["a", "unknown"]}, cite_when={"dal": ["a"]}
+    )
+    assert branched.must_read[0].cite_when == {"dal": ["a"]}
 
 
 @pytest.mark.parametrize(
@@ -900,6 +905,13 @@ def test_cite_when_and_cite_group_parse_on_a_cited_source() -> None:
         # Unknown never demands a citation: it is not listed.
         {"cite": True, "cite_when": {"dal": ["a", "unknown"]}},
         {"cite": True, "cite_group": ""},
+        # A value the source's when leaves out could never demand a citation.
+        {
+            "cite": True,
+            "common": False,
+            "when": {"dal": ["a", "unknown"]},
+            "cite_when": {"dal": ["b"]},
+        },
     ],
 )
 def test_cite_when_and_cite_group_need_cite_and_a_valid_condition(source: dict[str, Any]) -> None:

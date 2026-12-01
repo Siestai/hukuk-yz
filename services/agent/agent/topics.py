@@ -220,7 +220,7 @@ class Topic(TopicModel):
         for source in self.must_read:
             self._check_condition(source.ref, "when", source.when)
             if source.cite_when is not None:
-                self._check_cite_when(source.ref, source.cite_when)
+                self._check_cite_when(source.ref, source.cite_when, source.when)
         for query in self.queries:
             self._check_condition(query.text, "when", query.when)
         if read := {r.ref for r in self.not_read} & {r.ref for r in self.must_read}:
@@ -339,15 +339,21 @@ class Topic(TopicModel):
                     f"conditional), so the condition lists {UNKNOWN}"
                 )
 
-    def _check_cite_when(self, owner: str, condition: dict[str, list[str]]) -> None:
+    def _check_cite_when(
+        self, owner: str, condition: dict[str, list[str]], when: dict[str, list[str]]
+    ) -> None:
         """`cite_when` holds on known facts only: the rules of `when`, but it never lists the
-        unknown state (it could not demand a citation) and needs not, as no source drops."""
+        unknown state (it could not demand a citation) and needs not, as no source drops. A
+        value the source's `when` leaves out of a fact it names could never demand a citation
+        (the source is not read there), so it is refused; a `common` source has no `when`."""
         if not condition:
             raise ValueError(f"{owner}: cite_when names no fact")
         for key, states in condition.items():
             if not states or UNKNOWN in states:
                 raise ValueError(f"{owner}: cite_when {key} lists known values, never {UNKNOWN}")
             self._check_condition(owner, "cite_when", {key: [*states, UNKNOWN]})
+            if key in when and (outside := sorted(set(states) - set(when[key]))):
+                raise ValueError(f"{owner}: cite_when {key} {outside} not in its when")
 
     def fact(self, key: str) -> TopicFact | None:
         return next((f for f in self.facts if f.key == key), None)

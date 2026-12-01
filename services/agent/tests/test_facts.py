@@ -956,32 +956,51 @@ def test_the_guard_fills_a_date_and_it_becomes_the_event_date() -> None:
 
 
 @pytest.mark.parametrize(
-    ("answer", "reason"),
+    ("answer", "rejected"),
     [
-        (stated("isci_sayisi", "gte_30", "50 işçi çalışıyor"), "quote_not_in_message"),
-        (stated("isci_sayisi", "gte_30", None), "no_quote"),
-        (stated("isci_sayisi", "gte_30", "  "), "no_quote"),
-        (stated("isci_sayisi", None, "45 işçi"), "no_value"),
-        (stated("isci_sayisi", "çok", "45 işçi"), "not_an_option"),
-        (stated("bildirim_tarihi", "geçen ay", "45 işçi"), "not_a_date"),
+        (
+            stated("isci_sayisi", "gte_30", "50 işçi çalışıyor"),
+            {"reason": "quote_not_in_message"},
+        ),
+        (stated("isci_sayisi", "gte_30", None), {"reason": "no_quote"}),
+        (stated("isci_sayisi", "gte_30", "  "), {"reason": "no_quote"}),
+        (stated("isci_sayisi", None, "45 işçi"), {"reason": "no_value"}),
+        (stated("isci_sayisi", "çok", "45 işçi"), {"reason": "not_an_option"}),
+        (
+            stated("bildirim_tarihi", "geçen ay", "45 işçi"),
+            {"reason": "not_a_date", "value_shape": "a a"},
+        ),
+        # A date fact without a value and without a date in its quote has nothing to fill.
+        (stated("bildirim_tarihi", None, "45 işçi"), {"reason": "no_value"}),
+        (stated("bildirim_tarihi", None, None), {"reason": "no_value"}),
         # A fact that was not about to be asked is not the guard's to fill.
-        (stated("kidem", "5 ay", "45 işçi"), "not_asked"),
+        (stated("kidem", "5 ay", "45 işçi"), {"reason": "not_asked"}),
     ],
 )
 def test_the_guard_fills_nothing_without_a_quote_in_the_message_or_a_fitting_value(
-    answer: GuardFact, reason: str
+    answer: GuardFact, rejected: dict[str, str]
 ) -> None:
     message = "İşyerimizde 45 işçi çalışıyor. İşe iade davası açılabilir mi?"
 
     result = _guard(message, answer)
 
     assert result.filled == []
-    assert [{k: r[k] for k in ("key", "reason")} for r in result.rejected] == [
-        {"key": answer.key, "reason": reason}
-    ]
+    assert result.rejected == [{"key": answer.key, **rejected}]
     assert critical_unknown(TOPIC, result.facts) == critical_unknown(
         TOPIC, build(TOPIC, intake(), None, message)
     )
+
+
+def test_a_date_fact_without_a_model_value_takes_its_date_from_the_quote() -> None:
+    message = "Fesih bildirimi 3.10.2026 tarihinde elime ulaştı, dava açabilir miyim?"
+
+    result = _guard(message, stated("bildirim_tarihi", None, "3.10.2026 tarihinde"))
+    blank = _guard(message, stated("bildirim_tarihi", "  ", "3.10.2026 tarihinde"))
+
+    for guarded in (result, blank):
+        assert guarded.rejected == []
+        assert [(f["key"], f["from"]) for f in guarded.filled] == [("bildirim_tarihi", "quote")]
+        assert guarded.facts.event_date == date(2026, 10, 3)
 
 
 def test_the_guard_never_takes_a_start_date_or_a_future_date_as_the_event_date() -> None:
