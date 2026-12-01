@@ -1,6 +1,6 @@
 """`GET /kb/search?group_by_category=true` (task 25b): each source type searched on its own,
-a quota of each, one hit per künye. The database tests are skipped when DATABASE_URL is unset;
-CI sets it."""
+a quota of each, one hit per künye; task 27c: regulations and general letters are their own
+lists. The database tests are skipped when DATABASE_URL is unset; CI sets it."""
 
 import uuid
 from collections.abc import AsyncIterator
@@ -17,7 +17,7 @@ from app.db import make_engine
 from app.embeddings import Embedder, get_embedder
 from app.main import app
 from app.models.user import AppUser, UserRole
-from app.search import _filters, _vector_ranking
+from app.search import GROUP_CATEGORIES, _filters, _vector_ranking
 from app.search import search as search_kb
 from app.settings import Settings, get_settings
 from tests.conftest import FakeEmbedder
@@ -86,11 +86,19 @@ async def grouped(factory: Factory, **kwargs: Any) -> dict[str, list[str | None]
     return {category: [r.ref for r in rs] for category, rs in found.groups.items()}
 
 
+REG = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+LETTER = "genel-yazi-2024-11-19-106354419"
+
+
 async def fill(factory: Factory) -> None:
     for n in range(8):
         await add(factory, "statute", f"4857 m.{n + 1}")
+    for n in range(4):
+        await add(factory, "regulation", f"{REG} m.{n + 1}")
     for n in range(6):
         await add(factory, "admin_act", f"2020/8 m.{n + 1}")
+    for n in range(4):
+        await add(factory, "general_letter", f"{LETTER} b.{n + 1}")
     for n in range(6):
         await add(factory, "decision", f"Yargıtay 9. HD, E. 2020/{n + 1}")
 
@@ -98,15 +106,45 @@ async def fill(factory: Factory) -> None:
 async def test_each_category_has_its_own_list_with_its_own_quota(kb_factory: Factory) -> None:
     await fill(kb_factory)
     lists = await grouped(kb_factory)
-    assert list(lists) == ["statute", "admin_act", "decision"]
-    assert [len(v) for v in lists.values()] == [4, 3, 3]  # the defaults
+    # K10 order, the decisions apart (task 27c).
+    assert list(lists) == ["statute", "regulation", "admin_act", "general_letter", "decision"]
+    assert [len(v) for v in lists.values()] == [4, 2, 3, 2, 3]  # the defaults
     assert all((ref or "").startswith("4857") for ref in lists["statute"])
+    assert all((ref or "").startswith(REG) for ref in lists["regulation"])
     assert all((ref or "").startswith("2020/8") for ref in lists["admin_act"])
+    assert all((ref or "").startswith(LETTER) for ref in lists["general_letter"])
     assert all((ref or "").startswith("Yargıtay") for ref in lists["decision"])
 
-    lists = await grouped(kb_factory, limits={"statute": 6, "admin_act": 1, "decision": 0})
-    assert [len(lists["statute"]), len(lists["admin_act"])] == [6, 1]
-    assert "decision" not in lists  # a quota of 0 skips the category
+    lists = await grouped(
+        kb_factory,
+        limits={"statute": 6, "regulation": 3, "admin_act": 1, "general_letter": 0, "decision": 0},
+    )
+    assert [len(lists["statute"]), len(lists["regulation"]), len(lists["admin_act"])] == [6, 3, 1]
+    assert "decision" not in lists and "general_letter" not in lists  # a quota of 0 skips it
+
+
+async def test_many_general_letters_do_not_push_statutes_or_genelges_out(
+    kb_factory: Factory,
+) -> None:
+    """Task 27c: a new type is its own list. Thirty letters that match better than every statute
+    and genelge section fill their own two slots and nothing else."""
+    for n in range(30):
+        await add(kb_factory, "general_letter", f"{LETTER} b.{n + 1}", "kıdem tazminatı " * 4)
+    for n in range(10):
+        await add(kb_factory, "regulation", f"{REG} m.{n + 1}", "kıdem tazminatı " * 3)
+    await add(kb_factory, "statute", "4857 m.1", "tazminat")
+    await add(kb_factory, "statute", "1475 m.14", "kıdem")
+    await add(kb_factory, "admin_act", "2020/8 m.1", "tazminat")
+    async with kb_factory() as session:
+        single = await search_kb(session, None, q=Q, unreviewed_bands=(), limit=10)
+    assert {r.category for r in single.results} <= {"general_letter", "regulation"}
+
+    lists = await grouped(kb_factory)
+
+    assert sorted(lists["statute"], key=str) == ["1475 m.14", "4857 m.1"]
+    assert lists["admin_act"] == ["2020/8 m.1"]
+    assert len(lists["general_letter"]) == 2 and len(lists["regulation"]) == 2
+    assert all((ref or "").startswith(LETTER) for ref in lists["general_letter"])
 
 
 async def test_a_strong_category_does_not_push_the_others_out(kb_factory: Factory) -> None:
@@ -171,7 +209,7 @@ async def test_authority_weights_still_order_the_decision_list(kb_factory: Facto
 async def test_grouped_search_equals_each_category_searched_alone(kb_factory: Factory) -> None:
     await fill(kb_factory)
     both = await grouped(kb_factory)
-    for category in ("statute", "admin_act", "decision"):
+    for category in GROUP_CATEGORIES:
         alone = await grouped(kb_factory, categories=[category])
         assert alone == {category: both[category]}
 
@@ -281,9 +319,37 @@ async def test_the_api_returns_groups_and_hides_the_editorial_summary(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["mode"] == "hybrid"
-    assert set(body["groups"]) <= {"statute", "admin_act", "decision"}
+    assert set(body["groups"]) <= set(GROUP_CATEGORIES)
     assert len(body["groups"]["statute"]) == 1 and len(body["groups"]["decision"]) == 1
     assert body["results"] == [r for g in body["groups"].values() for r in g]
     assert SUMMARY not in response.text  # the internal_only summary stays hidden
     plain = (await client.get("/kb/search", params={"q": "kıdem"}, headers=headers)).json()
     assert plain["groups"] is None
+
+
+async def test_the_api_takes_a_quota_for_regulations_and_general_letters(
+    client: httpx.AsyncClient, headers: dict[str, str], kb_factory: Factory
+) -> None:
+    await fill(kb_factory)
+
+    response = await client.get(
+        "/kb/search",
+        params={
+            "q": Q,
+            "group_by_category": "true",
+            "limit_regulation": 1,
+            "limit_general_letter": 3,
+            "limit_decision": 0,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    groups = response.json()["groups"]
+    assert list(groups) == ["statute", "regulation", "admin_act", "general_letter"]
+    assert [len(groups[c]) for c in groups] == [4, 1, 3, 3]
+    for bad in ({"limit_regulation": -1}, {"limit_general_letter": 51}):
+        rejected = await client.get(
+            "/kb/search", params={"q": Q, "group_by_category": "true", **bad}, headers=headers
+        )
+        assert rejected.status_code == 422

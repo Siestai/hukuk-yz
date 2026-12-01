@@ -33,7 +33,7 @@ from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent.api import Graph, RunRequest
 from agent.graph import build_graph
-from agent.kb import Domain, KbHit
+from agent.kb import GROUP_CATEGORIES, Domain, KbHit
 from agent.kunye import parent_section
 from agent.llm import Llm, Models, Tier
 from agent.llm_schemas import DraftOutput
@@ -1144,8 +1144,8 @@ async def test_an_unreviewed_source_is_marked_in_the_answer_and_in_the_trace(
     assert [p.unreviewed for p in answer.points] == [False, True]
     listed = {i.ref: (i.review_status, i.band) for i in answer.read_sources.items}
     assert listed == {"4857 m.18": ("approved", None), "4857 m.17": ("analyzed", "medium")}
-    assert "4857 m.17 (statute, onaysız (test)," in script.of("draft")[0]
-    assert "4857 m.18 (statute, onaylı," in script.of("draft")[0]
+    assert "4857 m.17 (Kanun, onaysız (test)," in script.of("draft")[0]
+    assert "4857 m.18 (Kanun, onaylı," in script.of("draft")[0]
     outputs = _trace_outputs(caplog)
     assert outputs["node retrieve"]["unreviewed"] == [{"ref": "4857 m.17", "band": "medium"}]
     # the point and the holding map row on the approved article; the point on the unreviewed
@@ -1178,7 +1178,7 @@ async def test_a_must_read_that_cannot_be_mapped_or_read_is_a_missing_source_in_
             queries=["peşin ödeme indirimi"],
         )
 
-    def section(ref: str, text: str, **validity: date) -> KbHit:
+    def section(ref: str, text: str, valid_from: date | None = None) -> KbHit:
         return hit(
             f"extraction:{ref}",
             ref,
@@ -1187,7 +1187,7 @@ async def test_a_must_read_that_cannot_be_mapped_or_read_is_a_missing_source_in_
             category="admin_act",
             review_status="analyzed",
             band="high",
-            **validity,
+            valid_from=valid_from,
         )
 
     monkeypatch.setattr(nodes, "make_plan", plan_with_odd_refs)
@@ -1771,8 +1771,8 @@ def _node_outputs(caplog: pytest.LogCaptureFixture) -> dict[str, dict[str, Any]]
 
 
 class _GroupedKb(FakeKb):
-    """A free search that finds new sources for every query: `statute` / `admin_act` / `decision`
-    hits as many as the quotas allow, so that only the read budget can stop it."""
+    """A free search that finds new sources for every query: hits of every type of the grouped
+    search as many as the quotas allow, so that only the read budget can stop it."""
 
     async def search_grouped(
         self,
@@ -1786,13 +1786,13 @@ class _GroupedKb(FakeKb):
         n = len(self.grouped_calls)
         found = [
             hit(f"grp-{c}-{n}-{i}", f"{c} {n}.{i}", f"{c} {n}.{i}", f"metin {n} {i}", category=c)
-            for c in ("statute", "admin_act", "decision")
+            for c in GROUP_CATEGORIES
             for i in range(quotas.get(c, 0))
         ]
         return found
 
 
-async def test_a_free_search_adds_at_most_fifteen_sources_after_the_required_ones(
+async def test_a_free_search_adds_at_most_five_sources_of_each_type_after_the_required_ones(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     import logging
@@ -1810,8 +1810,11 @@ async def test_a_free_search_adds_at_most_fifteen_sources_after_the_required_one
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
     assert len(kb.grouped_calls) > 1
     # Twice the statutes it reads (task 26c): the field's own laws are read first.
+    # Task 27c: each document type its own quota.
     assert all(
-        c["quotas"] == {"statute": 6, "admin_act": 3, "decision": 2} for c in kb.grouped_calls
+        c["quotas"]
+        == {"statute": 6, "regulation": 2, "admin_act": 3, "general_letter": 1, "decision": 2}
+        for c in kb.grouped_calls
     )
     # Task 26b: a labour template searches labour-law decisions.
     assert all(c["domain"] == "is_hukuku" for c in kb.grouped_calls)
@@ -1819,16 +1822,24 @@ async def test_a_free_search_adds_at_most_fifteen_sources_after_the_required_one
     # The required sources the knowledge base has are read first and are outside the count.
     assert refs[:2] == ["4857 m.17", "4857 m.18"]
     free = [s for s in state["read"] if s["source_id"].startswith("grp-")]
-    assert len(free) == FREE_SEARCH_SOURCES == 15
-    assert len(state["read"]) == 2 + 15
-    # The first query's 8 hits come first, one source type after the other.
-    assert [s["category"] for s in free[:8]] == ["statute"] * 3 + ["admin_act"] * 3 + [
-        "decision"
-    ] * 2
+    assert FREE_SEARCH_SOURCES == 25
+    # One general letter per query (task 27c): the queries of this topic bring fewer than five.
+    letters = min(len(kb.grouped_calls), 5)
+    assert len(free) == 4 * 5 + letters
+    assert len(state["read"]) == 2 + len(free)
+    # The first query's 11 hits come first, one source type after the other (K10 order).
+    assert [s["category"] for s in free[:11]] == (
+        ["statute"] * 3
+        + ["regulation"] * 2
+        + ["admin_act"] * 3
+        + ["general_letter"]
+        + ["decision"] * 2
+    )
     out = _node_outputs(caplog)
-    assert sum(out["node retrieve"]["free_search"].values()) == 15
-    assert set(out["node retrieve"]["free_search"]) == {"statute", "admin_act", "decision"}
-    assert out["node retrieve"]["free_search_cap"] == 15
+    per_type = {c: 5 for c in GROUP_CATEGORIES} | {"general_letter": letters}
+    assert out["node retrieve"]["free_search"] == per_type
+    assert out["node retrieve"]["free_search_cap"] == 25
+    assert out["node retrieve"]["read_by_category"] == per_type | {"statute": 7}
 
 
 async def test_a_later_query_hit_is_read_though_the_first_queries_returned_full_sets() -> None:
@@ -1872,7 +1883,9 @@ async def test_a_free_hit_on_a_required_source_costs_nothing_of_the_cap() -> Non
     await turn(graph, RunRequest(thread_id=thread, skip=True))
 
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
-    assert len(state["read"]) == 2 + 15
+    # One general letter per query (task 27c), five of every other type.
+    letters = min(len(kb.grouped_calls), 5)
+    assert len(state["read"]) == 2 + 4 * 5 + letters
 
 
 @pytest.mark.parametrize(
@@ -2112,7 +2125,7 @@ async def test_the_model_queries_are_at_most_two_extra_searches_after_the_questi
         "template:1",
         "template:2",
     ]
-    assert set(out["node retrieve"]["queries"][0]) == {"query", "statute", "admin_act", "decision"}
+    assert set(out["node retrieve"]["queries"][0]) == {"query", *GROUP_CATEGORIES}
 
 
 QUESTION_45 = "İşyerimizde 45 işçi çalışıyor, 5 ay kıdemi olan işçiyi çıkardık. İşe iade olur mu?"
@@ -2287,7 +2300,7 @@ async def test_the_model_queries_leave_the_read_budget_as_it_was() -> None:
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
     assert len(kb.grouped_calls) == 1 + 2 + 2
     free = [s for s in state["read"] if s["source_id"].startswith("grp-")]
-    assert len(free) == FREE_SEARCH_SOURCES == 15
+    assert len(free) == FREE_SEARCH_SOURCES == 25
     assert len(state["read"]) <= TOTAL_READ_CAP
 
 
@@ -2584,3 +2597,212 @@ async def test_the_history_is_never_asked_in_a_bilgi_question() -> None:
     assert not any(isinstance(e, ClarificationEvent) for e in events)
     assert only(events, FactsEvent).question_type == "bilgi"
     assert only(events, AnswerEvent).answer.status == "general"
+
+
+# Task 27c: regulations and general letters, each its own type, read and cited.
+
+REG_KEY = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+LETTER_KEY = "genel-yazi-2024-11-19-106354419"
+IZIN_M4 = (
+    "Yıllık ücretli izin hakkı, işçinin işe başladığı tarihten itibaren deneme süresi de dahil "
+    "en az bir yıl çalışmış olması şartıyla kazanılır."
+)
+LETTER_B1 = (
+    "Yıllık ücretli izin sürelerinin bildiriminde eksik gün nedeni olarak izin kodu "
+    "kullanılacaktır."
+)
+IZIN_QUESTION = "Yıllık Ücretli İzin Yönetmeliği 4. madde yıllık izin hakkı için ne der?"
+
+
+def _regulation(
+    unit: str, text: str, *, key: str = REG_KEY, legal_status: str = "yururlukte"
+) -> KbHit:
+    return hit(
+        f"extraction:{key} {unit}",
+        f"{key} {unit}",
+        f"Yıllık Ücretli İzin Yönetmeliği {unit}",
+        text,
+        category="regulation",
+        review_status="analyzed",
+        band="high",
+        kind="yonetmelik",
+        legal_status=legal_status,
+        valid_from=date(2003, 8, 3),
+    )
+
+
+def _letter(unit: str, text: str) -> KbHit:
+    return hit(
+        f"extraction:{LETTER_KEY} {unit}",
+        f"{LETTER_KEY} {unit}",
+        f"SGK genel yazısı 19.11.2024 tarih ve E-58882920-045.99-106354419 sayılı, {unit}",
+        text,
+        category="general_letter",
+        review_status="analyzed",
+        band="medium",
+        kind="genel_yazi",
+        legal_status="bilinmiyor",
+        valid_from=date(2024, 11, 19),
+    )
+
+
+def _izin_script(points: list[dict[str, Any]], rows: list[dict[str, Any]] | None = None) -> Script:
+    return Script(
+        intake={"topic": "genel", "title": "Yıllık izin", "question_type": "bilgi", "facts": []},
+        holding={"rows": rows or [row(f"extraction:{REG_KEY} m.4", IZIN_M4)]},
+        drafts=[
+            {
+                **general_draft(source_id=f"extraction:{REG_KEY} m.4", quote=IZIN_M4),
+                "headline": "Yıllık ücretli izin hakkı en az bir yıllık çalışmayla kazanılır.",
+                "points": points,
+            }
+        ],
+    )
+
+
+def _cites(source_id: str, quote: str) -> dict[str, Any]:
+    return {
+        "text": "İzin hakkı bir yıllık çalışmayla doğar.",
+        "citations": [_quote(source_id, quote)],
+    }
+
+
+def _quote(source_id: str, quote: str) -> dict[str, str]:
+    return {"source_id": source_id, "quote": quote}
+
+
+async def test_a_regulation_named_in_the_question_is_read_by_its_unit_and_cited(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Fake KB end to end: the question names "Yıllık Ücretli İzin Yönetmeliği 4. madde"; its unit
+    is read whole by its künye, the plan carries the künye, the answer cites it as a regulation
+    marked as a test source, and the counts and the trace have the new type."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    reg_id = f"extraction:{REG_KEY} m.4"
+    kb = FakeKb([*labour_law_hits(), _regulation("m.4", IZIN_M4), _regulation("m.5", "Başka")])
+    script = _izin_script([_cites(reg_id, IZIN_M4)])
+    graph = make_graph(script, kb)
+    thread = unique_thread()
+
+    answer = only(
+        await turn(graph, RunRequest(thread_id=thread, text=IZIN_QUESTION)), AnswerEvent
+    ).answer
+
+    assert f"{REG_KEY} m.4" in kb.units_read
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert {"ref": f"{REG_KEY} m.4", "category": "regulation"} in state["plan"]["must_read"]
+    cited = answer.points[0].citations[0]
+    assert (cited.category, cited.kind, cited.ref) == ("regulation", "yonetmelik", f"{REG_KEY} m.4")
+    assert cited.label == "Yıllık Ücretli İzin Yönetmeliği m.4"
+    assert (cited.review_status, cited.legal_status) == ("analyzed", "yururlukte")
+    # The test marking works as for a genelge section (decision K1).
+    assert answer.points[0].unreviewed
+    assert answer.read_sources.regulations >= 1
+    assert (
+        f"{REG_KEY} m.4 [Yıllık Ücretli İzin Yönetmeliği m.4] (Yönetmelik, onaysız (test), "
+        in (script.of("draft")[0])
+    )
+    out = _trace_outputs(caplog)["node retrieve"]
+    assert out["read_by_category"]["regulation"] >= 1
+    assert "regulation" in out["queries"][0] and "general_letter" in out["queries"][0]
+
+
+async def test_a_regulation_name_the_keys_miss_is_found_by_its_title_in_the_search() -> None:
+    key = f"{REG_KEY}-18-08-2021-degisikligi"
+    reg_id = f"extraction:{key} m.4"
+    kb = FakeKb([_regulation("m.4", f"yıllık ücretli izin {IZIN_M4}", key=key)])
+    script = _izin_script([_cites(reg_id, IZIN_M4)], rows=[row(reg_id, IZIN_M4)])
+
+    answer = only(
+        await turn(
+            make_graph(script, kb), RunRequest(thread_id=unique_thread(), text=IZIN_QUESTION)
+        ),
+        AnswerEvent,
+    ).answer
+
+    assert answer.points[0].citations[0].ref == f"{key} m.4"
+
+
+async def test_the_gate_keeps_a_cited_regulation_and_letter_and_drops_one_not_read() -> None:
+    """md. 25 unchanged: a regulation and a general letter that were read are cited; a citation of
+    a letter that was not read drops its point."""
+    reg_id = f"extraction:{REG_KEY} m.4"
+    letter_id = f"extraction:{LETTER_KEY} b.1"
+    kb = FakeKb([_regulation("m.4", IZIN_M4), _letter("b.1", LETTER_B1)])
+    script = _izin_script(
+        [
+            _cites(reg_id, IZIN_M4),
+            {
+                "text": "Bildirimde izin kodu kullanılır.",
+                "citations": [_quote(letter_id, LETTER_B1)],
+            },
+            {
+                "text": "Okunmamış yazıya dayanan nokta.",
+                "citations": [_quote(f"extraction:{LETTER_KEY} b.9", "okunmamış metin")],
+            },
+        ]
+    )
+    graph = make_graph(script, kb)
+    thread = unique_thread()
+
+    answer = only(
+        await turn(graph, RunRequest(thread_id=thread, text=IZIN_QUESTION)), AnswerEvent
+    ).answer
+
+    cited = {c.category: c for p in answer.points for c in p.citations}
+    assert set(cited) == {"regulation", "general_letter"}
+    letter = cited["general_letter"]
+    assert letter.kind == "genel_yazi" and letter.review_status == "analyzed"
+    # `bilinmiyor` is not named in the answer: the source card shows it.
+    assert "bilinmiyor" not in letter.label and letter.legal_status == "bilinmiyor"
+    assert answer.read_sources.general_letters == 1
+    gate = (await graph.aget_state({"configurable": {"thread_id": thread}})).values["gate"]
+    assert gate["citations_dropped"] + gate["points_dropped"] >= 1
+    assert all("Okunmamış" not in p.text for p in answer.points)
+
+
+async def test_a_repealed_regulation_is_called_mulga_wherever_it_is_cited() -> None:
+    reg_id = f"extraction:{REG_KEY} m.4"
+    kb = FakeKb([_regulation("m.4", IZIN_M4, legal_status="mulga")])
+    script = _izin_script([_cites(reg_id, IZIN_M4)])
+
+    answer = only(
+        await turn(
+            make_graph(script, kb), RunRequest(thread_id=unique_thread(), text=IZIN_QUESTION)
+        ),
+        AnswerEvent,
+    ).answer
+
+    assert answer.points[0].citations[0].label == "Yıllık Ücretli İzin Yönetmeliği m.4 (mülga)"
+    assert answer.holding_map.rows[0].citation.label.endswith("(mülga)")
+    assert all(i.label.endswith("(mülga)") for i in answer.read_sources.items)
+    assert "(Yönetmelik, onaysız (test), mülga, " in script.of("draft")[0]
+    assert "mülga" in script.of("holding")[0]
+
+
+async def test_a_whole_regulation_reads_the_units_the_search_finds_and_a_split_unit_whole() -> None:
+    from agent.nodes import _read_ref
+    from agent.topics import SourceRef
+
+    kb = FakeKb(
+        [
+            _regulation("m.4/1", f"yıllık ücretli izin {IZIN_M4}"),
+            _regulation("m.4/2", "yıllık ücretli izin devamı"),
+            _regulation("m.9", "yıllık ücretli izin dokuz"),
+        ]
+    )
+
+    whole, missing = await _read_ref(
+        kb, SourceRef(ref=REG_KEY, category="regulation"), TODAY, ["yıllık ücretli izin"]
+    )
+    split, _ = await _read_ref(kb, SourceRef(ref=f"{REG_KEY} m.4", category="regulation"), TODAY)
+
+    assert [s.ref for s in whole] == [f"{REG_KEY} m.4/1", f"{REG_KEY} m.4/2", f"{REG_KEY} m.9"]
+    assert missing == [] and all(s.complete for s in whole)
+    assert [s.ref for s in split] == [f"{REG_KEY} m.4/1", f"{REG_KEY} m.4/2"]
+    early, not_read = await _read_ref(
+        kb, SourceRef(ref=f"{REG_KEY} m.9", category="regulation"), date(2001, 1, 1)
+    )
+    assert early == [] and not_read == [{"ref": f"{REG_KEY} m.9", "reason": "not_in_force"}]

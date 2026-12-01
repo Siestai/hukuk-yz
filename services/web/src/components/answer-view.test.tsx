@@ -20,6 +20,25 @@ function setup(mode: "short" | "detailed" | "reasoned") {
 }
 
 describe("AnswerView", () => {
+    it("counts the regulations and general letters read (task 27c)", () => {
+        renderWithIntl(
+            <AnswerView
+                answer={{
+                    ...conditionalAnswer,
+                    read_sources: {
+                        ...conditionalAnswer.read_sources,
+                        regulations: 2,
+                        general_letters: 1,
+                    },
+                }}
+                mode="short"
+                facts={null}
+                onOpenCitation={vi.fn()}
+            />,
+        );
+        expect(screen.getByText(/2 yönetmelik\/tebliğ hükmü, .*1 genel yazı/)).toBeInTheDocument();
+    });
+
     it("opens the missing information of a conditional answer by default", () => {
         setup("short");
         expect(screen.getByText("Koşullu cevap")).toBeInTheDocument();

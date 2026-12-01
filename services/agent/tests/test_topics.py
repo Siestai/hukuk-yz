@@ -12,7 +12,7 @@ import yaml
 from pydantic import ValidationError
 
 from agent.facts import alias_picks, build_facts, clarification_for, follow_up
-from agent.kunye import kunyes_in_text, manifest_key
+from agent.kunye import kunyes_in_text, manifest_key, mapped
 from agent.llm_schemas import IntakeFact, IntakeOutput
 from agent.topics import (
     GENERAL,
@@ -654,6 +654,36 @@ def test_a_branched_template_leaves_no_source_or_query_unlabelled() -> None:
         )
     with pytest.raises(ValidationError, match="not an option of dal"):
         Topic.model_validate(_branched(queries=[{"text": "yanlış", "when": {"dal": ["c"]}}]))
+
+
+def test_a_template_may_require_a_regulation_or_a_general_letter() -> None:
+    """Task 27c: the schema accepts must_read and basis refs of the new types (no template names
+    one yet: that needs an expert)."""
+    topic = Topic.model_validate(
+        _branched(
+            must_read=[
+                {
+                    "ref": "yonetmelik-yillik-ucretli-izin-yonetmeligi m.4",
+                    "category": "regulation",
+                    "common": True,
+                    "cite": True,
+                },
+                {
+                    "ref": "Yıllık Ücretli İzin Yönetmeliği m.5",
+                    "category": "regulation",
+                    "common": True,
+                },
+                {
+                    "ref": "genel-yazi-2024-11-19-106354419",
+                    "category": "general_letter",
+                    "when": {"dal": ["a", "unknown"]},
+                },
+            ]
+        )
+    )
+
+    assert [r.category for r in topic.must_read] == ["regulation", "regulation", "general_letter"]
+    assert all(mapped(r) for r in topic.must_read)
 
 
 def _aliased(fact: dict[str, Any]) -> Topic:

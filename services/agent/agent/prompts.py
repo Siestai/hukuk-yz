@@ -5,7 +5,7 @@ import json
 from collections.abc import Mapping, Sequence
 
 from agent.gate import cite_list
-from agent.sources import ReadSource
+from agent.sources import REPEALED_LABEL, ReadSource, type_label
 from agent.topics import GENERAL, Topic
 from hukuk_models.chat import AskedAspect, CaseFacts, HoldingRow, QuestionType
 
@@ -191,6 +191,8 @@ bir satır. Başlık bu satırların result değerini aşan bir sonuç söylemez
 başlık silinir.
 - Taslak isteminde cevap iskeleti, statü sırası veya atfı zorunlu kaynaklar verilmişse onlara \
 uy; verilmemişse noktaları sorunun gerektirdiği sırayla yaz.
+- Kaynak listesinde "mülga" diye işaretli bir belgeyi metinde andığın her yerde "mülga" diye an; \
+mülga belgeyi yürürlükteki kural gibi sunma.
 {REGISTER}"""
 
 REWRITE_INSTRUCTIONS = f"""\
@@ -334,9 +336,12 @@ def sources_block(read: list[ReadSource]) -> str:
         text = " […] ".join(p.text for p in s.passages)
         label = UNREVIEWED_LABEL if s.review_status == "analyzed" else "onaylı"
         extent = "tam metin" if s.complete else "yalnız gösterilen parçalar; tam okuma değildir"
-        blocks.append(
-            f"[source_id: {s.source_id}] {s.ref} ({s.category}, {label}, {extent})\n{text}"
-        )
+        marks = [type_label(s), label]
+        if s.legal_status == "mulga":
+            marks.append(REPEALED_LABEL)
+        # A document unit's künye is a key: its title names it as a person reads it.
+        name = f"{s.ref} [{s.title}]" if s.category in ("regulation", "general_letter") else s.ref
+        blocks.append(f"[source_id: {s.source_id}] {name} ({', '.join(marks)}, {extent})\n{text}")
     return "\n\n".join(blocks)
 
 

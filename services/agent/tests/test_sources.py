@@ -19,6 +19,7 @@ from agent.sources import (
     shown,
     split_ref,
     summarize,
+    type_label,
     valid_on,
 )
 
@@ -86,6 +87,18 @@ def test_a_hit_covers_the_reference_it_is_or_contains() -> None:
     assert not covers("4857 m.180", "4857 m.18")
     assert not covers("4857 m.1", "4857 m.18")
     assert covers("2020/8 İPC Genelgesi m.3.1", "2020/8")
+
+
+def test_a_document_unit_covers_its_parts_and_a_document_its_units() -> None:
+    """Task 27c: windows and parts ("b.4", "b.4/2", "m.4/2") and document künyes."""
+    key = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+    assert covers(f"{key} m.4/2", f"{key} m.4")
+    assert covers(f"{key} m.4", key)
+    assert not covers(f"{key} m.40", f"{key} m.4")
+    assert not covers(f"{key}-2021 m.4", key)
+    assert covers("2011/13 b.4/2", "2011/13 b.4")
+    assert not covers("2011/13 b.41", "2011/13 b.4")
+    assert not covers("2011/13 b.4", "2011/13 b.4/2")
 
 
 def test_a_hit_without_text_cannot_be_read() -> None:
@@ -189,6 +202,78 @@ def test_the_read_sources_count_the_distinct_sources_per_category() -> None:
 
     assert (summary.statute_articles, summary.decisions, summary.admin_acts) == (1, 1, 0)
     assert [i.source_id for i in summary.items] == ["statute:4857:m18", "decision:a"]
+
+
+def test_the_read_sources_count_regulations_and_general_letters_apart() -> None:
+    def doc(ref: str, category: str) -> ReadSource:
+        found = as_read_source(hit(f"x:{ref}", ref, ref, "metin", category=category))
+        assert found is not None
+        return found
+
+    summary = summarize(
+        [
+            source(M18_1),
+            doc("yonetmelik-a m.1", "regulation"),
+            doc("teblig-b m.2", "regulation"),
+            doc("genel-yazi-c b.1", "general_letter"),
+            doc("2020/8 m.2.5", "admin_act"),
+        ]
+    )
+
+    assert (summary.statute_articles, summary.regulations, summary.admin_acts) == (1, 2, 1)
+    assert (summary.general_letters, summary.decisions) == (1, 0)
+
+
+@pytest.mark.parametrize(
+    ("category", "kind", "label"),
+    [
+        ("statute", None, "Kanun"),
+        ("regulation", "yonetmelik", "Yönetmelik"),
+        ("regulation", "teblig", "Tebliğ"),
+        ("admin_act", "genelge", "Genelge"),
+        ("admin_act", None, "Genelge"),
+        ("admin_act", "ic_emri", "İç emri"),
+        ("general_letter", "genel_yazi", "Genel yazı"),
+        ("decision", None, "Karar"),
+    ],
+)
+def test_a_source_is_named_by_its_type_in_turkish(
+    category: str, kind: str | None, label: str
+) -> None:
+    found = as_read_source(hit("x", "ref", "Başlık", "metin", category=category, kind=kind))
+    assert found is not None
+    assert type_label(found) == label
+
+
+@pytest.mark.parametrize(
+    ("legal_status", "label"),
+    [
+        ("mulga", "Yıllık Ücretli İzin Yönetmeliği m.4/2 (mülga)"),
+        ("yururlukte", "Yıllık Ücretli İzin Yönetmeliği m.4/2"),
+        ("bilinmiyor", "Yıllık Ücretli İzin Yönetmeliği m.4/2"),
+        (None, "Yıllık Ücretli İzin Yönetmeliği m.4/2"),
+    ],
+)
+def test_a_repealed_document_is_called_mulga_in_its_citation(
+    legal_status: str | None, label: str
+) -> None:
+    found = as_read_source(
+        hit(
+            "x",
+            "yonetmelik-yillik-ucretli-izin-yonetmeligi m.4/2",
+            "Yıllık Ücretli İzin Yönetmeliği m.4/2",
+            "metin",
+            category="regulation",
+            kind="yonetmelik",
+            legal_status=legal_status,
+        )
+    )
+    assert found is not None
+
+    ref = citation(found)
+
+    assert ref.label == label
+    assert (ref.kind, ref.legal_status) == ("yonetmelik", legal_status)
 
 
 def test_an_unreviewed_source_is_listed_as_analyzed_with_its_band() -> None:

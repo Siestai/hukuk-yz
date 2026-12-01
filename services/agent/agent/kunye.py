@@ -1,5 +1,11 @@
 """The künye strings of the topic templates ("4857 m.18", "2020/8 m.2.6.2.5",
-"9. HD E.2016/28920 K.2017/17860"): which knowledge base record each one names.
+"9. HD E.2016/28920 K.2017/17860", "yonetmelik-yillik-ucretli-izin-yonetmeligi m.4"): which
+knowledge base record each one names.
+
+A unit of a yönetmelik, tebliğ or genel yazı is named by the künye the loader writes
+(`hukuk_models.document_kunye`, task 27b), or a yönetmelik or tebliğ by its name and article as a
+person writes it ("Yıllık Ücretli İzin Yönetmeliği m.4", `named_document`); the reader resolves a
+name to the künye of the knowledge base (task 27c).
 
 A künye that is not in the form of its category names no record. It is never searched as free
 text: the reader reports it as a missing source instead (md. 25).
@@ -8,12 +14,18 @@ text: the reader reports it as a missing source instead (md. 25).
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
+from hukuk_models.document_kunye import KEY_PREFIX, document_kunye, slug, whole_unit
+
 if TYPE_CHECKING:
     from agent.topics import SourceRef
 
 _STATUTE = re.compile(r"(\d+) m\.(\S.*)")
-# The section is a numbered heading ("m.2.6.2.5", "m.K2-B3-2.1.1") or the opening ("Giriş").
-_ADMIN_ACT = re.compile(r"(\d{4}/\d+)(?: (?:m\.)?(\S+))?")
+# The section is a numbered heading ("m.2.6.2.5", "m.K2-B3-2.1.1"), the opening ("Giriş") or a
+# window ("b.4"). The act is its number, or the key of one without a number (task 27b:
+# "talimat-calisma-talimati").
+_ADMIN_ACT = re.compile(
+    r"(\d{4}/\d+|(?:genelge|ic-emri|talimat)-[a-z0-9]+(?:-[a-z0-9]+)*)(?: (?:m\.)?(\S+))?"
+)
 _DECISION = re.compile(r"\S.* E\.\s?\d{4}/\d+ K\.\s?\d{4}/\d+")
 
 
@@ -38,15 +50,74 @@ def admin_act_section(ref: str) -> AdminActSection | None:
     return AdminActSection(*found.groups()) if found else None
 
 
+# The words before a regulation's name that `document_keys` drops (a capitalised first word of the
+# sentence: "Peki", "Sayın"); a name the keys do not find is looked up by the search.
+LEADING_WORDS = 2
+
+
+class NamedDocument(NamedTuple):
+    """A yönetmelik or tebliğ named as a person writes it: "Yıllık Ücretli İzin Yönetmeliği m.4"."""
+
+    # The words of the name before the head word, and the head ("Yönetmeliği", "Tebliğ").
+    words: tuple[str, ...]
+    head: str
+    unit: str
+
+
+# The head word of a regulation's name, in any case ending ("Yönetmeliğinin", "Tebliğe").
+_REGULATION_HEAD = r"(?:Yönetmeli(?:ğ|k)|YÖNETMELİ(?:Ğ|K)|Tebli(?:ğ|g)|TEBLİ(?:Ğ|G))\w*"
+# An article of a regulation as the künye writes it: "m.4", "Geçici 1", "Ek 2".
+_DOCUMENT_UNIT = r"(?:m\.\d+[A-Za-z]?|Geçici \d+|Ek \d+)"
+_NAMED_DOCUMENT = re.compile(
+    rf"(?P<name>.*?\S)\s+(?P<head>{_REGULATION_HEAD})\s+(?P<unit>{_DOCUMENT_UNIT})"
+)
+
+
+def named_document(ref: str) -> NamedDocument | None:
+    """The name and unit of a regulation künye written by its name; None for any other text."""
+    found = _NAMED_DOCUMENT.fullmatch(" ".join(ref.split()))
+    if found is None:
+        return None
+    return NamedDocument(tuple(found["name"].split()), found["head"], found["unit"])
+
+
+def _teblig(head: str) -> bool:
+    return _fold(head).startswith("tebli")
+
+
+def document_keys(named: NamedDocument) -> list[str]:
+    """The keys of the knowledge base that the name may be (`hukuk_models.document_kunye`: kind
+    and file name), most words first: the name may stand after other words of the sentence
+    ("Peki Yıllık Ücretli İzin Yönetmeliği"), and its head word in any case ending may come from
+    "Yönetmelik" or "Yönetmeliği" ("Yönetmeliğin")."""
+    kind = "teblig" if _teblig(named.head) else "yonetmelik"
+    pair = ("tebligi", "teblig") if kind == "teblig" else ("yonetmeligi", "yonetmelik")
+    written = slug(named.head)
+    heads = sorted(pair, key=lambda h: h != written)  # the head as written first
+    keys: list[str] = []
+    for start in range(min(len(named.words), LEADING_WORDS + 1)):
+        name = slug(" ".join(named.words[start:]))
+        for head in heads:
+            if name and (key := f"{KEY_PREFIX[kind]}-{name}-{head}") not in keys:
+                keys.append(key)
+    return keys
+
+
 def mapped(ref: "SourceRef") -> bool:
-    """The künye names a record of its category. Only statutes, administrative acts and
-    decisions have a künye form; a source of another category cannot be required by künye."""
+    """The künye names a record of its category. Only statutes, administrative acts, decisions
+    and the units of a yönetmelik, tebliğ or genel yazı have a künye form (a regulation also its
+    name and article); a source of another category cannot be required by künye."""
     if ref.category == "statute":
         return statute_article(ref.ref) is not None
     if ref.category == "admin_act":
         return admin_act_section(ref.ref) is not None
     if ref.category == "decision":
         return _DECISION.fullmatch(ref.ref.strip()) is not None
+    if ref.category in ("regulation", "general_letter"):
+        found = document_kunye(ref.ref)
+        if found is not None:
+            return found.category == ref.category
+        return ref.category == "regulation" and named_document(ref.ref) is not None
     return False
 
 
@@ -130,6 +201,27 @@ _ACT_MARKED_SECTION = re.compile(
     _ADMIN_NUMBER + rf"\s*(?:m\.|md\.)\s*(?P<s1>{_HEADING})", re.IGNORECASE
 )
 _SECTION = re.compile(r"(?:(?P<prefix>\S+-)?)(?P<head>\d+\.\d+)(?:\.\d+)+")
+# A regulation named in a question with its article: "Yıllık Ücretli İzin Yönetmeliği 4. madde",
+# "... Yönetmeliğinin 4 üncü maddesi", "... Tebliği m.5", "... Yönetmeliği madde 6". The name is
+# the capitalised words before the head word (with the small words of a title between them).
+_TITLE_WORD = r"[A-ZÇĞİÖŞÜ][\wçğıöşüÇĞİÖŞÜâîû,'’-]*"
+_SMALL = r"(?:ve|ile|veya|ya|da|de|ilişkin|dair|hakkında|için|bu)"
+_REGULATION_IN_QUESTION = re.compile(
+    rf"(?P<name>{_TITLE_WORD}(?:\s+(?:{_SMALL}\s+)*{_TITLE_WORD})*)\s+(?P<head>{_REGULATION_HEAD})"
+    rf"(?:['’]\w+)?\s*,?\s*(?:(?:m\.|md\.|madde)\s*(?P<a1>\d{{1,3}})(?!\d)"
+    rf"|(?P<a2>\d{{1,3}})\s*(?:['’]?(?:[ıiuü]?nc[ıiuü])|\.)?\s*madde)"
+)
+
+
+def _regulation_ref(match: re.Match[str]) -> str:
+    """ "Yıllık Ücretli İzin Yönetmeliği m.4": the name as written, the head word without its
+    case ending ("Yönetmeliğinin" -> "Yönetmeliği"), the article as "m.N"."""
+    head = match["head"]
+    if _teblig(head):
+        written = "Tebliği" if _fold(head).startswith(("tebliği", "tebligi")) else "Tebliğ"
+    else:
+        written = "Yönetmeliği" if _fold(head).startswith("yönetmeliği") else "Yönetmelik"
+    return f"{' '.join(match['name'].split())} {written} m.{match['a1'] or match['a2']}"
 
 
 def _statute_ref(law: str, match: re.Match[str]) -> str:
@@ -152,11 +244,13 @@ def _statute_ref(law: str, match: re.Match[str]) -> str:
 
 
 def named_in_question(question: str) -> list["SourceRef"]:
-    """The statute articles and genelges the question names by künye ("5510 102. madde",
-    "5510 sayılı Kanunun 102. maddesi", "4857 m.18", "İş Kanunu 25/II", "2020/8 sayılı
-    genelge", "2020/8 m.2.5"), in the order they stand. Deterministic: a form not listed here is
-    not read by künye and is left to the search. A genelge number needs the word "genelge" next to
-    it, or a section mark ("m.") and a section of two levels or more after it."""
+    """The statute articles, genelges and regulation articles the question names by künye ("5510
+    102. madde", "5510 sayılı Kanunun 102. maddesi", "4857 m.18", "İş Kanunu 25/II", "2020/8
+    sayılı genelge", "2020/8 m.2.5", "Yıllık Ücretli İzin Yönetmeliği 4. madde"), in the order
+    they stand. Deterministic: a form not listed here is not read by künye and is left to the
+    search. A genelge number needs the word "genelge" next to it, or a section mark ("m.") and a
+    section of two levels or more after it. A regulation is named by its name (`named_document`),
+    which the reader resolves to its künye."""
     from agent.topics import SourceRef
 
     found: list[tuple[int, str, str]] = []
@@ -180,6 +274,8 @@ def named_in_question(question: str) -> list["SourceRef"]:
             section = match["s1"] or match.groupdict().get("s2")
             ref = f"{match['act']} m.{section}" if section else match["act"]
             found.append((match.start("act"), ref, "admin_act"))
+    for match in _REGULATION_IN_QUESTION.finditer(question):
+        found.append((match.start(), _regulation_ref(match), "regulation"))
     refs: list[SourceRef] = []
     for _, ref, category in sorted(found):
         if all(r.ref != ref for r in refs):
@@ -193,11 +289,13 @@ _SECTION_REF = re.compile(r"(?P<act>\d{4}/\d+)\b.*?\bm\.(?P<section>\S+)$")
 def parent_section(ref: str) -> str | None:
     """The künye of the parent section of a genelge section: "2020/8 m.2.5.1.6" -> "2020/8 m.2.5"
     (the first two levels of a numbered heading, also after a prefix: "K2-B3-2.1.3" ->
-    "K2-B3-2.1"). None for a section with no more than two levels, or not a section."""
+    "K2-B3-2.1"); a part of a long section ("2.5.1.6/2") has the parent of the section. None for
+    a section with no more than two levels, a window ("b.4", "b.4/2": a window has none), or not
+    a section."""
     found = _SECTION_REF.search(ref.strip())
     if found is None:
         return None
-    head = _SECTION.fullmatch(found["section"])
+    head = _SECTION.fullmatch(whole_unit(found["section"]))
     if head is None:
         return None
     return f"{found['act']} m.{head['prefix'] or ''}{head['head']}"

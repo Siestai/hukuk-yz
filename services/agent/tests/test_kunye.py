@@ -5,12 +5,15 @@ import pytest
 from agent.kunye import (
     AdminActSection,
     DecisionKunye,
+    NamedDocument,
     StatuteArticle,
     admin_act_section,
     decision_kunye,
+    document_keys,
     kunyes_in_text,
     manifest_key,
     mapped,
+    named_document,
     named_in_question,
     parent_section,
     statute_article,
@@ -33,6 +36,11 @@ def test_an_admin_act_kunye_names_the_act_and_its_section_if_any() -> None:
     assert admin_act_section("2018/38 Giriş") == AdminActSection("2018/38", "Giriş")
     assert admin_act_section("İPC Genelgesi") is None
     assert admin_act_section("2020/8 bölüm iki") is None
+    # Task 27b/27c: a window, and a talimat without a number named by its key.
+    assert admin_act_section("2011/13 b.4") == AdminActSection("2011/13", "b.4")
+    assert admin_act_section("talimat-calisma-talimati b.4") == AdminActSection(
+        "talimat-calisma-talimati", "b.4"
+    )
 
 
 @pytest.mark.parametrize(
@@ -48,6 +56,16 @@ def test_an_admin_act_kunye_names_the_act_and_its_section_if_any() -> None:
         ("9. HD 2017 tarihli karar", "decision", False),
         ("SGK genelgesi", "admin_act", False),
         ("Süzek, İş Hukuku", "doctrine", False),
+        # Task 27c: the units of a yönetmelik, tebliğ or genel yazı, each in its own category.
+        ("yonetmelik-yillik-ucretli-izin-yonetmeligi m.4", "regulation", True),
+        ("yonetmelik-yillik-ucretli-izin-yonetmeligi", "regulation", True),
+        ("teblig-kisa-calisma-tebligi m.2/2", "regulation", True),
+        ("Yıllık Ücretli İzin Yönetmeliği m.4", "regulation", True),
+        ("genel-yazi-2024-11-19-106354419 b.1", "general_letter", True),
+        ("genel-yazi-2024-11-19-106354419 b.1", "regulation", False),
+        ("yonetmelik-yillik-ucretli-izin-yonetmeligi m.4", "general_letter", False),
+        ("Yıllık Ücretli İzin Yönetmeliği", "regulation", False),
+        ("SGK genel yazısı", "general_letter", False),
     ],
 )
 def test_a_kunye_maps_only_in_the_form_of_its_category(
@@ -139,6 +157,10 @@ def test_the_named_kunye_has_the_category_of_its_form() -> None:
         ("2020/8 Giriş", None),
         ("2020/8", None),
         ("4857 m.18", None),
+        # Task 27c: a part has the parent of its section; a window has none, nor its part.
+        ("2020/8 m.2.5.1.6/2", "2020/8 m.2.5"),
+        ("2011/13 b.4", None),
+        ("2011/13 b.4/2", None),
     ],
 )
 def test_a_genelge_section_has_its_two_level_section_as_parent(
@@ -267,3 +289,56 @@ def test_a_bare_article_in_a_list_takes_the_law_number_of_its_sentence(
     text: str, keys: list[str]
 ) -> None:
     assert kunyes_in_text(text) == keys
+
+
+@pytest.mark.parametrize(
+    ("question", "ref"),
+    [
+        ("Yıllık Ücretli İzin Yönetmeliği 4. madde ne der?", "Yıllık Ücretli İzin Yönetmeliği m.4"),
+        (
+            "Yıllık Ücretli İzin Yönetmeliğinin 4 üncü maddesi",
+            "Yıllık Ücretli İzin Yönetmeliği m.4",
+        ),
+        (
+            "Yıllık Ücretli İzin Yönetmeliği’nin 7’nci maddesi",
+            "Yıllık Ücretli İzin Yönetmeliği m.7",
+        ),
+        ("Uzaktan Çalışma Yönetmeliği m.5", "Uzaktan Çalışma Yönetmeliği m.5"),
+        (
+            "Çocuk ve Genç İşçilerin Çalıştırılma Usul ve Esasları Hakkında Yönetmelik madde 5",
+            "Çocuk ve Genç İşçilerin Çalıştırılma Usul ve Esasları Hakkında Yönetmelik m.5",
+        ),
+        ("Kısa Çalışma Tebliği 3. madde", "Kısa Çalışma Tebliği m.3"),
+    ],
+)
+def test_a_regulation_named_in_the_question_is_found_by_its_name_and_article(
+    question: str, ref: str
+) -> None:
+    assert named_in_question(question) == [SourceRef(ref=ref, category="regulation")]
+
+
+def test_a_regulation_without_its_article_or_name_is_left_to_the_search() -> None:
+    assert named_in_question("Yıllık Ücretli İzin Yönetmeliği ne der?") == []
+    assert named_in_question("yönetmelikte 5. madde ne der?") == []
+
+
+def test_a_named_regulation_gives_the_keys_it_may_be_most_words_first() -> None:
+    named = named_document("Peki Yıllık Ücretli İzin Yönetmeliği m.4")
+
+    assert named == NamedDocument(("Peki", "Yıllık", "Ücretli", "İzin"), "Yönetmeliği", "m.4")
+    keys = document_keys(named)
+    assert keys[:3] == [
+        "yonetmelik-peki-yillik-ucretli-izin-yonetmeligi",
+        "yonetmelik-peki-yillik-ucretli-izin-yonetmelik",
+        "yonetmelik-yillik-ucretli-izin-yonetmeligi",
+    ]
+    # At most two leading words are dropped: the rest is the search's.
+    assert len(keys) == 6
+    teblig = named_document("Kısa Çalışma Tebliği m.3")
+    assert teblig is not None and document_keys(teblig)[:2] == [
+        "teblig-kisa-calisma-tebligi",
+        "teblig-kisa-calisma-teblig",
+    ]
+    hakkinda = named_document("Kadın Çalışanların Gece Postalarında Hakkında Yönetmelik m.5")
+    assert hakkinda is not None
+    assert document_keys(hakkinda)[0].endswith("-hakkinda-yonetmelik")

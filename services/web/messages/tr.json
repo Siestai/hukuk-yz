@@ -80,6 +80,8 @@
       "readsStatutes": "{count, number} madde",
       "readsDecisions": "{count, number} karar",
       "readsAdminActs": "{count, number} idari düzenleme",
+      "readsRegulations": "{count, number} yönetmelik/tebliğ hükmü",
+      "readsGeneralLetters": "{count, number} genel yazı",
       "appliedLaw": "Uygulanan mevzuat:",
       "edit": "Düzenle"
     },
@@ -107,6 +109,24 @@
         "unknown": "?"
       }
     },
+    "sourceType": {
+      "statute": "Kanun",
+      "regulation": "Yönetmelik",
+      "admin_act": "Genelge",
+      "general_letter": "Genel yazı",
+      "decision": "Karar",
+      "treaty": "Uluslararası sözleşme",
+      "collective_agreement": "Toplu iş sözleşmesi",
+      "case_document": "Dosya belgesi",
+      "doctrine": "Doktrin",
+      "calc": "Hesaplama",
+      "yonetmelik": "Yönetmelik",
+      "teblig": "Tebliğ",
+      "genelge": "Genelge",
+      "ic_emri": "İç emri",
+      "talimat": "Talimat",
+      "genel_yazi": "Genel yazı"
+    },
     "citation": {
       "open": "Dayanağı aç: {label}",
       "verified": "teyitli",
@@ -124,6 +144,12 @@
       "unverified": "Teyitsiz",
       "validity": "Yürürlük: {from} - {to}",
       "validityOpen": "Yürürlük: {from} tarihinden beri",
+      "documentDate": "Tarih: {date}",
+      "legalStatus": {
+        "yururlukte": "Yürürlükte",
+        "mulga": "Mülga",
+        "bilinmiyor": "Yürürlük durumu bilinmiyor"
+      },
       "usedFor": "Cevaptaki kullanım: {text}",
       "loading": "Metin yükleniyor",
       "unavailable": "Bu dayanağın metni şu an gösterilemiyor.",

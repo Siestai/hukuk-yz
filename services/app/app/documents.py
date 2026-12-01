@@ -149,7 +149,8 @@ async def list_units(key: str, db: Db, bands: UnreviewedBands) -> DocumentUnits:
     return DocumentUnits.model_validate(result)
 
 
-@router.get("/{key}/units/{unit}", response_model_exclude_unset=True)
+# `path`: a part of a long unit is cited with a slash ("m.4/2", task 27c).
+@router.get("/{key}/units/{unit:path}", response_model_exclude_unset=True)
 async def get_unit(
     key: str, unit: str, as_of: str, db: Db, bands: UnreviewedBands
 ) -> DocumentUnitAsOf:

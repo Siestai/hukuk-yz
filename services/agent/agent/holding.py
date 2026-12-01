@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import NamedTuple
 
+from agent.kb import GROUP_CATEGORIES
 from agent.llm_schemas import HoldingDraft, RowDraft
 from agent.sources import (
     ReadSource,
@@ -357,8 +358,9 @@ HOLDING_MUST_READ_CHARS = 15_000
 HOLDING_FREE_CHARS = 4_000
 # A source is shown cut to what is left of the total only if at least this much is left.
 MIN_CUT_CHARS = 1_000
-# The order sources are put in, and so cut in: required ones first, then by source type.
-_TYPE_ORDER = {"statute": 0, "admin_act": 1, "decision": 2}
+# The order sources are put in, and so cut in: required ones first, then by source type in the
+# order of the grouped search (K10, decisions last); a type it does not have comes last.
+_TYPE_ORDER = {c: n for n, c in enumerate(GROUP_CATEGORIES)}
 
 
 @dataclass(frozen=True)
@@ -402,15 +404,18 @@ def _fair_limit(sizes: list[int], total: int) -> int:
 
 def holding_input(read: list[ReadSource], must_read: list[SourceRef]) -> HoldingInput:
     """The sources the holding model is shown: required ones first (in the order read), then
-    statutes, genelge sections and decisions; each cut to its per-source limit and all of them to
-    the total. Room is reserved for the required sources first (when they alone exceed the total
-    they share it evenly), so the free sources shrink before any required one. A required source
-    that still has no room is listed in `left_out`; what is cut is recorded."""
+    statutes, regulations, genelge sections, general letters and decisions; each cut to its
+    per-source limit and all of them to the total. Room is reserved for the required sources
+    first (when they alone exceed the total they share it evenly), so the free sources shrink
+    before any required one. A required source that still has no room is listed in `left_out`;
+    what is cut is recorded."""
 
     def required(source: ReadSource) -> bool:
         return any(covers(source.ref, r.ref) for r in must_read)
 
-    ordered = sorted(read, key=lambda s: (not required(s), _TYPE_ORDER[s.category]))
+    ordered = sorted(
+        read, key=lambda s: (not required(s), _TYPE_ORDER.get(s.category, len(_TYPE_ORDER)))
+    )
     must = [min(_chars(s), HOLDING_MUST_READ_CHARS) for s in ordered if required(s)]
     must_limit = HOLDING_MUST_READ_CHARS
     if sum(must) > HOLDING_INPUT_CHARS:

@@ -1,5 +1,6 @@
 """The knowledge base as the agent sees it: `GET /kb/search` of `app` (docs/tasks/14-kb-search.md)
-and the whole-text reads of a statute article and of a genelge section.
+and the whole-text reads of a statute article, of a genelge section and of a unit of a
+yönetmelik, tebliğ or genel yazı (task 27c).
 
 The client is a protocol, so the graph is tested with a fake one. A hit is one record with the
 matching passages (`matches`); a passage of an `internal_only` chunk comes without text and cannot
@@ -8,15 +9,16 @@ be read.
 
 from collections.abc import Mapping, Sequence
 from datetime import date
-from typing import Literal, NamedTuple, Protocol
+from typing import Any, Literal, NamedTuple, Protocol, cast
 from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from agent.kunye import admin_act_section, statute_article
-from hukuk_models import Band
+from hukuk_models import KB_GROUP_CATEGORIES, Band, LegalStatus, SourceKind
 from hukuk_models.chat import CitationCategory, ReviewStatus, Verification
+from hukuk_models.document_kunye import document_kunye, whole_unit
 
 
 class KbUnavailable(Exception):
@@ -47,6 +49,9 @@ class KbHit(BaseModel):
     verification: Verification | None = None
     valid_from: date | None = None
     valid_to: date | None = None
+    # Task 27c: the kind of a document unit or genelge section, and the document's legal status.
+    kind: SourceKind | None = None
+    legal_status: LegalStatus | None = None
     score: float = 0.0
     matches: list[KbMatch] = []
     complete: bool = False
@@ -55,15 +60,16 @@ class KbHit(BaseModel):
 # The field of law a decision search is limited to (`/kb/search?domain=`): decisions of unknown or
 # mixed domain are kept by the knowledge base itself; other categories are not touched.
 Domain = Literal["sosyal_guvenlik", "is_hukuku"]
-# The categories of a grouped search, in the order of its answer (md. 28: types stay apart).
-GROUP_CATEGORIES: tuple[CitationCategory, ...] = ("statute", "admin_act", "decision")
+# The categories of a grouped search, in the order of its answer (md. 28: types stay apart; K10
+# order, decisions last). One list for the knowledge base and the agent.
+GROUP_CATEGORIES = cast(tuple[CitationCategory, ...], KB_GROUP_CATEGORIES)
 
 UnreadableReason = Literal["not_found", "gap", "not_in_force"]
 
 
 class Unreadable(NamedTuple):
-    """Why a genelge section was not read: `not_found`, or the status the knowledge base gave
-    (`gap`: no text on file for the date; `not_in_force`)."""
+    """Why a genelge section or document unit was not read: `not_found`, or the status the
+    knowledge base gave (`gap`: no text on file for the date; `not_in_force`)."""
 
     reason: UnreadableReason
 
@@ -93,13 +99,18 @@ class KbClient(Protocol):
         domain: Domain | None = None,
     ) -> list[KbHit]:
         """One search per source type (`group_by_category=true`): at most `quotas[category]`
-        records of each, one per künye, in the order statute, admin_act, decision. A category
-        missing from `quotas` or with quota 0 is not searched. `domain` limits the decisions."""
+        records of each, one per künye, in the order of `GROUP_CATEGORIES`. A category missing
+        from `quotas` or with quota 0 is not searched. `domain` limits the decisions."""
         ...
 
     async def read_article(self, ref: str, as_of: date) -> list[KbHit]: ...
 
     async def read_section(self, ref: str, as_of: date) -> KbHit | Unreadable: ...
+
+    async def read_unit(self, ref: str, as_of: date) -> list[KbHit] | Unreadable:
+        """A unit of a yönetmelik, tebliğ or genel yazı by its künye ("<key> m.4"), whole: the
+        unit, or its parts in order ("m.4/1", "m.4/2") when the document holds it split."""
+        ...
 
 
 class HttpKbClient:
@@ -240,6 +251,7 @@ class HttpKbClient:
                 band=data.get("band"),
                 valid_from=version.get("valid_from"),
                 valid_to=version.get("valid_to"),
+                legal_status=data.get("legal_status"),
                 complete=True,
                 matches=[
                     KbMatch(
@@ -253,5 +265,70 @@ class HttpKbClient:
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             raise KbUnavailable("section read failed") from exc
 
+    async def read_unit(self, ref: str, as_of: date) -> list[KbHit] | Unreadable:
+        found = document_kunye(ref)
+        if found is None or found.unit is None:
+            return Unreadable("not_found")
+        try:
+            first = await self._unit(found.key, found.unit, as_of)
+            if first is None:
+                return Unreadable("not_found")
+            if first["status"] == "found":
+                return [_unit_hit(first)]
+            if first["status"] == "not_in_force":
+                return Unreadable("not_in_force")
+            # Not a unit of its own: the parts of a long one, if the document holds it split.
+            listing = await self._http.get(f"/documents/{quote(found.key, safe='')}/units")
+            if listing.status_code == 404:
+                return Unreadable("not_found")
+            listing.raise_for_status()
+            parts = [
+                u["unit"]
+                for u in listing.json()["units"]
+                if u["unit"] != found.unit and whole_unit(u["unit"]) == found.unit
+            ]
+            hits = []
+            for part in parts:
+                data = await self._unit(found.key, part, as_of)
+                if data is not None and data["status"] == "not_in_force":
+                    return Unreadable("not_in_force")
+                if data is not None and data["status"] == "found":
+                    hits.append(_unit_hit(data))
+            return hits or Unreadable("not_found")
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            raise KbUnavailable("unit read failed") from exc
+
+    async def _unit(self, key: str, unit: str, as_of: date) -> dict[str, Any] | None:
+        """`GET /documents/{key}/units/{unit}`; None when the document has no readable unit."""
+        response = await self._http.get(
+            f"/documents/{quote(key, safe='')}/units/{quote(unit, safe='/')}",
+            params={"as_of": as_of.isoformat()},
+        )
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return cast(dict[str, Any], response.json())
+
     async def aclose(self) -> None:
         await self._http.aclose()
+
+
+def _unit_hit(data: dict[str, Any]) -> KbHit:
+    """A document unit the knowledge base returned `found` as a hit read whole: the record is its
+    extraction, as in a search hit of it."""
+    source_id = str(data["extraction_id"])
+    return KbHit(
+        source_id=source_id,
+        category=data["category"],
+        title=data["label"],
+        ref=data["citation"],
+        review_status=data["review_status"],
+        band=data.get("band"),
+        valid_from=data.get("doc_date"),
+        kind=data.get("kind"),
+        legal_status=data.get("legal_status"),
+        complete=True,
+        matches=[
+            KbMatch(chunk_id=source_id, text=data["text"], char_start=0, char_end=len(data["text"]))
+        ],
+    )

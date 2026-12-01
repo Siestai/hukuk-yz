@@ -81,6 +81,40 @@ def test_an_unreviewed_source_is_labelled_as_a_test_source_in_the_prompt() -> No
     assert "onaysız" not in approved_block
 
 
+def test_a_source_is_named_by_its_turkish_type_and_a_repealed_one_as_mulga() -> None:
+    from agent.prompts import sources_block
+
+    regulation = READ[0].model_copy(
+        update={
+            "source_id": "r",
+            "category": "regulation",
+            "kind": "teblig",
+            "ref": "teblig-kisa-calisma-tebligi m.2",
+            "title": "Kısa Çalışma Tebliği m.2",
+            "legal_status": "mulga",
+        }
+    )
+    letter = READ[0].model_copy(
+        update={
+            "source_id": "g",
+            "category": "general_letter",
+            "kind": "genel_yazi",
+            "legal_status": "bilinmiyor",
+        }
+    )
+
+    statute, repealed, unknown = (
+        b.splitlines()[0] for b in sources_block([READ[0], regulation, letter]).split("\n\n")
+    )
+
+    assert "(Kanun, onaylı, " in statute
+    assert (
+        "teblig-kisa-calisma-tebligi m.2 [Kısa Çalışma Tebliği m.2] (Tebliğ, onaylı, mülga, "
+        in (repealed)
+    )
+    assert "(Genel yazı, onaylı, " in unknown and "bilinmiyor" not in unknown
+
+
 def test_the_intake_prompt_tells_every_template_apart_and_lists_the_branches() -> None:
     from agent.prompts import intake_prompt
     from agent.topics import load_topics

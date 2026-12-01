@@ -2,11 +2,22 @@ import type { Answer, SourceGap } from "@/lib/chat-types";
 import sb001 from "../../../../eval/fixtures/SB-001.answer.json";
 import sb016General from "../../../../eval/fixtures/SB-016.general.answer.json";
 
+/**
+ * A stored answer as the API returns it: the counts of task 27c (regulations, general letters)
+ * default to 0 for an answer written before them, as the fixture files are.
+ */
+function asServed(answer: typeof sb001 | typeof sb016General): Answer {
+    return {
+        ...answer,
+        read_sources: { regulations: 0, general_letters: 0, ...answer.read_sources },
+    } as Answer;
+}
+
 /** The conditional SB-001 answer of the fixture backend. */
-export const conditionalAnswer = sb001 as Answer;
+export const conditionalAnswer = asServed(sb001);
 
 /** The general answer to SB-016 as a bilgi question (task 26b): the rule, no case. */
-export const generalAnswer = sb016General as Answer;
+export const generalAnswer = asServed(sb016General);
 
 /** The "kaynak yetersiz" content of a fallback: one source missing, one fact given. */
 export const sourceGap: SourceGap = {

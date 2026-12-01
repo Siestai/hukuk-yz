@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from agent.kb import KbHit
 from agent.kunye import decision_kunye
-from hukuk_models import Band
+from hukuk_models import Band, LegalStatus, SourceKind
 from hukuk_models.chat import (
     CitationCategory,
     CitationRef,
@@ -64,6 +64,35 @@ class ReadSource(BaseModel):
     valid_to: date | None
     passages: list[Passage]
     complete: bool = False
+    # Task 27c: the kind of a document unit or genelge section, the document's legal status.
+    kind: SourceKind | None = None
+    legal_status: LegalStatus | None = None
+
+
+# The type of a source as the answer names it (task 27c): by its kind where it has one, else by
+# its category.
+TYPE_LABELS: dict[str, str] = {
+    "statute": "Kanun",
+    "regulation": "Yönetmelik",
+    "admin_act": "Genelge",
+    "general_letter": "Genel yazı",
+    "decision": "Karar",
+    "yonetmelik": "Yönetmelik",
+    "teblig": "Tebliğ",
+    "genelge": "Genelge",
+    "ic_emri": "İç emri",
+    "talimat": "Talimat",
+    "genel_yazi": "Genel yazı",
+}
+# How a repealed document is named wherever it is cited; `bilinmiyor` is not named in the answer
+# (the source card and the trace show it).
+REPEALED_LABEL = "mülga"
+
+
+def type_label(source: ReadSource) -> str:
+    """ "Kanun", "Yönetmelik", "Tebliğ", "Genelge", "Genel yazı", "Karar"; the category for a type
+    with no label."""
+    return TYPE_LABELS.get(source.kind or "", TYPE_LABELS.get(source.category, source.category))
 
 
 # What the models are shown of one source, at most; the rest counts as not read.
@@ -131,6 +160,8 @@ def as_read_source(hit: KbHit) -> ReadSource | None:
         valid_to=hit.valid_to,
         passages=passages,
         complete=hit.complete,
+        kind=hit.kind,
+        legal_status=hit.legal_status,
     )
 
 
@@ -285,16 +316,19 @@ def citation(
         start, end = where
     if quote is not None:
         quote = source_quote(quote_source, quote) or quote
+    repealed = f" ({REPEALED_LABEL})" if source.legal_status == "mulga" else ""
     return CitationRef(
         source_id=source.source_id,
         category=source.category,
-        label=source.title + suffix,
+        label=source.title + suffix + repealed,
         ref=source.ref + suffix,
         review_status=source.review_status,
         band=source.band,
         verification=source.verification,
         valid_from=source.valid_from,
         valid_to=source.valid_to,
+        kind=source.kind,
+        legal_status=source.legal_status,
         quote=quote,
         char_start=start,
         char_end=end,
@@ -309,5 +343,7 @@ def summarize(read: Iterable[ReadSource]) -> ReadSources:
         statute_articles=sum(c.category == "statute" for c in items),
         decisions=sum(c.category == "decision" for c in items),
         admin_acts=sum(c.category == "admin_act" for c in items),
+        regulations=sum(c.category == "regulation" for c in items),
+        general_letters=sum(c.category == "general_letter" for c in items),
         items=items,
     )

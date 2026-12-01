@@ -12,79 +12,39 @@ talimatlar keep the künye of `admin_acts.citation` ("2020/20 m.2.3", "2011/13 b
   both. Two documents with the same key: the later one (in
   path order) gets the first 8 characters of its sha256 appended.
 - Unit: "m.4" (article), "Geçici 1", the heading number ("1.1"), "b.3" (window); a part of a
-  long unit "m.4/2" (`split.PART_SEPARATOR`).
+  long unit "m.4/2" (`hukuk_models.document_kunye.PART_SEPARATOR`).
 - Künye: "<key> <unit>"; the key never holds a space, so `parse_citation` splits at the first.
+  These rules live in `hukuk_models.document_kunye` (the agent reads by them, task 27c).
 - Label: "Yıllık Ücretli İzin Yönetmeliği m.4", "SGK genel yazısı 19.11.2024 tarih ve
   E-58882920-045.99-106354419 sayılı, b.1".
 """
 
-import re
 from datetime import date
 
-KEY_PREFIX = {"yonetmelik": "yonetmelik", "teblig": "teblig", "genel_yazi": "genel-yazi"}
-MAX_KEY_CHARS = 80
-_FOLD = str.maketrans(
-    {
-        "ç": "c",
-        "ğ": "g",
-        "ı": "i",
-        "ö": "o",
-        "ş": "s",
-        "ü": "u",
-        "â": "a",
-        "î": "i",
-        "û": "u",
-        "Ç": "c",
-        "Ğ": "g",
-        "İ": "i",
-        "I": "i",
-        "Ö": "o",
-        "Ş": "s",
-        "Ü": "u",
-        "Â": "a",
-        "Î": "i",
-        "Û": "u",
-    }
+from hukuk_models.document_kunye import (
+    KEY_PREFIX,
+    MAX_KEY_CHARS,
+    citation,
+    document_key,
+    parse_citation,
+    slug,
 )
+
+__all__ = [
+    "KEY_PREFIX",
+    "MAX_KEY_CHARS",
+    "citation",
+    "display_title",
+    "document_key",
+    "document_label",
+    "issuer_short",
+    "parse_citation",
+    "slug",
+    "unit_label",
+]
+
 _SMALL_WORDS = frozenset("ve veya ile ya da de ki için dair ilişkin hakkında".split())
 _SGK = "SOSYAL GÜVENLİK KURUMU"
-_DIGITS_RE = re.compile(r"\d+")
-
-
-def slug(text: str) -> str:
-    """ASCII, lowercase, words joined by "-", at most `MAX_KEY_CHARS` (cut at a word end)."""
-    folded = text.translate(_FOLD).lower()
-    words = re.findall(r"[a-z0-9]+", folded)
-    out = ""
-    for w in words:
-        nxt = f"{out}-{w}" if out else w
-        if len(nxt) > MAX_KEY_CHARS:
-            break
-        out = nxt
-    return out
-
-
-def document_key(
-    kind: str, file_stem: str, issued: date | None = None, number: str | None = None
-) -> str:
-    """The key of a document of `kind` (`KEY_PREFIX`); see the module docstring."""
-    prefix = KEY_PREFIX[kind]
-    if kind == "genel_yazi" and issued and number:
-        groups = [g for g in _DIGITS_RE.findall(number) if int(g) != issued.year]
-        if groups:
-            return f"{prefix}-{issued.isoformat()}-{groups[-1]}"
-    return f"{prefix}-{slug(file_stem)}"
-
-
-def citation(key: str, unit: str) -> str:
-    """ "yonetmelik-yillik-ucretli-izin-yonetmeligi m.4"."""
-    return f"{key} {unit}"
-
-
-def parse_citation(text: str) -> tuple[str, str | None]:
-    """(key, unit) of a künye; unit None for a bare key."""
-    key, _, unit = text.strip().partition(" ")
-    return key, (unit.strip() or None)
 
 
 def _tr_title_word(word: str, first: bool) -> str:

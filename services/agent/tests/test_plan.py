@@ -49,7 +49,14 @@ def test_the_decision_quota_is_one_for_a_bilgi_question_and_a_social_security_qu
         domain=question_domain,
     )
 
-    assert plan.quotas == {"statute": 3, "admin_act": 3, "decision": decisions}
+    # Task 27c: each document type its own quota; only the decisions narrow.
+    assert plan.quotas == {
+        "statute": 3,
+        "regulation": 2,
+        "admin_act": 3,
+        "general_letter": 1,
+        "decision": decisions,
+    }
     assert plan.domain == domain
 
 
@@ -183,6 +190,9 @@ def test_a_field_asks_the_search_for_twice_the_statutes_it_reads(topic: str, sta
     assert plan.quotas["statute"] == 3
     assert plan.search_quotas()["statute"] == statutes
     assert plan.search_quotas()["admin_act"] == plan.quotas["admin_act"]
+    # Task 27c: only the statutes double; the other types keep their own quota.
+    for category in ("regulation", "general_letter", "decision"):
+        assert plan.search_quotas()[category] == plan.quotas[category]
 
 
 def _statutes(*refs: str) -> list[KbHit]:

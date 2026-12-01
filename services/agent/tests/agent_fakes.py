@@ -54,6 +54,8 @@ def hit(
     valid_to: date | None = None,
     review_status: str = "approved",
     band: str | None = None,
+    kind: str | None = None,
+    legal_status: str | None = None,
 ) -> KbHit:
     offset = 0
     matches = []
@@ -78,6 +80,8 @@ def hit(
             "verification": None,
             "valid_from": valid_from,
             "valid_to": valid_to,
+            "kind": kind,
+            "legal_status": legal_status,
             "matches": [m.model_dump() for m in matches],
         }
     )
@@ -123,6 +127,7 @@ class FakeKb:
         # The grouped searches: the query, the quotas and the domain asked.
         self.grouped_calls: list[dict[str, Any]] = []
         self.sections_read: list[str] = []
+        self.units_read: list[str] = []
 
     async def search(
         self,
@@ -183,6 +188,22 @@ class FakeKb:
         ended = date.min if ref in self.expired else found.valid_to
         return found.model_copy(update={"complete": True, "valid_to": ended})
 
+    async def read_unit(self, ref: str, as_of: date) -> list[KbHit] | Unreadable:
+        """A unit of a yönetmelik, tebliğ or genel yazı by its künye: the hit of that künye, or
+        the hits of its parts ("<key> m.4/1", "<key> m.4/2")."""
+        self.units_read.append(ref)
+        if ref in self.unreadable:
+            return Unreadable(self.unreadable[ref])
+        documents = [h for h in self.hits if h.category in ("regulation", "general_letter")]
+        found = [h for h in documents if h.ref == ref] or [
+            h for h in documents if h.ref.startswith(f"{ref}/")
+        ]
+        if not found:
+            return Unreadable("not_found")
+        if any(h.valid_from is not None and as_of < h.valid_from for h in found):
+            return Unreadable("not_in_force")
+        return [h.model_copy(update={"complete": True}) for h in found]
+
 
 class FailingKb:
     """A knowledge base whose every search raises `error`."""
@@ -207,6 +228,9 @@ class FailingKb:
         raise self.error
 
     async def read_section(self, ref: str, as_of: date) -> KbHit | Unreadable:
+        raise self.error
+
+    async def read_unit(self, ref: str, as_of: date) -> list[KbHit] | Unreadable:
         raise self.error
 
 

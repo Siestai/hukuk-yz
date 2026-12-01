@@ -34,6 +34,7 @@ from app.eval.retrieval import (
     unreadable,
 )
 from app.models.chunk import Chunk
+from app.search import GROUP_CATEGORIES
 from app.settings import TestBand, get_settings
 from tests.conftest import FakeEmbedder
 from tests.test_chunk_index import load_decision
@@ -141,8 +142,14 @@ def test_unreadable_lists_missing_and_not_readable_sources() -> None:
 def test_category_share_over_the_first_ten_kunye() -> None:
     ranked = [[STATUTE, ACT, HIT, HIT], [STATUTE]]
     share = category_share(ranked)
-    assert share == {"statute": 0.5, "admin_act": 0.25, "decision": 0.25}
-    assert category_share(ranked, 1) == {"statute": 1.0, "admin_act": 0.0, "decision": 0.0}
+    none = {"regulation": 0.0, "general_letter": 0.0}  # task 27c: every type is listed
+    assert share == {"statute": 0.5, "admin_act": 0.25, "decision": 0.25, **none}
+    assert category_share(ranked, 1) == {
+        "statute": 1.0,
+        "admin_act": 0.0,
+        "decision": 0.0,
+        **none,
+    }
     assert category_share([]) == {}
 
 
@@ -325,7 +332,7 @@ async def test_run_plumbs_category_and_per_category(
     ns = main_args(file, out, "--per-category")
     assert await _run(ns) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
-    assert set(result["in_type"]) == {"statute", "admin_act", "decision"}
+    assert set(result["in_type"]) == set(GROUP_CATEGORIES)
     assert result["questions"] == 2
 
     out2 = tmp_path / "out2.json"
