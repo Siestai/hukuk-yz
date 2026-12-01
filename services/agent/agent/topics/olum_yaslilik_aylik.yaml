@@ -7,10 +7,13 @@
 # döneminde 28.11 kuralı geçerli). Okunamayan kaynaklar (K1, güven bandı low) için bant bu tarihte
 # yeniden bakılmadı: Geçici m.4, Geçici m.7, Geçici m.9; bu nedenle must_read ve basis listesinde
 # yer almazlar.
-# Görev 26c (dallar, S2 ve 26a denetimi): talep_turu dal olgusudur (sorulmaz; giriş adımı ya da
-# seçeneğin takma adı seçer). Ölüm kaynakları (m.32, m.34, m.36, 2018/38 K2-B4 ve K4-B6) yalnız
-# ölüm aylığı ve ölüm toptan ödemesi dallarında; yaşlılık dalında birden fazla sigortalılık
-# halinde aylığın bağlanacağı statüyü belirleyen 5510 Geçici m.2 (medium), 2018/38 K3-2 ve K3-2.3
+# Görev 26c (dallar, S2 ve 26a denetimi): talep_turu dal olgusudur. Soru bloğu vardır ama olgu
+# kritik olmadığından açıklama sorusu olarak sorulmaz; giriş adımı ya da seçeneğin takma adı seçer.
+# Takma adlar istenen hakkı adlandırır: "emekliydi" ölen kişiyi anlatır, yaşlılık dalını seçmez
+# (emeklili-, emekli ol-, emekli aylığı); ölüm dalı genel ölüm sözcüklerini taşır (öldü, vefat),
+# ölen emekliyse iki seçenek çakışır ve olgu bilinmiyor kalır. Ölüm kaynakları (m.32, m.34,
+# m.36, 2018/38 K2-B4 ve K4-B6) yalnız ölüm aylığı ve ölüm toptan ödemesi dallarında; yaşlılık
+# dalında birden fazla sigortalılık halinde aylığın bağlanacağı statüyü belirleyen 5510 Geçici m.2 (medium), 2018/38 K3-2 ve K3-2.3
 # (high) zorunlu; kıdem yazısı dalında 1475 m.14, 5510 m.104 ve 2018/38 K2-B3-7. 5510 m.38 (ilk
 # sigortalılık tarihi) bütün dallarda ortak. Olay tarihi olgusunun etiketi dala göre yanıltmasın
 # diye "Olay tarihi" oldu; soru metni ölüm ve başvuru tarihini ayrı anar.
@@ -89,13 +92,13 @@ facts:
       options:
         - value: olum_ayligi
           label: Ölüm aylığı
-          aliases: [ölüm aylığ, dul aylığ, yetim aylığ]
+          aliases: [ölüm aylığ, dul aylığ, yetim aylığ, öldü, ölen, ölmüş, ölümü, vefat, hayatını kaybet]
         - value: olum_toptan_odemesi
           label: Ölüm toptan ödemesi
           aliases: [toptan ödeme]
         - value: yaslilik_ayligi
           label: Yaşlılık aylığı
-          aliases: [yaşlılık aylığ, emekli]
+          aliases: [yaşlılık aylığ, emeklili, emekli ol, emekli aylığ]
         - value: kidem_yazisi
           label: Kıdem tazminatına esas yazı (yaş dışındaki şartlar)
           aliases: [kıdem tazminat, yaş dışı, yaşlar dışı]

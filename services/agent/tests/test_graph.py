@@ -29,6 +29,7 @@ from agent_fakes import (
     unique_thread,
 )
 from langgraph.checkpoint.memory import InMemorySaver
+from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent.api import Graph, RunRequest
 from agent.graph import build_graph
@@ -2150,7 +2151,9 @@ async def test_the_ask_guard_fills_a_stated_fact_and_asks_only_what_is_still_mis
         "yer_alti",
         "kisaltma",
     ]
-    assert trace["filled"] == [{"key": "isci_sayisi", "value": "30 veya fazla", "quote": "45 işçi"}]
+    # The user's words stay out of the trace (KVKK md.31): key, value and the quote's length.
+    assert trace["filled"] == [{"key": "isci_sayisi", "value": "30 veya fazla", "quote_chars": 7}]
+    assert "45 işçi" not in json.dumps(trace, ensure_ascii=False)
     assert trace["rejected"] == [{"key": "sozlesme_turu", "reason": "quote_not_in_message"}]
     assert "isci_sayisi" not in _node_outputs(caplog)["node intake"]["unknown_critical"]
 
@@ -2187,15 +2190,22 @@ async def test_when_the_ask_guard_finds_every_fact_the_turn_goes_on_without_a_qu
     assert state["plan"]["as_of"] == "2026-10-03"
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        UnexpectedModelBehavior("bozuk cevap"),
+        # A network error the provider did not wrap fails open too.
+        ConnectionResetError("bağlantı koptu"),
+    ],
+    ids=lambda e: type(e).__name__,
+)
 async def test_a_failed_ask_guard_asks_the_questions_as_before(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, error: Exception
 ) -> None:
     import logging
 
-    from pydantic_ai.exceptions import UnexpectedModelBehavior
-
     caplog.set_level(logging.INFO)
-    script = Script(ask_guard_error=UnexpectedModelBehavior("bozuk cevap"))
+    script = Script(ask_guard_error=error)
     graph = make_graph(script)
     thread = unique_thread()
 
@@ -2210,7 +2220,7 @@ async def test_a_failed_ask_guard_asks_the_questions_as_before(
         "yer_alti",
         "kisaltma",
     ]
-    assert _node_outputs(caplog)["node intake"]["ask_guard"]["error"] == "UnexpectedModelBehavior"
+    assert _node_outputs(caplog)["node intake"]["ask_guard"]["error"] == type(error).__name__
 
 
 async def test_the_ask_guard_is_not_called_on_a_bilgi_turn_or_with_nothing_to_ask() -> None:

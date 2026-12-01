@@ -25,6 +25,9 @@
 # - Giydirilmiş ücret kaynakları (m.32, m.50, m.57) esas ücret dalında.
 # - yardim_niteligi ihbar dalında da sorulur: ihbar tazminatının tutarı giydirilmiş ücrete
 #   dayanır (4857 m.17 son fıkra; eval IB-007 must_ask).
+# - Takma adlar sorulan dalı adlandırır, kişiyi ya da geçmişi değil: "kıdemli" ve geçmişteki
+#   askerlik ("askerliğimi yaptım") dal seçmez. "Kıdem ve ihbar" iki dalı birden adlandırır,
+#   olgu bilinmiyor kalır.
 id: kidem_ihbar
 domain: is_hukuku
 title: Kıdem ve ihbar tazminatı
@@ -40,7 +43,7 @@ facts:
     options:
       - value: kidem_hakki
         label: Kıdem tazminatına hak kazanma
-        aliases: [kıdem tazminat]
+        aliases: [kıdem tazminat, kıdem ve, kıdem hakk, kıdem süre]
       - value: ihbar
         label: İhbar tazminatı ve bildirim süresi
         aliases: [ihbar, bildirim süre, bildirim önel]
@@ -49,7 +52,7 @@ facts:
         aliases: [giydirilmiş, esas ücret]
       - value: askerlik
         label: Muvazzaf askerlik nedeniyle ayrılma
-        aliases: [askerlik, askere, muvazzaf]
+        aliases: [askerlik nedeni, askerlik sebebi, askerlik için, askere git, askere gid, askere sevk, muvazzaf]
   - key: fesih_tarihi
     label: Fesih tarihi
     critical: true

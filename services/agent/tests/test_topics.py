@@ -696,6 +696,15 @@ def _picks(topic_id: str, message: str, **known: str) -> dict[str, str | None]:
         ("KIDEM TAZMİNATI şartları", {"soru_konusu": "kidem_hakki"}),
         # Two options named: the message does not decide the branch.
         ("İhbar ve kıdem tazminatı birlikte istenebilir mi", {}),
+        ("Kıdem ve ihbar tazminatı alabilir miyim", {}),
+        # A word that describes the person or the past names no branch.
+        ("Kıdemli bir işçiyim, ihbar süresi ne kadar", {"soru_konusu": "ihbar"}),
+        (
+            "Askerliğimi yaptıktan sonra işe girdim, ihbar tazminatı alır mıyım",
+            {"soru_konusu": "ihbar"},
+        ),
+        ("Askere gideceğim, kıdem tazminatı alabilir miyim", {}),
+        ("Askere gitmek için işten ayrılırsam ne olur", {"soru_konusu": "askerlik"}),
         # An alias inside another word is not the alias.
         ("Önbildirim süresi ne kadardır", {}),
         ("Tazminat koşulları nelerdir", {}),
@@ -715,5 +724,42 @@ def test_the_old_age_question_in_everyday_words_falls_into_the_old_age_branch() 
     assert _picks("olum_yaslilik_aylik", "Emeklilik şartlarım nelerdir") == {
         "talep_turu": "yaslilik_ayligi"
     }
+    assert _picks("olum_yaslilik_aylik", "Emekliliğim için kaç gün gerekir") == {
+        "talep_turu": "yaslilik_ayligi"
+    }
+    assert _picks("olum_yaslilik_aylik", "Ne zaman emekli olabilirim") == {
+        "talep_turu": "yaslilik_ayligi"
+    }
     # Retirement and severance pay named together: the branch stays unknown.
     assert _picks("olum_yaslilik_aylik", "Emekli olup kıdem tazminatı alabilir miyim") == {}
+
+
+@pytest.mark.parametrize(
+    ("message", "picked"),
+    [
+        # "Emekli" describes the deceased, not the benefit asked for.
+        ("babam emekliydi öldü annem aylık alır mı", {"talep_turu": "olum_ayligi"}),
+        ("Eşim vefat etti, bana aylık bağlanır mı", {"talep_turu": "olum_ayligi"}),
+        # A deceased who drew an old-age pension: both options named, the branch stays unknown.
+        ("Emekli aylığı alan babam öldü, annem aylık alır mı", {}),
+        ("Babamın emekliliği vardı, ölümünden sonra ne alırız", {}),
+    ],
+)
+def test_a_death_question_about_a_retired_person_never_falls_into_the_old_age_branch(
+    message: str, picked: dict[str, str]
+) -> None:
+    assert _picks("olum_yaslilik_aylik", message) == picked
+
+
+@pytest.mark.parametrize(
+    ("message", "picked"),
+    [
+        ("Maaşım düşürüldü, ne yapabilirim", {"degisiklik_konusu": "ucret"}),
+        ("İşveren ücretimi indirdi", {"degisiklik_konusu": "ucret"}),
+        # The pay the person earns describes them; it names no change.
+        ("Asgari ücretle çalışıyorum, işyerimi başka şehre taşıdılar", {}),
+        ("Asgari ücretle çalışıyorum, vardiyam değişti", {"degisiklik_konusu": "calisma_saati"}),
+    ],
+)
+def test_the_pay_of_the_worker_names_no_change_of_pay(message: str, picked: dict[str, str]) -> None:
+    assert _picks("calisma_kosulu_degisikligi", message) == picked

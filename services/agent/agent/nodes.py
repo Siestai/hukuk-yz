@@ -13,7 +13,7 @@ from typing import Any, NamedTuple, Protocol, TypedDict
 from langgraph.config import get_stream_writer
 from langgraph.types import interrupt
 from pydantic import BaseModel
-from pydantic_ai.exceptions import AgentRunError, UnexpectedModelBehavior
+from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent import prompts
 from agent.classify import classify
@@ -52,7 +52,7 @@ from agent.holding import (
 from agent.insufficient import source_gap
 from agent.kb import KbClient, Unreadable
 from agent.kunye import admin_act_section, mapped, parent_section
-from agent.llm import Llm
+from agent.llm import Llm, StopRun
 from agent.llm_schemas import (
     AskGuardOutput,
     HoldingDraft,
@@ -119,8 +119,6 @@ WHOLE_ACT_SECTIONS = 6
 PARENT_READS = WHOLE_ACT_SECTIONS
 # The ask guard's model call (task 26c) waits this long; then the questions are asked as they were.
 ASK_GUARD_SECONDS = 20.0
-# The characters of a guard quote the trace keeps.
-TRACE_QUOTE_CHARS = 120
 
 STEP_LABELS = {
     # Neutral: the step is shown before the question's type is known (task 26b).
@@ -362,7 +360,7 @@ async def _question_sources(
 
 
 class Guarded(NamedTuple):
-    """The facts after the ask guard, and its trace: `checked`, `filled` (key, value, quote),
+    """The facts after the ask guard, and its trace: `checked`, `filled` (key, value, quote length),
     `rejected` (key, reason), or the `error` that left the questions as they were."""
 
     facts: CaseFacts
@@ -486,14 +484,21 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 ),
                 ASK_GUARD_SECONDS,
             )
-        except (AgentRunError, TimeoutError) as exc:
-            # A model or provider error, an invalid answer, the wait: fail open to asking.
+        except StopRun:
+            raise
+        except Exception as exc:
+            # Any other failure (a model or provider error, an invalid answer, the wait, a network
+            # error the provider did not wrap) fails open to asking; only its type is logged.
             logger.warning("ask guard failed: %s", type(exc).__name__)
             return Guarded(facts, {**trace_out, "error": type(exc).__name__})
         result = guard_fill(
             topic, out, facts, earlier, found.answers, asked, question=question, today=deps.today()
         )
-        filled = [{**f, "quote": f["quote"][:TRACE_QUOTE_CHARS]} for f in result.filled]
+        # The user's own words stay out of the trace (KVKK md.31): only the quote's length.
+        filled = [
+            {"key": f["key"], "value": f["value"], "quote_chars": len(f["quote"])}
+            for f in result.filled
+        ]
         return Guarded(result.facts, {**trace_out, "filled": filled, "rejected": result.rejected})
 
     async def clarify(state: State) -> dict[str, Any]:

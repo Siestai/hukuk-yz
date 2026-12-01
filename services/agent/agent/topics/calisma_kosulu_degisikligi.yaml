@@ -9,6 +9,8 @@
 # Görev 26c (dal kuralı): kaynak ve sorgular dala bağlandı. 4857 m.22 ve genel sorgu ortak;
 # m.62 ve ücret sorgusu ücret dalında; m.63, m.67, m.68 ve saat sorgusu çalışma saati dalında;
 # 6356 m.36 TİS'e dayanan ücret ve çalışma saati dallarında (tis_var_mi, calisma_saati_kaynagi).
+# Ücret dalının takma adları düşürmeyi adlandırır ("ücret düş-", "maaş indir-"): yalın "ücret" ya
+# da "maaş" kişinin durumunu anlatır ("asgari ücretle çalışıyorum") ve dal seçmez.
 id: calisma_kosulu_degisikligi
 domain: is_hukuku
 title: Çalışma koşullarında değişiklik
@@ -22,7 +24,9 @@ facts:
     options:
       - value: ucret
         label: "Ücret, prim, ikramiye veya sosyal yardım"
-        aliases: [ücret, maaş, prim, ikramiye, sosyal yardım]
+        aliases: [ücret düş, ücretim düş, ücretimi düş, ücreti düş, ücretin düş, ücret indir, ücretim indir,
+          ücretimi indir, ücreti indir, maaş düş, maaşım düş, maaşımı düş, maaşı düş, maaşın düş, maaş indir,
+          maaşım indir, maaşımı indir, maaşı indir, prim, ikramiye, sosyal yardım]
       - value: calisma_saati
         label: Çalışma saatleri veya ara dinlenmesi
         aliases: [çalışma saat, mesai saat, vardiya, ara dinlenme]
