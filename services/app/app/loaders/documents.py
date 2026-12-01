@@ -20,7 +20,10 @@ Idempotency as in the genelge loader: a unit is loaded once per (parser version,
 of the file, content hash of its `fields`); a rerun adds nothing, a changed unit adds an
 extraction and leaves the old one (the read rule takes the newest load of the document). The
 document's legal status is a fact about the document: a rerun brings the source in line with the
-record without a new extraction (`app.loaders.legal_status`).
+record without a new extraction (`app.loaders.legal_status`). A key belongs to one file: a
+document whose key the database holds for another file (another sha256 and another path, e.g.
+an archive file whose key an upload took in an earlier run) is not written and is reported as an
+error; a new version of the same file (same path, new sha256) loads as a newer load.
 
 `--dry-run` writes nothing and needs no database: it prints the documents, units, chunks and
 bands, and the embedding estimate (tokens, ~$). Nothing here embeds: that stays
@@ -45,7 +48,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import insert, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -243,10 +246,17 @@ def prepare(records: Sequence[dict[str, Any]]) -> list[PreparedDocument]:
 class _Known:
     source_id: uuid.UUID | None = None
     keys: set[Key] = field(default_factory=set)
+    files: dict[str, str] = field(default_factory=dict)  # sha256 -> path of the files loaded
+
+    def taken_by_another_file(self, file: dict[str, Any]) -> str | None:
+        """The path of the file that holds the key, when it is not this file."""
+        if not self.files or file["sha256"] in self.files or file["path"] in self.files.values():
+            return None
+        return sorted(self.files.values())[0]
 
 
 async def _known(factory: async_sessionmaker[AsyncSession], keys: list[str]) -> dict[str, _Known]:
-    """The documents' source ids and loaded unit keys, by document key."""
+    """The documents' source ids, loaded unit keys and files, by document key."""
     found = {key: _Known() for key in keys}
     doc_key = Extraction.fields["doc_key"].as_string()
     async with factory() as session:
@@ -258,13 +268,17 @@ async def _known(factory: async_sessionmaker[AsyncSession], keys: list[str]) -> 
                 Extraction.fields["unit"].as_string(),
                 Extraction.fields["file_sha256"].as_string(),
                 Extraction.fields["content_hash"].as_string(),
+                # the path as the records name it (an upload by its original name)
+                func.coalesce(IngestFile.original_name, IngestFile.path),
             )
+            .join(IngestFile, IngestFile.id == Extraction.file_id)
             .where(Extraction.parser_name == DOCUMENT_PARSER_NAME, doc_key.in_(keys))
             .order_by(Extraction.extracted_at)
         )
-        for key, source_id, version, unit, sha, digest in result:
+        for key, source_id, version, unit, sha, digest, path in result:
             found[key].source_id = source_id
             found[key].keys.add((version, unit, sha, digest))
+            found[key].files[sha] = path
     return found
 
 
@@ -360,6 +374,13 @@ async def load(
     write fails for a database reason lands in `counts.errors` and the others go on. Returns the
     job id, or None when nothing was new. The legal status of known sources is aligned first."""
     known = await _known(factory, [d.key for d in docs])
+    own = []
+    for doc in docs:
+        if holder := known[doc.key].taken_by_another_file(doc.file):
+            counts.errors.append({"ref": doc.key, "error": f"key held by another file: {holder}"})
+        else:
+            own.append(doc)
+    docs = own
     counts.status_changed += await align_legal_status(
         factory,
         [(sid, d.legal_status) for d in docs if (sid := known[d.key].source_id) is not None],
@@ -524,6 +545,9 @@ async def upload_records(
         text = await asyncio.to_thread(_read_text, store, text_key)
         if len(text.strip()) < ingest.MIN_TEXT_CHARS:
             errors.append({"ref": f.sha256, "error": "empty"})
+            continue
+        if reason := ingest.exclusion(text, kind):
+            errors.append({"ref": f.sha256, "error": reason})
             continue
         row = {
             "path": f.original_name or f.path,

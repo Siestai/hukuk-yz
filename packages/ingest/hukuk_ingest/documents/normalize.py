@@ -9,7 +9,9 @@ between the word and the number ("MADDE 4 –"). Regulation PDFs print three oth
   "... uygulanır. Kısmi Süreli Çalışmalarda İzin Madde 13 — ...".
 
 Each line is rewritten so that the head starts a line of its own and the heading stands on the
-line before it. Nothing else changes: the words of the text stay as they are.
+line before it. An OCR text may also read the digits of a head number as letters ("Madde l —",
+"Madde I —", "MADDE 1O –": l and I for 1, O for 0); the number is read back as digits when a
+head dash follows it. Nothing else changes: the words of the text stay as they are.
 """
 
 import re
@@ -24,6 +26,12 @@ _INLINE_HEAD_RE = re.compile(rf"(?<=\S)(?<!GEÇİCİ)(?<!Geçici)(?<!\bEK)(?<!\b
 _GLUED_RE = re.compile(r"(?<![^\W\d_])(GEÇİCİ|EK)?\s*MADDE(?=\d)")
 # The last sentence end in the text before a head: what follows it is the heading.
 _SENTENCE_END_RE = re.compile(r"[.;:)](?=\s+[A-ZÇĞİÖŞÜ])")
+# A head number with OCR letters for digits: followed by the dash of a head, at least one letter.
+_OCR_NUMBER_RE = re.compile(
+    r"(?<![^\W\d_])((?:GEÇİCİ\s+|Geçici\s+|EK\s+|Ek\s+)?(?:MADDE|Madde)\s+)"
+    r"(?=[0-9lIO]*[lIO])([0-9lIO]{1,3})(?=\s*[-–—])"
+)
+_OCR_DIGITS = str.maketrans({"l": "1", "I": "1", "O": "0"})
 # A heading is short: a longer tail is the article text, not a heading.
 MAX_HEADING_CHARS = 120
 
@@ -31,6 +39,17 @@ MAX_HEADING_CHARS = 120
 def _unglue(line: str) -> str:
     """ "MADDE1" -> "MADDE 1", "GEÇİCİMADDE1" -> "GEÇİCİ MADDE 1"."""
     return _GLUED_RE.sub(lambda m: f"{m.group(1)} MADDE " if m.group(1) else "MADDE ", line)
+
+
+def ocr_digits(line: str) -> str:
+    """ "Madde l —" -> "Madde 1 —", "MADDE 1O –" -> "MADDE 10 –"; a number that would start with
+    0 is left alone."""
+
+    def fix(m: re.Match[str]) -> str:
+        number = m.group(2).translate(_OCR_DIGITS)
+        return m.group(0) if number.startswith("0") else m.group(1) + number
+
+    return _OCR_NUMBER_RE.sub(fix, line)
 
 
 def _split_heading(before: str) -> list[str]:
@@ -47,7 +66,7 @@ def _split_heading(before: str) -> list[str]:
 
 def normalize_line(line: str) -> list[str]:
     """One line of the text as one or more lines, each article head at the start of one."""
-    line = _unglue(line)
+    line = _unglue(ocr_digits(line))
     parts = _INLINE_HEAD_RE.split(line)
     if len(parts) == 1:
         return [line]

@@ -1,7 +1,12 @@
 """Load statute timelines (task 11a `statutes.jsonl`) into the KB review queue (task 11b).
 
     python -m app.loaders.statutes statutes.jsonl [--files files.jsonl] [--dry-run]
-        [--report DIR] [--approve-band BAND --reviewer USER_ID]
+        [--only NUMBER ...] [--report DIR] [--approve-band BAND --reviewer USER_ID]
+
+`--only` loads the statutes with these numbers and nothing else of the file (a number the file
+does not hold is an error): `hukuk-ingest statutes` writes every registered law, and a load of
+some of them must not bring in a snapshot of another (task 27b: the 9 new laws without the
+5510 snapshot of 13.10.2026, `--only 506 854 2829 3713 4447 5953 6098 6331 6735`).
 
 Every snapshot file becomes an `ingest_file` (one per sha256), every statute one `source`
 (category `statute`, `official_secondary`, `public`, status `analyzed`) and every article
@@ -100,6 +105,16 @@ def read_records(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, str]]
             else:
                 records.append(row)
     return records, errors
+
+
+def only(
+    records: list[dict[str, Any]], numbers: Sequence[str]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """The records of these statute numbers, and the numbers no record has."""
+    wanted = set(numbers)
+    kept = [r for r in records if r["number"] in wanted]
+    found = {r["number"] for r in kept}
+    return kept, [n for n in numbers if n not in found]
 
 
 def official_ref(number: str, header: dict[str, Any]) -> str:
@@ -346,6 +361,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("statutes", type=Path, help="statutes.jsonl of `hukuk-ingest statutes`")
     p.add_argument("--files", type=Path, help="files.jsonl of `hukuk-ingest scan` (size, type)")
     p.add_argument("--dry-run", action="store_true", help="no database: only prepare and report")
+    p.add_argument("--only", nargs="+", metavar="NUMBER", help="only these statute numbers")
     p.add_argument("--report", type=Path, help="directory for load-summary.md / .json")
     p.add_argument("--approve-band", choices=list(BANDS), help="dev/test only")
     p.add_argument("--reviewer", type=uuid.UUID, help="id of an existing user, for --approve-band")
@@ -380,6 +396,9 @@ async def _load_to_db(
 async def _run(args: argparse.Namespace) -> int:
     start = time.perf_counter()
     records, errors = read_records(args.statutes)
+    if args.only:
+        records, missing = only(records, args.only)
+        errors += [{"ref": n, "error": "not in the statutes file"} for n in missing]
     files = read_files(args.files) if args.files else {}
     statutes = prepare(records)
     counts = StatuteCounts(errors=errors)

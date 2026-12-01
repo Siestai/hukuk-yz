@@ -147,6 +147,18 @@ def test_dry_run_needs_no_database_and_writes_a_report_without_text(
         assert "Dipnot metni" not in content
 
 
+def test_only_loads_the_statutes_named_and_reports_a_missing_one(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    number = json.loads(STATUTES_FIXTURE.read_text(encoding="utf-8").splitlines()[0])["number"]
+    assert statutes.main([str(STATUTES_FIXTURE), "--dry-run", "--only", number]) == 0
+    assert "articles 4, new 4" in capsys.readouterr().out
+    assert statutes.main([str(STATUTES_FIXTURE), "--dry-run", "--only", "5510"]) == 1
+    out = capsys.readouterr().out
+    assert "articles 0, new 0" in out and "errors 1" in out
+
+
 def test_approve_band_needs_a_reviewer_and_no_dry_run() -> None:
     with pytest.raises(SystemExit):
         statutes.main([str(STATUTES_FIXTURE), "--approve-band", "high"])

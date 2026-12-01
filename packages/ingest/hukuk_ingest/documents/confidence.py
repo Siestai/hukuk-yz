@@ -4,11 +4,12 @@
   unit whose text looks broken, a page without text;
 - `medium`: the text is sound but its place, structure or date is uncertain: a window (no
   structure), a cut inside a paragraph, a numbering problem, a heading out of sequence, an OCR
-  text, a lost glyph, an amended section, a note-like passage that could not be read as an
-  amendment note (its start date may then be too early). `admin_acts.confidence` makes the last
-  one `low`; here it is `medium`: in the genelges beyond 2018/38 and 2020/8 most of them are
-  mentions of other genelges in parentheses (2011/13: 24 of 31 windows), not amendment notes,
-  and `low` would leave 2011/13, 2013/11 and 2016/21 unreadable;
+  text, a lost glyph, a text above the first article that is more than a heading block, an amended
+  section, a note-like passage that could not be read as an amendment note (its start date may then
+  be too early). `admin_acts.confidence` makes the last one `low`; here it is `medium`: in the
+  genelges beyond 2018/38 and 2020/8 most of them are mentions of other genelges in parentheses
+  (2011/13: 24 of 31 windows), not amendment notes, and `low` would leave 2011/13, 2013/11 and
+  2016/21 unreadable;
 - `high`: none of these.
 
 `low` wins over `medium`, `medium` over `high`; a warning may carry a detail after a colon. Codes
@@ -41,6 +42,7 @@ RULES: dict[str, str] = {
     "footnote_marker_not_found": MEDIUM,
     "repealed_text_retained": MEDIUM,
     "ref_mismatch": MEDIUM,
+    "text_before_first_article": MEDIUM,
     # sound text with a caveat
     "ocr_text": MEDIUM,
     "lost_glyph": MEDIUM,

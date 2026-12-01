@@ -28,12 +28,12 @@ Factory = async_sessionmaker[AsyncSession]
 @pytest.mark.parametrize(
     ("raw", "units"),
     [
-        ("4", ["m.4", "4"]),
+        ("4", ["4", "m.4"]),
         ("m.4", ["m.4"]),
         (" b.2 ", ["b.2"]),
         ("geçici 1", ["geçici 1", "Geçici 1"]),
         ("GEÇİCİ 1", ["GEÇİCİ 1", "Geçici 1"]),
-        ("1.1", ["m.1.1", "1.1"]),
+        ("1.1", ["1.1", "m.1.1"]),
     ],
 )
 def test_unit_aliases(raw: str, units: list[str]) -> None:
@@ -58,7 +58,7 @@ async def test_found_returns_text_label_status_date_and_kind(
 ) -> None:
     await load(kb_factory, regulation(), letter())
     allow("high", "medium")
-    response = await _get(client, REG_KEY, "4", "2024-01-01")  # "4" is "m.4"
+    response = await _get(client, REG_KEY, "4", "2024-01-01")  # no unit "4": "4" is "m.4"
     assert response.status_code == 200
     body = response.json()
     assert {k: body[k] for k in ("status", "key", "unit", "citation", "label", "kind")} == {
@@ -84,6 +84,20 @@ async def test_found_returns_text_label_status_date_and_kind(
         "SGK genel yazısı 15.01.2026 tarih ve E-51592363-010.99-133880180 sayılı, b.1"
     )
     assert mail["file_sha256"] == LETTER_SHA
+
+
+async def test_an_exact_unit_wins_over_its_alias(
+    client: httpx.AsyncClient, kb_factory: Factory, allow: Allow
+) -> None:
+    """A document with both a unit "4" and a unit "m.4": "4" reads "4", "m.4" reads "m.4"."""
+    record = regulation()
+    heading = copy.deepcopy(record["units"][3])
+    heading.update(unit="4", ordinal=len(record["units"]), text="Numaralı başlık metni.")
+    record["units"].append(heading)
+    await load(kb_factory, record)
+    allow("high", "medium")
+    assert (await _get(client, REG_KEY, "4", "2024-01-01")).json()["unit"] == "4"
+    assert (await _get(client, REG_KEY, "m.4", "2024-01-01")).json()["unit"] == "m.4"
 
 
 async def test_a_day_before_the_document_is_not_in_force(

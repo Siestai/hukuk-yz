@@ -128,6 +128,16 @@ def test_a_window_without_a_paragraph_end_is_cut_at_a_line_and_says_so() -> None
     assert "cut_inside_paragraph" in units[0].warnings
 
 
+def test_a_closing_parenthesis_ends_a_paragraph_only_after_a_sentence_end() -> None:
+    """ "(1)" or "a)" at a line end is a label or a reference: the window is not cut there."""
+    label = "Bu fıkrada sayılan hususlar şunlardır ve bentlerde gösterilir (bkz. (1)\n"
+    closed = "Bu hüküm her işyerinde aynen uygulanır (Ek: RG-1/1/2020-31000.)\n"
+    units = windows(label * 60 + closed * 60)
+    assert units[0].text.endswith(".)")
+    assert "cut_inside_paragraph" not in units[0].warnings
+    assert all(not u.text.endswith("(1)") for u in units[:-1])
+
+
 def test_a_long_unit_is_cut_into_parts_at_paragraph_ends() -> None:
     paragraph = ("Cümle burada biter. " * 20).strip() + "\n"
     text = paragraph * 100  # ~40k
@@ -157,6 +167,9 @@ def test_article_units() -> None:
     assert article_unit("4") == "m.4"
     assert article_unit("4/A") == "m.4/A"
     assert article_unit("Geçici 1") == "Geçici 1"
+    # a repeated number: a suffix without a space
+    assert article_unit("4 (2)") == "m.4-2"
+    assert article_unit("Geçici 1 (2)") == "Geçici 1-2"
 
 
 def test_broken_text_is_seen_by_its_function_words() -> None:

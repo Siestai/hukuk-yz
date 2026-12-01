@@ -27,6 +27,25 @@ from hukuk_ingest.documents.status import BILINMIYOR, MULGA, YURURLUKTE, legal_s
             "yürürlükten kaldırılmıştır.",
             BILINMIYOR,
         ),
+        # the document repeals another one: it is the instrument, or the object is named
+        (
+            "2009-1 Genelge.pdf",
+            "GENELGE\nBu Genelge ile 2008/77 sayılı Genelge yürürlükten kaldırılmıştır.",
+            BILINMIYOR,
+        ),
+        (
+            "X Tebliği.pdf",
+            "X TEBLİĞİ\nBu Tebliğ yürürlüğe girdiğinde 1/1/2010 tarihli ve 27000 sayılı Tebliğ "
+            "yürürlükten kaldırılmıştır.",
+            BILINMIYOR,
+        ),
+        # ... but a named document that is the agent of the repeal leaves it about this one
+        (
+            "X Yönetmeliği.pdf",
+            "X YÖNETMELİĞİ\nBu Yönetmelik, 5/5/2015 tarihli ve 2015/7 sayılı Kurul Kararı ile "
+            "yürürlükten kaldırılmıştır.",
+            MULGA,
+        ),
         # an amendment note on one provision
         ("X Yönetmeliği.pdf", "X YÖNETMELİĞİ\nMADDE 5 – (Mülga: RG-1/1/2020-31000)", BILINMIYOR),
         # "mülga" inside another word is no statement

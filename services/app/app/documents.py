@@ -18,7 +18,7 @@ from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import Select, select
+from sqlalchemy import Select, case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_acts import UnreviewedBands, newest_load_ids
@@ -42,11 +42,11 @@ def readable_unit_ids(bands: Collection[str], key: str | None = None) -> Select[
 
 
 def normalize_unit(raw: str) -> list[str]:
-    """The stored units a cited unit may be: "4" and "m.4" are "m.4"; "geçici 1" is "Geçici 1";
-    anything else as typed (trimmed)."""
+    """The stored units a cited unit may be, the unit as typed (trimmed) first: "4" is a unit
+    "4" (a numbered heading) if the document has one, else "m.4"; "geçici 1" is "Geçici 1"."""
     raw = " ".join(raw.split())
     if raw[:1].isdigit():
-        return [f"m.{raw}", raw]
+        return [raw, f"m.{raw}"]
     head, _, rest = raw.partition(" ")
     lower = head.replace("İ", "i").replace("I", "ı").lower()
     titled = lower[:1].upper() + lower[1:] if lower in ("geçici", "ek") else head
@@ -61,15 +61,17 @@ def _label(e: Extraction) -> str:
 async def unit_as_of(
     db: AsyncSession, key: str, unit: str, as_of: date, bands: frozenset[Band]
 ) -> dict[str, Any]:
-    """`DocumentUnitAsOf` of a unit for `as_of`."""
+    """`DocumentUnitAsOf` of a unit for `as_of`: the exact unit first, then its aliases
+    (`normalize_unit`)."""
+    candidates = normalize_unit(unit)
+    stored = Extraction.fields["unit"].as_string()
     row = (
         await db.execute(
             select(Extraction, Source)
             .join(Source, Source.id == Extraction.source_id)
-            .where(
-                Extraction.id.in_(readable_unit_ids(bands, key)),
-                Extraction.fields["unit"].as_string().in_(normalize_unit(unit)),
-            )
+            .where(Extraction.id.in_(readable_unit_ids(bands, key)), stored.in_(candidates))
+            .order_by(case({c: k for k, c in enumerate(candidates)}, value=stored), Extraction.id)
+            .limit(1)
         )
     ).first()
     if row is None:
@@ -110,7 +112,7 @@ async def readable_units(
             select(Extraction, Source)
             .join(Source, Source.id == Extraction.source_id)
             .where(Extraction.id.in_(readable_unit_ids(bands, key)))
-            .order_by(Extraction.fields["ordinal"].as_integer())
+            .order_by(Extraction.fields["ordinal"].as_integer(), Extraction.id)
         )
     ).all()
     if not rows:

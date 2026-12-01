@@ -220,6 +220,71 @@ def test_keys_are_unique() -> None:
     assert (first["key"], second["key"]) == ("yonetmelik-a", "yonetmelik-a-dddddddd")
 
 
+def _regulation(numbers: range, title: str = "X YÖNETMELİĞİ") -> str:
+    return title + "\n" + "".join(f"Başlık {n}\nMADDE {n} – (1) {SENTENCE * 2}\n" for n in numbers)
+
+
+def test_drafts_and_fragments_are_excluded_with_their_reason(tmp_path: Path) -> None:
+    archive = Archive(tmp_path)
+    archive.add("Tebliğ/Veri Paylaşım.pdf", _regulation(range(1, 8), "X HAKKINDA TEBLİĞ TASLAĞI"))
+    archive.add("Yönetmelik/Tebligat.docx", _regulation(range(31, 36)))
+    archive.add("Yönetmelik/Tam.pdf", _regulation(range(1, 8)))
+    # a letter that quotes articles from the middle of a regulation is no fragment
+    archive.add("Genel Yazı/Alıntı.pdf", LETTER + _regulation(range(31, 36)))
+    _, outcomes = run_rows(archive.rows, archive.cache, None)
+    got = {o.path: (o.excluded, o.chosen) for o in outcomes}
+    assert got == {
+        "Tebliğ/Veri Paylaşım.pdf": ("draft", None),
+        "Yönetmelik/Tebligat.docx": ("fragment", None),
+        "Yönetmelik/Tam.pdf": (None, "articles"),
+        "Genel Yazı/Alıntı.pdf": (None, got["Genel Yazı/Alıntı.pdf"][1]),
+    }
+    assert got["Genel Yazı/Alıntı.pdf"][1] is not None
+
+
+def test_the_same_letter_signed_twice_is_one_letter(tmp_path: Path) -> None:
+    """Same date and number: the same letter, whatever the signature block or file name."""
+    archive = Archive(tmp_path)
+    archive.add("Genel Yazı/2026 Prim Oranları.pdf", LETTER + "\nDoğrulama kodu: AAAA-1111")
+    archive.add("Genel Yazı/Prim Oranları 2026.pdf", LETTER + "\nDoğrulama kodu: BBBB-2222")
+    records, outcomes = run_rows(archive.rows, archive.cache, None)
+    assert [o.excluded for o in outcomes] == [None, "duplicate"]
+    assert outcomes[1].duplicate_of == "Genel Yazı/2026 Prim Oranları.pdf"
+    assert records[0]["duplicates"] == ["Genel Yazı/Prim Oranları 2026.pdf"]
+    assert records[0]["key"] == "genel-yazi-2026-01-15-133880180"
+
+
+def test_text_above_the_first_article_is_kept_as_a_unit() -> None:
+    """An article whose head the splitter cannot read is not lost: the text above the first
+    head becomes "Giriş", banded medium; a plain heading block stays out."""
+    lost = "X YÖNETMELİĞİ\nAmaç\nMadde t — " + SENTENCE * 4 + "\n"
+    record = build(
+        {"path": "Yönetmelik/X.pdf", "sha256": "1" * 64},
+        lost + _regulation(range(2, 12), ""),
+        "yonetmelik",
+        set(),
+    )
+    units = record["units"]
+    assert [u["unit"] for u in units] == ["Giriş", *(f"m.{n}" for n in range(2, 12))]
+    assert units[0]["text"].startswith("X YÖNETMELİĞİ")
+    assert units[0]["warnings"] == ["text_before_first_article"]
+    assert units[0]["confidence"] == "medium"
+    assert [u["ordinal"] for u in units] == list(range(11))
+    plain = build(
+        {"path": "Yönetmelik/Y.pdf", "sha256": "2" * 64},
+        _regulation(range(1, 5)),
+        "yonetmelik",
+        set(),
+    )
+    assert plain["units"][0]["unit"] == "m.1"
+
+
+def test_an_ocr_head_number_read_as_a_letter_is_an_article() -> None:
+    text = _regulation(range(1, 5)).replace("MADDE 1 –", "Madde l —")
+    record = build({"path": "Yönetmelik/X.pdf", "sha256": "3" * 64}, text, "yonetmelik", set())
+    assert [u["unit"] for u in record["units"]] == ["m.1", "m.2", "m.3", "m.4"]
+
+
 def test_ocr_text_lowers_the_band_and_a_borderline_ocr_text_is_low() -> None:
     plain = build({"path": "Yönetmelik/A.pdf", "sha256": "e" * 64}, REGULATION, "yonetmelik", set())
     ocr = build(
@@ -252,6 +317,26 @@ def test_a_word_file_with_nested_tables_is_read_again_from_the_raw_file(tmp_path
     assert outcomes[0].excluded is None
     assert "text_reextracted" in records[0]["warnings"]
     assert records[0]["title"] == "EV HİZMETLERİ HAKKINDA TEBLİĞ"
+
+
+def test_a_word_file_with_a_stale_cached_text_is_read_again(tmp_path: Path) -> None:
+    """Any Word file is read again when the raw folder is given, not only a short text."""
+    archive = Archive(tmp_path)
+    archive.add(
+        "Yönetmelik/X Yönetmeliği.docx", "ESKİ METİN\n" + SENTENCE * 20, detected_type="docx"
+    )
+    doc = Document()
+    doc.add_paragraph("X YÖNETMELİĞİ")
+    for n in range(1, 5):
+        doc.add_paragraph(f"MADDE {n} – (1) " + SENTENCE * 3)
+    (archive.raw / "Yönetmelik").mkdir()
+    doc.save(str(archive.raw / "Yönetmelik" / "X Yönetmeliği.docx"))
+    records, _ = run_rows(archive.rows, archive.cache, archive.raw)
+    assert "text_reextracted" in records[0]["warnings"]
+    assert [u["unit"] for u in records[0]["units"]] == ["m.1", "m.2", "m.3", "m.4"]
+    # without the raw folder the cached text stands
+    records, _ = run_rows(archive.rows, archive.cache, None)
+    assert "text_reextracted" not in records[0]["warnings"]
 
 
 def test_uploads_take_their_kind_from_the_doc_type(archive: Archive) -> None:

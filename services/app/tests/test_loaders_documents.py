@@ -228,6 +228,31 @@ async def test_a_rerun_brings_the_legal_status_in_line_without_a_new_extraction(
     assert status is LegalStatus.mulga
 
 
+async def test_a_key_held_by_another_file_is_an_error_and_its_units_stay(
+    kb_factory: Factory,
+) -> None:
+    """Keys are unique within one run only: a later run's file with a key the database holds
+    for another file (another sha256 and path) is refused; a new version of the same file
+    (same path) is a newer load."""
+    await load(kb_factory, regulation())
+    other = regulation(path="Mevzuat/Yönetmelik/İSG/Elle Taşıma İşleri Yönetmeliği.pdf")
+    other["file"]["sha256"] = "7a" * 32
+    other["units"][0]["text"] = "Başka bir dosyanın metni."
+    counts = await load(kb_factory, other)
+    assert counts.errors == [
+        {
+            "ref": REG_KEY,
+            "error": "key held by another file: "
+            "Mevzuat/Yönetmelik/Elle Taşıma İşleri Yönetmeliği.pdf",
+        }
+    ]
+    assert (counts.new, counts.sources_new) == (0, 0)
+    assert await _count(kb_factory, Extraction) == 12
+    newer = regulation(sha256="6f" * 32)
+    counts = await load(kb_factory, newer)
+    assert counts.errors == [] and counts.new == 12
+
+
 async def test_genelges_load_as_admin_act_sections_and_leave_the_genelge_loaders_alone(
     kb_factory: Factory, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -293,11 +318,11 @@ def test_dry_run_prints_documents_units_chunks_and_the_estimate(
     assert "embedding estimate: ~" in out and "$" in out
 
 
-async def test_uploads_are_read_from_the_file_store(kb_factory: Factory, tmp_path: Path) -> None:
-    store = LocalFileStore(tmp_path / "store")
-    sha = "5e" * 32
-    key = store.put_text(sha, LETTER)
-    async with kb_factory() as session:
+async def _upload(
+    factory: Factory, store: LocalFileStore, sha: str, text: str, doc_type: DocumentType
+) -> None:
+    key = store.put_text(sha, text)
+    async with factory() as session:
         job = IngestJob(kind=IngestKind.upload)
         session.add(job)
         await session.flush()
@@ -307,15 +332,21 @@ async def test_uploads_are_read_from_the_file_store(kb_factory: Factory, tmp_pat
                 path="uploads/kdv.pdf",
                 original_name="KDV mahsubu genel yazısı.pdf",
                 sha256=sha,
-                size=len(LETTER),
+                size=len(text),
                 storage_key=f"sha256/{sha[:2]}/{sha[2:4]}/{sha}",
-                doc_type=DocumentType.genel_yazi,
+                doc_type=doc_type,
                 scan_status=ScanStatus.done,
                 scan_result={"text_key": key, "warnings": []},
                 review_status=ReviewStatus.approved,
             )
         )
         await session.commit()
+
+
+async def test_uploads_are_read_from_the_file_store(kb_factory: Factory, tmp_path: Path) -> None:
+    store = LocalFileStore(tmp_path / "store")
+    sha = "5e" * 32
+    await _upload(kb_factory, store, sha, LETTER, DocumentType.genel_yazi)
     records, errors = await loader.upload_records(kb_factory, store, [sha, "f" * 64])
     assert errors == [{"ref": "f" * 64, "error": "no uploaded file"}]
     assert [(r["key"], r["category"], r["file"]["path"]) for r in records] == [
@@ -329,6 +360,16 @@ async def test_uploads_are_read_from_the_file_store(kb_factory: Factory, tmp_pat
             await session.execute(select(IngestFile.id).where(IngestFile.sha256 == sha))
         ).scalar_one()
     assert file_ids == {upload_id}
+
+
+async def test_a_draft_upload_is_refused_with_its_reason(
+    kb_factory: Factory, tmp_path: Path
+) -> None:
+    store = LocalFileStore(tmp_path / "store")
+    draft = "X YÖNETMELİĞİ TASLAĞI\n" + REGULATION
+    await _upload(kb_factory, store, "6e" * 32, draft, DocumentType.yonetmelik)
+    records, errors = await loader.upload_records(kb_factory, store, ["6e" * 32])
+    assert (records, errors) == ([], [{"ref": "6e" * 32, "error": "draft"}])
 
 
 async def test_an_undated_talimat_has_chunks_without_a_start_and_reads_on_any_day(

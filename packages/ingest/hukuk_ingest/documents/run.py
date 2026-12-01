@@ -3,7 +3,7 @@ Mevzuat folder -> documents.jsonl + coverage report (task 27b).
 
 Input: the scan report of the Mevzuat folder (`hukuk-ingest scan`; paths relative to the Mevzuat
 folder, with or without a leading "Mevzuat/"), its text cache, and the Mevzuat folder itself
-(`--raw-dir`) for a Word file whose text the scan missed (text in nested tables, O1). Optional
+(`--raw-dir`): a Word file is read again from it (the scan missed nested tables, O1). Optional
 `--extra`: uploaded files as rows of the same shape with their `doc_type` (the kind) and either
 `text` or a `text_ref` in the cache.
 
@@ -16,9 +16,17 @@ Per file, in this order, one outcome with a reason code (`coverage.jsonl`, `cove
 - `form`: an annex form of a genelge ("EK.1", "EK.2 ..." in a "... ekleri" folder);
 - `admin_acts`: a genelge `hukuk-ingest admin-acts` loads (2018/38, 2020/8): left as it is;
 - `no_text`: the scan has no text for it; `empty`: fewer than `MIN_TEXT_CHARS` characters;
+- `draft`: the head of the text says it is a draft (`header.is_draft`): not a norm;
+- `fragment`: a yönetmelik or tebliğ whose article heads start at `FRAGMENT_FIRST_ARTICLE` or
+  later, with no article before it: a piece of a document (the file starts at "MADDE 31");
 - `duplicate`: the same text (whitespace aside) as a file kept earlier in path order (top
-  folders first): the kept record lists it under `duplicates`;
-- otherwise a record, read along the path `documents.split` chooses.
+  folders first), or a genel yazı with the same date and number ("Sayı") as one kept earlier
+  (the same letter, signed twice): the kept record lists it under `duplicates`;
+- otherwise a record, read along the path `documents.split` chooses. On the articles path a text
+  before the first article that is more than a heading block (longer than `HEAD_BLOCK_CHARS`,
+  or a line longer than a heading) becomes the unit "Giriş" with the warning
+  `text_before_first_article` (`medium`): an article whose head the splitter could not read is
+  kept, not lost.
 
 Yönetmelik and tebliğ become category `regulation`, genel yazı `general_letter` (record
 `"record": "document"`, loaded by `app.loaders.documents`); genelge, iç emri and talimat stay
@@ -36,11 +44,11 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from hukuk_ingest.admin_acts import run as admin_acts
-from hukuk_ingest.admin_acts.split import Section, Split, split_act
+from hukuk_ingest.admin_acts.split import INTRO, Section, Split, split_act
 from hukuk_ingest.clean import clean_text
 from hukuk_ingest.detect import DetectedType
 from hukuk_ingest.documents import citation, confidence
-from hukuk_ingest.documents.header import Header, read_header
+from hukuk_ingest.documents.header import Header, is_draft, read_header
 from hukuk_ingest.documents.normalize import MAX_HEADING_CHARS, normalize
 from hukuk_ingest.documents.split import (
     ARTICLES,
@@ -65,6 +73,12 @@ from hukuk_ingest.statutes.laws import law_for_file
 # in the modules of this package alters the units.
 PARSER_VERSION = "1"
 MIN_TEXT_CHARS = 200
+# A yönetmelik or tebliğ whose first article head is this number or later is a fragment.
+FRAGMENT_FIRST_ARTICLE = 5
+# The head of a regulation above its first article: title, RG lines, part and section names and
+# the first heading; 221 characters at most in the Mevzuat files of 2026-12-01 (none with a line
+# over `MAX_HEADING_CHARS`). Longer, or with a longer line, it holds text of its own.
+HEAD_BLOCK_CHARS = 400
 FOLDER_KINDS = {
     "yonetmelik": "yonetmelik",
     "teblig": "teblig",
@@ -98,6 +112,8 @@ EXCLUSIONS = (
     "admin_acts",
     "no_text",
     "empty",
+    "draft",
+    "fragment",
     "duplicate",
 )
 STATUTE = "statute"
@@ -106,6 +122,7 @@ _TEXT_REF_RE = re.compile(r"^(\d{4})/(\d+)$")
 _FORM_RE = re.compile(r"^EK\b|^EK[.\s_-]*\d", re.IGNORECASE)
 _AMENDING_RE = re.compile(r"KANUNLARDA\s+DE[ĞG]İŞİKLİK", re.IGNORECASE)
 _FIRST_ARTICLE_RE = re.compile(r"^\s*(?:MADDE|Madde)\s+\d", re.MULTILINE)
+_ARTICLE_NO_RE = re.compile(r"^\s*(?:MADDE|Madde)\s+(\d{1,3})(?!\d)", re.MULTILINE)
 _SGK = "SOSYAL GÜVENLİK KURUMU"
 _FOLD = str.maketrans({"ı": "i", "İ": "i", "I": "i"})
 
@@ -164,22 +181,18 @@ def _text(
     row: dict[str, Any], text_cache: Path | None, raw_dir: Path | None
 ) -> tuple[str | None, list[str]]:
     """The text of a scan row (None: the scan has none), and warnings about how it was read. A
-    Word file whose cached text is (nearly) empty is read again from the raw file: the text may
-    sit in nested tables, which the scan of 2026-12-01 did not read (O1)."""
+    Word file is read again from the raw file whenever the raw folder is given: the scan of
+    2026-12-01 did not read nested tables (O1), and a cached text may be stale (one held the
+    text of an older scan, the regulation three times)."""
     if "text" in row:
         return row["text"], []
     if row.get("status") != "ok" or not row.get("text_ref") or text_cache is None:
         return None, []
     text = (text_cache / row["text_ref"]).read_text(encoding="utf-8")
     raw = raw_dir / relative(row["path"]) if raw_dir else None
-    if (
-        len(text.strip()) < MIN_TEXT_CHARS
-        and row.get("detected_type") == "docx"
-        and raw is not None
-        and raw.is_file()
-    ):
+    if row.get("detected_type") == "docx" and raw is not None and raw.is_file():
         again = extract(raw, DetectedType.DOCX)
-        if again.text and len(again.text.strip()) > len(text.strip()):
+        if again.text and again.text.strip() and again.text.strip() != text.strip():
             return again.text, ["text_reextracted"]
     return text, []
 
@@ -225,9 +238,12 @@ def choose(text: str, kind: str) -> Choice:
             first = snap.articles[0].article_no
             if first[:1].isdigit() and first.split()[0] != "1":
                 warnings.append(f"starts_at_article:{first}")
-            first_head = _FIRST_ARTICLE_RE.search(text)
-            head = _head_lines(text[: first_head.start()] if first_head else text)
-            return Choice(path, units, tried, None, warnings, head)
+            before = text_before_first_article(text)
+            if holds_text(before):
+                units.insert(0, Unit(INTRO, 0, "", before, ["text_before_first_article"]))
+                for ordinal, u in enumerate(units):
+                    u.ordinal = ordinal
+            return Choice(path, units, tried, None, warnings, _head_lines(before or text))
         if path == HEADINGS:
             split, reason = try_headings(text)
             if split is None:
@@ -239,6 +255,49 @@ def choose(text: str, kind: str) -> Choice:
             ]
             return Choice(path, units, tried, split, list(split.warnings), _head_lines(text))
     return Choice(WINDOWS, windows(text), tried, None, [], _head_lines(text))
+
+
+def text_before_first_article(text: str) -> str:
+    """The text above the first article head, read as the articles path reads it."""
+    normalized, _ = normalize(clean_text(text))
+    head = _FIRST_ARTICLE_RE.search(normalized)
+    return normalized[: head.start()].strip() if head else ""
+
+
+def holds_text(before: str) -> bool:
+    """More than a heading block: longer than `HEAD_BLOCK_CHARS`, or a line longer than a
+    heading."""
+    lines = before.splitlines()
+    return len(before) > HEAD_BLOCK_CHARS or any(
+        len(ln.strip()) > MAX_HEADING_CHARS for ln in lines
+    )
+
+
+def is_fragment(text: str, kind: str) -> bool:
+    """A yönetmelik or tebliğ whose article heads all stand at `FRAGMENT_FIRST_ARTICLE` or
+    later."""
+    if kind not in ("yonetmelik", "teblig"):
+        return False
+    normalized, _ = normalize(clean_text(text))
+    numbers = [int(m.group(1)) for m in _ARTICLE_NO_RE.finditer(normalized)]
+    return bool(numbers) and min(numbers) >= FRAGMENT_FIRST_ARTICLE
+
+
+def exclusion(text: str, kind: str) -> str | None:
+    """The reason a text that is long enough is still not loaded: `draft` or `fragment`."""
+    if is_draft(text):
+        return "draft"
+    if is_fragment(text, kind):
+        return "fragment"
+    return None
+
+
+def letter_identity(text: str, file_name: str) -> tuple[str, str] | None:
+    """(date, number) of a genel yazı that shows both: the letter itself, whatever its file."""
+    header = read_header(text, "genel_yazi", file_name)
+    if header.issued is None or header.number is None:
+        return None
+    return header.issued.isoformat(), header.number
 
 
 def first_heading(text: str) -> str:
@@ -577,6 +636,7 @@ def run_rows(
     records: list[dict[str, Any]] = []
     outcomes: list[Outcome] = []
     kept: dict[str, tuple[str, dict[str, Any]]] = {}  # text hash -> (path, record)
+    letters: dict[tuple[str, str], tuple[str, dict[str, Any]]] = {}  # (date, number) -> same
     keys: set[str] = set()
     todo: list[tuple[dict[str, Any], Outcome, str]] = []
     for row in sorted(rows, key=_sort_key):
@@ -599,15 +659,22 @@ def run_rows(
             out.excluded, out.detail = "no_text", f"scan {row.get('status')} {row.get('reason')}"
         elif len(text.strip()) < MIN_TEXT_CHARS:
             out.excluded, out.detail = "empty", f"{len(text.strip())} chars"
-        elif (digest := _text_hash(text)) in kept:
-            first_path, first = kept[digest]
-            out.excluded, out.duplicate_of = "duplicate", first_path
-            first["duplicates"].append(row["path"])
+        elif reason := exclusion(text, kind):
+            out.excluded = reason
         else:
-            record = build(row, text, kind, keys, read_warnings)
-            kept[digest] = (row["path"], record)
-            records.append(record)
-            _summarize(out, record)
+            digest = _text_hash(text)
+            letter = letter_identity(text, row["path"]) if kind == "genel_yazi" else None
+            same = kept.get(digest) or (letters.get(letter) if letter else None)
+            if same is not None:
+                out.excluded, out.duplicate_of = "duplicate", same[0]
+                same[1]["duplicates"].append(row["path"])
+            else:
+                record = build(row, text, kind, keys, read_warnings)
+                kept[digest] = (row["path"], record)
+                if letter is not None:
+                    letters[letter] = (row["path"], record)
+                records.append(record)
+                _summarize(out, record)
         outcomes.append(out)
     return records, outcomes
 

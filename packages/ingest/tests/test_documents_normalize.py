@@ -24,6 +24,14 @@ from hukuk_ingest.documents.normalize import normalize, normalize_line
         # "GEÇİCİ" / "EK" before the word belong to the head
         ("Geçici Madde 2 - metin", ["Geçici Madde 2 - metin"]),
         ("son. Başlık EK MADDE 3 – metin", ["son.", "Başlık", "EK MADDE 3 – metin"]),
+        # OCR letters for digits in a head number
+        ("Madde l —BuYönetmeliğin amacı", ["Madde 1 —BuYönetmeliğin amacı"]),
+        ("Madde I — Bu Yönetmeliğin amacı", ["Madde 1 — Bu Yönetmeliğin amacı"]),
+        ("MADDE 1O – (1) metin", ["MADDE 10 – (1) metin"]),
+        ("Amaç Madde l — metin", ["Amaç", "Madde 1 — metin"]),
+        # ... but not without a head dash, nor a number that would start with 0
+        ("Madde I ve II birlikte", ["Madde I ve II birlikte"]),
+        ("MADDE O – metin", ["MADDE O – metin"]),
         # not a head: a reference in running text, no dash after the number
         ("Kanunun 53 üncü maddesi uyarınca", ["Kanunun 53 üncü maddesi uyarınca"]),
         ("bu Yönetmeliğin Madde 4 hükmü", ["bu Yönetmeliğin Madde 4 hükmü"]),

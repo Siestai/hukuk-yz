@@ -62,7 +62,10 @@ PART_SEPARATOR = "/"
 
 _NUMBERING = ("number_skipped", "number_out_of_order", "duplicate_article", "unparsed_article_no")
 _TAB_TOC_RE = re.compile(r"^(\S[^\t\n]*?)\t+(\d{1,4})[ \t]*$", re.MULTILINE)
-_SENTENCE_END = ".:;!?)"
+_SENTENCE_END = ".:;!?"
+# A repeated article number ("4 (2)" from `split_statute`): the unit takes a suffix without a space.
+_REPEAT_RE = re.compile(r"^(.*\S) \((\d+)\)$")
+DUPLICATE_SEPARATOR = "-"
 
 
 @dataclass
@@ -86,7 +89,9 @@ class Tried:
 
 def article_unit(article_no: str) -> str:
     """ "m.4" for a numbered article; "Geçici 1", "Ek 2" stand as they are (as in the statute
-    citations)."""
+    citations). The second article numbered 4 of a text is "m.4-2"."""
+    if m := _REPEAT_RE.match(article_no):
+        article_no = f"{m.group(1)}{DUPLICATE_SEPARATOR}{m.group(2)}"
     return f"m.{article_no}" if article_no[:1].isdigit() else article_no
 
 
@@ -132,12 +137,19 @@ def try_headings(text: str) -> tuple[Split | None, str | None]:
     return split, None
 
 
+def _ends_sentence(line: str) -> bool:
+    """A sentence end, also inside a closing parenthesis ("... uygulanır.)"); a bare ")" closes
+    a list label or a reference ("(1)", "a)"), not a sentence."""
+    line = line.rstrip(")")
+    return bool(line) and line[-1] in _SENTENCE_END
+
+
 def _cut_points(text: str) -> list[int]:
     """Offsets just after a paragraph end: a line break after a sentence end, or a blank line."""
     points = []
     for m in re.finditer(r"([^\n]*)\n", text):
         line = m.group(1).rstrip(" \t")
-        if not line or line[-1] in _SENTENCE_END:
+        if not line or _ends_sentence(line):
             points.append(m.end())
     return points
 

@@ -45,7 +45,8 @@ _SKIP_LINE_RE = re.compile(
 _FOOTNOTE_MARK_RE = re.compile(r"\s*\(\d{1,2}\)\s*$")
 _FIRST_ARTICLE_RE = re.compile(r"^\s*(?:MADDE|Madde)\s*1\b", re.MULTILINE)
 _INSTITUTION_RE = re.compile(r"KURUMU|BAKANLI[ĞG]I|BAŞKANLI[ĞG]I|MÜDÜRLÜ[ĞG]Ü")
-_DRAFT_RE = re.compile(r"\bTASLA[ĞK]I?\b", re.IGNORECASE)
+_DRAFT_WORD_RE = re.compile(r"(?<![^\W\d_])TASLA(?:K|ĞI)(?![^\W\d_])")
+_DRAFT_LINE_RE = re.compile(r"^\W*(?:TASLAK|Taslak)\W*$")
 _TITLE_LINES = 4
 _HEAD_LINES = 14
 
@@ -149,6 +150,19 @@ def institution(head: str) -> str | None:
     return None
 
 
+def is_draft(text: str) -> bool:
+    """The head of the text says it is a draft: a line in capitals of the head with the word
+    "TASLAK" / "TASLAĞI" ("... HAKKINDA TEBLİĞ TASLAĞI"), or a line that is the word alone. A
+    letter whose subject names a draft ("Konu: Yönetmelik taslağı hakkında") is no draft."""
+    head = text[:3000]
+    if first := _FIRST_ARTICLE_RE.search(head):
+        head = head[: first.start()]
+    for line in [ln.strip() for ln in head.splitlines() if ln.strip()][:_HEAD_LINES]:
+        if _DRAFT_LINE_RE.match(line) or (line == line.upper() and _DRAFT_WORD_RE.search(line)):
+            return True
+    return False
+
+
 def read_header(text: str, kind: str, file_name: str) -> Header:
     """The header of a document of `kind` (yonetmelik, teblig, genel_yazi, genelge, ic_emri,
     talimat); `text` is its extracted text, `file_name` the name of its file."""
@@ -162,8 +176,6 @@ def read_header(text: str, kind: str, file_name: str) -> Header:
         if out.rg_date is None and (from_name := rg_from_file_name(file_name)):
             out.rg_date = from_name
             out.warnings.append("rg_date_from_file_name")
-        if out.title and _DRAFT_RE.search(out.title):
-            out.warnings.append("draft")
         found = rules.regulation(text)
         if "doc_type" in found:
             out.text_kind = found["doc_type"].value

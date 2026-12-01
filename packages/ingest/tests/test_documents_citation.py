@@ -34,6 +34,13 @@ def test_letter_keys_come_from_date_and_number() -> None:
     assert document_key("genel_yazi", "x", issued, "E-58882920-045.99-106354419") == (
         "genel-yazi-2024-11-19-106354419"
     )
+    # the serial, not the year that follows it, nor the unit code in front
+    assert document_key("genel_yazi", "x", date(2014, 3, 7), "19662804-MEV-EC 7103/2014") == (
+        "genel-yazi-2014-03-07-7103"
+    )
+    assert document_key("genel_yazi", "x", issued, "79961784/ 045/2717986") == (
+        "genel-yazi-2024-11-19-2717986"
+    )
     # without both the file name stands in
     assert document_key("genel_yazi", "Mücbir Sebep Hali", issued, None) == (
         "genel-yazi-mucbir-sebep-hali"

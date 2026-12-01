@@ -5,8 +5,11 @@ talimatlar keep the künye of `admin_acts.citation` ("2020/20 m.2.3", "2011/13 b
 - Key: stable and readable, ASCII, no spaces, so it fits a URL path segment. A yönetmelik or
   tebliğ: the kind and the file name ("yonetmelik-yillik-ucretli-izin-yonetmeligi"): the file
   name does not change when the parser does, the title read from the text may. A genel yazı:
-  its date and the last group of its number ("genel-yazi-2024-11-19-106354419"), or the file
-  name when the letter does not show both. Two documents with the same key: the later one (in
+  its date and the serial of its number: the last digit group that is not the letter's year
+  ("E-58882920-045.99-106354419" -> "genel-yazi-2024-11-19-106354419"; "19662804-MEV-EC
+  7103/2014" -> 7103, not 2014). Not the longest group: in the older form the longest is the
+  unit code ("79961784/ 045/2717986"). The file name stands in when the letter does not show
+  both. Two documents with the same key: the later one (in
   path order) gets the first 8 characters of its sha256 appended.
 - Unit: "m.4" (article), "Geçici 1", the heading number ("1.1"), "b.3" (window); a part of a
   long unit "m.4/2" (`split.PART_SEPARATOR`).
@@ -45,7 +48,7 @@ _FOLD = str.maketrans(
 )
 _SMALL_WORDS = frozenset("ve veya ile ya da de ki için dair ilişkin hakkında".split())
 _SGK = "SOSYAL GÜVENLİK KURUMU"
-_LAST_DIGITS_RE = re.compile(r"(\d+)\D*$")
+_DIGITS_RE = re.compile(r"\d+")
 
 
 def slug(text: str) -> str:
@@ -66,8 +69,10 @@ def document_key(
 ) -> str:
     """The key of a document of `kind` (`KEY_PREFIX`); see the module docstring."""
     prefix = KEY_PREFIX[kind]
-    if kind == "genel_yazi" and issued and number and (m := _LAST_DIGITS_RE.search(number)):
-        return f"{prefix}-{issued.isoformat()}-{m.group(1)}"
+    if kind == "genel_yazi" and issued and number:
+        groups = [g for g in _DIGITS_RE.findall(number) if int(g) != issued.year]
+        if groups:
+            return f"{prefix}-{issued.isoformat()}-{groups[-1]}"
     return f"{prefix}-{slug(file_stem)}"
 
 

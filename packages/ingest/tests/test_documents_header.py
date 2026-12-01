@@ -6,7 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from hukuk_ingest.documents.header import read_header, read_rg, read_title, rg_from_file_name
+from hukuk_ingest.documents.header import (
+    is_draft,
+    read_header,
+    read_rg,
+    read_title,
+    rg_from_file_name,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "documents"
 
@@ -101,12 +107,27 @@ def test_an_rg_line_inside_an_article_is_not_the_documents() -> None:
     assert (h.rg_date, h.rg_no) == (None, None)
 
 
-def test_a_draft_and_an_rg_date_from_the_file_name_are_flagged() -> None:
-    h = read_header(
-        "X HAKKINDA TEBLİĞ TASLAĞI\nBİRİNCİ KISIM", "teblig", "X_R G _1 Nisan 2015.docx"
-    )
+def test_an_rg_date_from_the_file_name_is_flagged() -> None:
+    h = read_header("X HAKKINDA TEBLİĞ\nBİRİNCİ KISIM", "teblig", "X_R G _1 Nisan 2015.docx")
     assert h.rg_date == date(2015, 4, 1)
-    assert h.warnings == ["rg_date_from_file_name", "draft"]
+    assert h.warnings == ["rg_date_from_file_name"]
+
+
+@pytest.mark.parametrize(
+    ("text", "draft"),
+    [
+        ("BANKALAR ... HAKKINDA\nBELGELER HAKKINDA TEBLİĞ TASLAĞI\nBİRİNCİ KISIM", True),
+        ("X YÖNETMELİĞİ\nTASLAK\nMADDE 1 – metin", True),
+        ("X Yönetmeliği\n(Taslak)\nMadde 1 – metin", True),
+        ("X YÖNETMELİĞİ\nBİRİNCİ BÖLÜM\nMADDE 1 – metin", False),
+        # a letter about a draft is no draft
+        ("Sayı : E-1\nKonu : Yönetmelik taslağı hakkında\nİlgi yazınız.", False),
+        # the word in an article, below the head, says nothing about the document
+        ("X YÖNETMELİĞİ\nMADDE 1 – TASLAK PROJE ONAYI bu maddeye göre verilir.", False),
+    ],
+)
+def test_is_draft(text: str, draft: bool) -> None:
+    assert is_draft(text) is draft
 
 
 def test_letter_header() -> None:

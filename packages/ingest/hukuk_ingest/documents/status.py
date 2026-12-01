@@ -5,7 +5,11 @@ the document (the lines before its first unit):
 
 - `mulga`: the word "MÜLGA" / "mülga" in the file name ("MÜLGA 506 Sayılı ... .doc"); a head
   line that is the word alone or "(MÜLGA)"; a head sentence "Bu Yönetmelik / Tebliğ / Genelge /
-  Kanun ... yürürlükten kaldırılmıştır";
+  Kanun ... yürürlükten kaldırılmıştır" whose subject is the document itself: not one where the
+  document is the instrument ("Bu Genelge ile ... yürürlükten kaldırılmıştır") or where another
+  document named by its number or date is repealed ("Bu Genelge yürürlüğe girdiğinde 2008/77
+  sayılı Genelge yürürlükten kaldırılmıştır"); "Bu Yönetmelik, ... tarihli Karar ile yürürlükten
+  kaldırılmıştır" still is (the named document is the agent);
 - `yururlukte`: "(yürürlükte)" in the file name or a head line that is "YÜRÜRLÜKTE" or
   "(Yürürlükte)".
 
@@ -30,6 +34,19 @@ _SELF_REPEAL_RE = re.compile(
     r"[^.]{0,200}?\byürürlükten\s+kaldırıl(?:mıştır|dı)",
     re.IGNORECASE,
 )
+# "Bu Genelge ile ...": the document is the instrument of the repeal, not its object.
+_INSTRUMENT_RE = re.compile(r"^Bu\s+\S+(?:\s+(?:Yazı|Emri))?\s*,?\s+ile\b", re.IGNORECASE)
+_NAMED_DOCUMENT_RE = re.compile(r"\b(?:sayılı|tarihli)\b", re.IGNORECASE)
+_AGENT_RE = re.compile(r"\bile\b", re.IGNORECASE)
+
+
+def _repeals_itself(sentence: str) -> bool:
+    """A "Bu <document> ... yürürlükten kaldırılmıştır" sentence whose object is the document."""
+    if _INSTRUMENT_RE.match(sentence):
+        return False
+    named = list(_NAMED_DOCUMENT_RE.finditer(sentence))
+    # a document named by number or date is the object unless "ile" makes it the agent
+    return not named or bool(_AGENT_RE.search(sentence, named[-1].end()))
 
 
 def legal_status(file_name: str, head: str) -> tuple[str, str | None]:
@@ -44,6 +61,7 @@ def legal_status(file_name: str, head: str) -> tuple[str, str | None]:
             return MULGA, f"head: {line}"
         if _LINE_IN_FORCE_RE.match(line):
             return YURURLUKTE, f"head: {line}"
-    if m := _SELF_REPEAL_RE.search(" ".join(lines)):
-        return MULGA, f"head: {m.group(0)}"
+    for m in _SELF_REPEAL_RE.finditer(" ".join(lines)):
+        if _repeals_itself(m.group(0)):
+            return MULGA, f"head: {m.group(0)}"
     return BILINMIYOR, None
