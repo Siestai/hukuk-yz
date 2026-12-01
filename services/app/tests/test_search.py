@@ -40,6 +40,8 @@ from app.settings import Settings, get_settings
 from tests.conftest import FakeEmbedder
 from tests.test_chunk_index import SUMMARY, load_decision
 from tests.test_loaders_admin_acts import TEXT, TEXT_WITHOUT_1_2, act_record, load_acts
+from tests.test_loaders_documents import LETTER_SHA, REG_KEY, REG_SHA, letter, regulation
+from tests.test_loaders_documents import load as load_documents
 
 PASSWORD = "correct horse battery"
 Factory = async_sessionmaker[AsyncSession]
@@ -648,3 +650,36 @@ async def test_the_trigger_follows_ref_title_and_header(kb_factory: Factory) -> 
         tsv = (await session.execute(text("SELECT tsv::text FROM chunk"))).scalar_one()
     assert "'ad':" in tsv and "'yeniustbilgi':10B" in tsv
     assert "'eski'" not in tsv
+
+
+async def test_document_units_carry_their_status_file_and_unit_and_an_undated_one_passes_as_of(
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    kb_factory: Factory,
+    fake_embedder: FakeEmbedder,
+    configure: SettingsFor,
+) -> None:
+    """Task 27b: a yönetmelik without a date has chunks without `valid_from`, which the `as_of`
+    filter lets through; a genel yazı dated 15.01.2026 is not in force before it. A hit names
+    the document's legal status, its file and its unit."""
+    mulga = regulation()
+    mulga["legal_status"] = "mulga"
+    await load_documents(kb_factory, mulga, letter())
+    async with kb_factory() as session:
+        await embed_pending(session, fake_embedder)
+    configure(TEST_BANDS)
+
+    found = await search(client, headers, q="elle taşıma yük", category="regulation")
+    assert found and found[0]["category"] == "regulation"
+    assert (found[0]["legal_status"], found[0]["file_sha256"]) == ("mulga", REG_SHA)
+    assert found[0]["unit"].startswith("m.")
+    assert found[0]["ref"] == f"{REG_KEY} {found[0]['unit']}"
+    early = await search(client, headers, q="elle taşıma yük", as_of="1990-01-01")
+    assert {r["category"] for r in early} == {"regulation"}
+
+    mail = await search(client, headers, q="katma değer vergisi mahsup", as_of="2026-02-01")
+    assert ("general_letter", LETTER_SHA, "b.1", "bilinmiyor") in {
+        (r["category"], r["file_sha256"], r["unit"], r["legal_status"]) for r in mail
+    }
+    before = await search(client, headers, q="katma değer vergisi mahsup", as_of="2025-12-31")
+    assert "general_letter" not in {r["category"] for r in before}

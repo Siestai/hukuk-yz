@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 from docx import Document
-from docx.table import Table
+from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 
 from hukuk_ingest.detect import DetectedType
@@ -54,6 +54,24 @@ def _pdf(path: Path) -> Extraction:
     )
 
 
+def _table_lines(table: Table) -> list[str]:
+    """One line per row, cells joined by a tab. A cell merged over several columns appears once
+    per column in `row.cells`: it is read once. A cell that holds a table of its own (official
+    texts copied from mevzuat.gov.tr put the whole document in one: O1, task 27b) adds that
+    table's rows as lines before its row; `cell.text` alone reads only its paragraphs."""
+    lines: list[str] = []
+    for row in table.rows:
+        cells: list[_Cell] = []
+        for cell in row.cells:
+            if not any(cell._tc is seen._tc for seen in cells):
+                cells.append(cell)
+        for cell in cells:
+            for nested in cell.tables:
+                lines.extend(_table_lines(nested))
+        lines.append("\t".join(cell.text for cell in cells))
+    return lines
+
+
 def _docx(path: Path) -> Extraction:
     document = Document(str(path))
     parts: list[str] = []
@@ -61,8 +79,7 @@ def _docx(path: Path) -> Extraction:
         if isinstance(block, Paragraph):
             parts.append(block.text)
         elif isinstance(block, Table):
-            for row in block.rows:
-                parts.append("\t".join(cell.text for cell in row.cells))
+            parts.extend(_table_lines(block))
     return Extraction(
         "ok", "\n".join(parts), extractor="python-docx", extractor_version=version("python-docx")
     )

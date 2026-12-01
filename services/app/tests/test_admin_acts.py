@@ -11,27 +11,24 @@ CI has none and skips it. Run it with
 import os
 import tomllib
 import uuid
-from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 import httpx
 import pytest
-from pydantic import SecretStr, ValidationError
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.admin_acts import normalize_ref, normalize_section_no, unreviewed_bands
-from app.db import make_engine
 from app.loaders import admin_acts as loader
 from app.main import app
 from app.models.common import Extraction, Review, ReviewDecision
 from app.models.user import AppUser
-from app.settings import Settings, get_settings
+from app.settings import Settings
+from tests.conftest import Allow
 from tests.test_loaders_admin_acts import LINE, TEXT, TEXT_WITHOUT_1_2, act_record, load_acts
 
 Factory = async_sessionmaker[AsyncSession]
-KEY = "test-kb-key-for-handoff-a3"
-Allow = Callable[..., None]
 
 
 @pytest.mark.parametrize(
@@ -66,35 +63,6 @@ def test_the_url_form_of_a_ref_is_normalized(raw: str, ref: str) -> None:
 )
 def test_section_number_aliases_are_normalized(raw: str, section_no: str) -> None:
     assert normalize_section_no(raw) == section_no
-
-
-@pytest.fixture
-async def client(database_url: str, kb_factory: Factory) -> AsyncIterator[httpx.AsyncClient]:
-    """A client that reads with the KB service key, as the agent does."""
-    app.state.engine = make_engine(database_url)
-    app.dependency_overrides[get_settings] = lambda: Settings(kb_service_key=SecretStr(KEY))
-    try:
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app),
-            base_url="https://test",
-            headers={"X-Service-Key": KEY},
-        ) as c:
-            yield c
-    finally:
-        app.dependency_overrides.clear()
-        await app.state.engine.dispose()
-
-
-@pytest.fixture
-def allow() -> Allow:
-    """`allow("high", "medium")`: sets `KB_TEST_SOURCE_BANDS` (default: empty, nothing readable)."""
-
-    def set_bands(*bands: str) -> None:
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            kb_service_key=SecretStr(KEY), kb_test_source_bands=bands
-        )
-
-    return set_bands
 
 
 async def _get(
@@ -135,6 +103,7 @@ async def test_found_returns_the_text_with_its_review_status_and_band(
         "section_no": "1",
         "citation": "2020/8 m.1",
         "title": "SGK Genelgesi 2020/8 · İdari Para Cezası Genelgesi",
+        "legal_status": "bilinmiyor",
         "version": {
             "text": f"1- GENEL AÇIKLAMALAR\nİdari para cezaları açıklanmıştır.\n{LINE}",
             "heading": "GENEL AÇIKLAMALAR",

@@ -2,9 +2,10 @@
 in step with its review state, and their embeddings.
 
 A record's chunks are a function of its state, so one call rebuilds them all (`sync_decision`,
-`sync_statute_article`, `sync_admin_act_section`): an approved record is indexed from its typed
-row, one waiting for review from its newest extraction, a rejected or reopened-and-rejected one
-not at all. A genelge section has no approval path yet, so it is always indexed from its
+`sync_statute_article`, `sync_admin_act_section`, `sync_document_unit`): an approved record is
+indexed from its typed row, one waiting for review from its newest extraction, a rejected or
+reopened-and-rejected one not at all. A genelge section and a unit of a yönetmelik, tebliğ or
+genel yazı (task 27b) have no approval path yet, so they are always indexed from their
 extraction. The review paths (`app.kb`) and the statute and genelge loaders call these inside
 their transaction; they write text and full-text search only. The
 embedding (a network call) is `embed_pending`, run by `python -m app.loaders.chunks`; a chunk
@@ -27,6 +28,7 @@ from app.embeddings import Embedded, Embedder
 from app.models.chunk import Chunk
 from app.models.common import (
     ADMIN_ACT_PARSER_NAME,
+    DOCUMENT_PARSER_NAME,
     PARSER_NAME,
     STATUTE_PARSER_NAME,
     ChangeKind,
@@ -45,6 +47,7 @@ from app.models.common import (
 from app.models.decision import Decision
 from app.models.statute import Statute, StatuteArticle, StatuteArticleVersion
 from hukuk_ingest.admin_acts.citation import act_label, citation, section_label
+from hukuk_ingest.documents import citation as document_citation
 from hukuk_ingest.index.chunking import (
     EDITORIAL_SUMMARY,
     ChunkDraft,
@@ -345,19 +348,15 @@ def _section_extractions(ref: str, section_no: str) -> Any:
     )
 
 
-async def admin_act_section_rows(session: AsyncSession, ref: str, section_no: str) -> list[Row]:
-    """The chunks a genelge section should have now: the wording of its newest extraction,
-    unless a reviewer rejected that one. A repealed section, a `gap` and a wording whose start
-    is unknown have no chunk."""
+async def _newest_unrejected(session: AsyncSession, query: Any) -> tuple[Extraction, Source] | None:
+    """The newest extraction of `query` and its source, unless a reviewer rejected it."""
     newest = (
         await session.execute(
-            _section_extractions(ref, section_no)
-            .order_by(Extraction.extracted_at.desc(), Extraction.id)
-            .limit(1)
+            query.order_by(Extraction.extracted_at.desc(), Extraction.id).limit(1)
         )
     ).scalar_one_or_none()
     if newest is None or newest.source_id is None:
-        return []
+        return None
     rejected = (
         await session.execute(
             select(func.count()).where(
@@ -367,19 +366,29 @@ async def admin_act_section_rows(session: AsyncSession, ref: str, section_no: st
     ).scalar_one()
     source = await session.get(Source, newest.source_id)
     if rejected or source is None:
-        return []
+        return None
+    return newest, source
+
+
+def section_rows(
+    source: Source, extraction_id: uuid.UUID, ref: str, section_no: str, fields: dict[str, Any]
+) -> list[Row]:
+    """The chunks of a genelge section from its extraction `fields`: one per wording but a
+    repealed one (a `gap` has no wording); a wording whose start is unknown (an undated genelge,
+    task 27b) has chunks without `valid_from`."""
+    act = fields["act"]
     label = section_label(section_no)
     rows: list[Row] = []
-    for v in newest.fields["versions"]:
-        if not v["valid_from"] or v["change_kind"] == ChangeKind.repealed.value:
+    for v in fields["versions"]:
+        if v["change_kind"] == ChangeKind.repealed.value:
             continue
         header = " · ".join(
             p
             for p in (
-                act_label(ref, newest.fields["act"]["issuer"]),
+                act_label(ref, act["issuer"], act.get("kind", "genelge"), source.title),
                 label,
                 v["heading"],
-                f"yürürlük {v['valid_from']}",
+                f"yürürlük {v['valid_from']}" if v["valid_from"] else "",
             )
             if p
         )
@@ -389,16 +398,72 @@ async def admin_act_section_rows(session: AsyncSession, ref: str, section_no: st
             source_id=source.id,
             category=source.category,
             parent_kind=EXTRACTION,
-            parent_id=newest.id,
+            parent_id=extraction_id,
             version_id=None,
             title=f"{source.title} {label}" + (f" · {v['heading']}" if v["heading"] else ""),
             ref=citation(ref, section_no),
             court_level=None,
             doc_date=None,
-            valid_from=date.fromisoformat(v["valid_from"]),
+            valid_from=date.fromisoformat(v["valid_from"]) if v["valid_from"] else None,
             valid_to=date.fromisoformat(v["valid_to"]) if v["valid_to"] else None,
         )
     return rows
+
+
+async def admin_act_section_rows(session: AsyncSession, ref: str, section_no: str) -> list[Row]:
+    """The chunks a genelge section should have now: those of its newest extraction, unless a
+    reviewer rejected that one."""
+    found = await _newest_unrejected(session, _section_extractions(ref, section_no))
+    if found is None:
+        return []
+    newest, source = found
+    return section_rows(source, newest.id, ref, section_no, newest.fields)
+
+
+def _unit_extractions(key: str, unit: str) -> Any:
+    return select(Extraction).where(
+        Extraction.parser_name == DOCUMENT_PARSER_NAME,
+        Extraction.fields["doc_key"].as_string() == key,
+        Extraction.fields["unit"].as_string() == unit,
+    )
+
+
+def document_rows(source: Source, extraction_id: uuid.UUID, fields: dict[str, Any]) -> list[Row]:
+    """The chunks of a unit of a yönetmelik, tebliğ or genel yazı from its extraction `fields`
+    (task 27b): dated by the document's date (RG date, date of the letter), or not at all."""
+    doc = fields["document"]
+    unit = fields["unit"]
+    issued = date.fromisoformat(doc["date"]) if doc["date"] else None
+    label = document_citation.unit_label(doc["label"], doc["kind"], unit)
+    heading = fields["heading"]
+    header = " · ".join(
+        p for p in (label, heading, f"tarih {doc['date']}" if doc["date"] else "") if p
+    )
+    return _chunks(
+        chunk_article(fields["text"], header),
+        source,
+        source_id=source.id,
+        category=source.category,
+        parent_kind=EXTRACTION,
+        parent_id=extraction_id,
+        version_id=None,
+        title=label + (f" · {heading}" if heading else ""),
+        ref=document_citation.citation(fields["doc_key"], unit),
+        court_level=None,
+        doc_date=issued,
+        valid_from=issued,
+        valid_to=None,
+    )
+
+
+async def document_unit_rows(session: AsyncSession, key: str, unit: str) -> list[Row]:
+    """The chunks a document unit should have now: those of its newest extraction, unless a
+    reviewer rejected it."""
+    found = await _newest_unrejected(session, _unit_extractions(key, unit))
+    if found is None:
+        return []
+    newest, source = found
+    return document_rows(source, newest.id, newest.fields)
 
 
 @dataclass(frozen=True)
@@ -408,11 +473,18 @@ class Scope:
     given. Every chunk the refresh selects must be of these kinds."""
 
     kinds: frozenset[SourceCategory] = frozenset(
-        {SourceCategory.decision, SourceCategory.statute, SourceCategory.admin_act}
+        {
+            SourceCategory.decision,
+            SourceCategory.statute,
+            SourceCategory.admin_act,
+            SourceCategory.regulation,
+            SourceCategory.general_letter,
+        }
     )
     source_id: uuid.UUID | None = None
     statute: str | None = None
     act_ref: str | None = None
+    doc_key: str | None = None
 
 
 EVERYTHING = Scope()
@@ -428,6 +500,13 @@ def statute_scope(number: str | None = None) -> Scope:
 
 def admin_act_scope(ref: str | None = None) -> Scope:
     return Scope(frozenset({SourceCategory.admin_act}), act_ref=ref)
+
+
+DOCUMENT_CATEGORIES = frozenset({SourceCategory.regulation, SourceCategory.general_letter})
+
+
+def document_scope(key: str | None = None) -> Scope:
+    return Scope(DOCUMENT_CATEGORIES, doc_key=key)
 
 
 def review_status(parent_kind: str) -> str:
@@ -551,6 +630,20 @@ async def sync_admin_act_section(session: AsyncSession, ref: str, section_no: st
     )
 
 
+async def sync_document_unit(session: AsyncSession, key: str, unit: str) -> SyncResult:
+    """Rebuild the chunks of one unit of a yönetmelik, tebliğ or genel yazı (of all its
+    extractions); the caller commits."""
+    ids = (
+        (await session.execute(_unit_extractions(key, unit).with_only_columns(Extraction.id)))
+        .scalars()
+        .all()
+    )
+    where = (Chunk.parent_kind == EXTRACTION) & Chunk.parent_id.in_(ids)
+    return await _replace(
+        session, where, await document_unit_rows(session, key, unit), document_scope(key)
+    )
+
+
 async def sync_extraction(session: AsyncSession, extraction_id: uuid.UUID) -> None:
     """Rebuild the chunks of the record an extraction belongs to (after its review)."""
     extraction = await session.get(Extraction, extraction_id)
@@ -572,11 +665,18 @@ class EmbedReport:
 
 
 async def embed_pending(
-    session: AsyncSession, embedder: Embedder, *, source_ids: Sequence[uuid.UUID] | None = None
+    session: AsyncSession,
+    embedder: Embedder,
+    *,
+    source_ids: Sequence[uuid.UUID] | None = None,
+    categories: Sequence[SourceCategory] | None = None,
+    limit: int | None = None,
 ) -> EmbedReport:
-    """Embed the chunks (of `source_ids`, if given) that have no vector of the current model, in
-    batches, committing after each; a batch that fails is counted and left for the next run (one
-    rejected with a 400 is retried item by item, so only the bad input stays without a vector)."""
+    """Embed the chunks (of `source_ids` and `categories`, if given; at most `limit` of them, so
+    a large load can be embedded in batches, task 27b) that have no vector of the current model,
+    in batches, committing after each; a batch that fails is counted and left for the next run
+    (one rejected with a 400 is retried item by item, so only the bad input stays without a
+    vector)."""
     report = EmbedReport()
     pending = (
         select(Chunk.id, Chunk.header, Chunk.text)
@@ -585,6 +685,10 @@ async def embed_pending(
     )
     if source_ids is not None:
         pending = pending.where(Chunk.source_id.in_(source_ids))
+    if categories is not None:
+        pending = pending.where(Chunk.category.in_(list(categories)))
+    if limit is not None:
+        pending = pending.limit(limit)
     todo = (await session.execute(pending)).all()
     batch: list[tuple[uuid.UUID, str]] = []
     batch_tokens = 0

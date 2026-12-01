@@ -107,7 +107,7 @@ def _squash(line: str) -> str:
     return "".join(line.split())
 
 
-def _page_lines(text: str) -> list[list[str]]:
+def page_lines(text: str) -> list[list[str]]:
     """The non-blank lines of every page, without the lines that repeat on most pages at its top
     or bottom (compared without whitespace) and without the page numbers there."""
     pages = [[ln.strip() for ln in p.splitlines() if ln.strip()] for p in text.split(PAGE_BREAK)]
@@ -334,7 +334,7 @@ def _sections(
 
 def split_act(text: str) -> Split:
     """`text`: the extracted text of the file, pages separated by a form feed."""
-    pages = _page_lines(text)
+    pages = page_lines(text)
     lines = [_Line(ln, no) for no, page in enumerate(pages, 1) for ln in page]
     toc_start, toc_end = _toc_span(lines)
     toc = _toc_titles(lines[toc_start:toc_end])

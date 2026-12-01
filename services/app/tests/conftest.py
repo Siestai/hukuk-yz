@@ -8,7 +8,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from alembic.config import Config
@@ -34,6 +34,9 @@ from app.models.common import (
 )
 from app.models.decision import Decision
 from app.models.user import AppUser, UserRole
+
+if TYPE_CHECKING:
+    import httpx
 
 
 class FakeEmbedder:
@@ -282,3 +285,50 @@ async def statutes_published(
             await approve_statute_article(session, statutes_loaded[article_no], reviewer.id)
         await session.commit()
     return statutes_loaded
+
+
+KB_KEY = "test-kb-key-for-handoff-a3"
+Allow = Callable[..., None]
+
+
+@pytest.fixture
+async def client(
+    database_url: str, kb_factory: async_sessionmaker[AsyncSession]
+) -> AsyncIterator["httpx.AsyncClient"]:
+    """A client that reads with the KB service key, as the agent does (the genelge and document
+    read APIs; a module may define its own `client`)."""
+    import httpx
+    from pydantic import SecretStr
+
+    from app.main import app
+    from app.settings import Settings, get_settings
+
+    app.state.engine = make_engine(database_url)
+    app.dependency_overrides[get_settings] = lambda: Settings(kb_service_key=SecretStr(KB_KEY))
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="https://test",
+            headers={"X-Service-Key": KB_KEY},
+        ) as c:
+            yield c
+    finally:
+        app.dependency_overrides.clear()
+        await app.state.engine.dispose()
+
+
+@pytest.fixture
+def allow() -> Allow:
+    """`allow("high", "medium")`: sets `KB_TEST_SOURCE_BANDS` (default: empty, nothing readable)."""
+
+    from pydantic import SecretStr
+
+    from app.main import app
+    from app.settings import Settings, get_settings
+
+    def set_bands(*bands: str) -> None:
+        app.dependency_overrides[get_settings] = lambda: Settings(
+            kb_service_key=SecretStr(KB_KEY), kb_test_source_bands=bands
+        )
+
+    return set_bands

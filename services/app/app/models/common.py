@@ -67,6 +67,9 @@ class SourceCategory(PgEnum):
     case_document = "case_document"  # F (not a KB table; label reserved)
     doctrine = "doctrine"  # G
     calc = "calc"  # H
+    # Task 27b: yönetmelik and tebliğ; genel yazı. Genelge, iç emri and talimat stay `admin_act`.
+    regulation = "regulation"
+    general_letter = "general_letter"
 
 
 class SourceRank(PgEnum):
@@ -173,6 +176,15 @@ class DecisionDomain(PgEnum):
     bilinmiyor = "bilinmiyor"
 
 
+class LegalStatus(PgEnum):
+    """Whether a whole document is in force (task 27b): set only from an explicit statement in its
+    file name or head (`hukuk_ingest.documents.status`), never inferred."""
+
+    yururlukte = "yururlukte"
+    mulga = "mulga"
+    bilinmiyor = "bilinmiyor"
+
+
 class ChangeKind(PgEnum):
     original = "original"
     amended = "amended"
@@ -263,6 +275,7 @@ ENUM_TYPES: dict[str, type[PgEnum]] = {
     "review_status": ReviewStatus,
     "decision_domain": DecisionDomain,
     "confidence_band": ConfidenceBand,
+    "legal_status": LegalStatus,
 }
 
 
@@ -340,6 +353,11 @@ class Source(UuidPkMixin, Base):
     org_id: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+    # Task 27b: the document as a whole (a mülga law, a repealed regulation); the loaders set it
+    # from the record, everything else stays `bilinmiyor`.
+    legal_status: Mapped[LegalStatus] = mapped_column(
+        LegalStatus.pg_type("legal_status"), server_default=text("'bilinmiyor'")
+    )
 
 
 class IngestJob(UuidPkMixin, Base):
@@ -446,10 +464,12 @@ class FileDeletion(UuidPkMixin, Base):
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
 
-# The `extraction.parser_name` of the decision, the statute and the genelge pipelines.
+# The `extraction.parser_name` of the decision, the statute and the genelge pipelines, and of the
+# yönetmelik, tebliğ and genel yazı units (task 27b; genelges of that loader stay `admin_acts`).
 PARSER_NAME = "decisions"
 STATUTE_PARSER_NAME = "statutes"
 ADMIN_ACT_PARSER_NAME = "admin_acts"
+DOCUMENT_PARSER_NAME = "documents"
 
 
 class Extraction(UuidPkMixin, Base):

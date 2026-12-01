@@ -14,6 +14,8 @@ from app.models.chunk import Chunk
 from tests.conftest import STATUTES_FIXTURE, FakeEmbedder
 from tests.test_chunk_index import load_decision
 from tests.test_loaders_admin_acts import load_acts
+from tests.test_loaders_documents import letter, regulation
+from tests.test_loaders_documents import load as load_documents
 
 Factory = async_sessionmaker[AsyncSession]
 
@@ -97,3 +99,28 @@ async def test_check_searchable_exits_1_on_a_mismatch_and_fix_repairs_it(
 def test_fix_needs_check_searchable() -> None:
     with pytest.raises(SystemExit):
         main(["--fix"])
+
+
+async def test_document_units_are_built_by_category_and_embedded_in_batches(
+    kb_factory: Factory, fake_embedder: FakeEmbedder
+) -> None:
+    """Task 27b: `--category regulation` builds only the yönetmelik units; `--max-embed N`
+    embeds N pending chunks per run, so a large load goes in batches."""
+    await load_documents(kb_factory, regulation(), letter())
+    pending = await count(kb_factory)  # the loader wrote the chunks, without vectors
+    letters = await build(kb_factory, None, categories=("general_letter",), dry_run=True)
+    assert letters.records == 1 and {k[0] for k in letters.chunks} == {"general_letter"}
+
+    first = await build(kb_factory, fake_embedder, categories=("regulation",), max_embed=5)
+    assert first.records == 12 and first.unchanged == 12  # nothing to rebuild
+    assert first.embedded_chunks == 5
+    second = await build(kb_factory, fake_embedder, categories=("regulation",), max_embed=100)
+    async with kb_factory() as session:
+        left = await session.scalar(
+            select(func.count()).select_from(Chunk).where(Chunk.embedding.is_(None))
+        )
+        regulation_chunks = await session.scalar(
+            select(func.count()).select_from(Chunk).where(Chunk.category == "regulation")
+        )
+    assert second.embedded_chunks == (regulation_chunks or 0) - 5
+    assert left == pending - (regulation_chunks or 0)  # the letter waits for its own run

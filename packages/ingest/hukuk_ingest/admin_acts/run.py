@@ -61,7 +61,7 @@ def discover(scan_report: Path) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda r: r["path"])
 
 
-def _section_record(
+def section_record(
     section: Section, ancestors: list[Section], split: Split, latest: str | None, ocr: bool
 ) -> dict[str, Any]:
     """`ancestors`: the sections above this one, whose heading notes cover it too."""
@@ -123,7 +123,7 @@ def _section_record(
     }
 
 
-def _ancestors(sections: list[Section]) -> dict[str, list[Section]]:
+def ancestors_of(sections: list[Section]) -> dict[str, list[Section]]:
     """The sections above each section (nearest first), from the `children` links."""
     parent = {child: s for s in sections for child in s.children}
     chains: dict[str, list[Section]] = {}
@@ -134,6 +134,16 @@ def _ancestors(sections: list[Section]) -> dict[str, list[Section]]:
             above = parent.get(above.section_no)
         chains[s.section_no] = chain
     return chains
+
+
+def latest_snapshot(split: Split, sections: list[Section]) -> str | None:
+    """The newest date the file shows: the genelge's own, an amending genelge on its cover or a
+    note in a section."""
+    dates = [n["date"] for n in split.incorporated]
+    dates += [n["date"] for s in sections for n in amendments(s.text)[0]]
+    if split.issue_date:
+        dates.append(split.issue_date.isoformat())
+    return max(dates, default=None)
 
 
 def build_record(row: dict[str, Any], text: str | None) -> dict[str, Any]:
@@ -157,12 +167,8 @@ def build_record(row: dict[str, Any], text: str | None) -> dict[str, Any]:
     if split.ref != row["ref"]:
         return {**record, "status": "ref_mismatch", "document_ref": split.ref}
     ocr = "ocr" in row.get("warnings", [])
-    dates = [n["date"] for n in split.incorporated]
-    dates += [n["date"] for s in split.sections for n in amendments(s.text)[0]]
-    if split.issue_date:
-        dates.append(split.issue_date.isoformat())
-    latest = max(dates, default=None)
-    ancestors = _ancestors(split.sections)
+    latest = latest_snapshot(split, split.sections)
+    ancestors = ancestors_of(split.sections)
     return {
         **record,
         "issuer": "sgk" if _ISSUER in text else "other",
@@ -179,7 +185,7 @@ def build_record(row: dict[str, Any], text: str | None) -> dict[str, Any]:
         "toc_unmatched": split.toc_unmatched,
         "warnings": [*split.warnings, *([ASSUMED_START] if split.issue_date else [])],
         "sections": [
-            _section_record(s, ancestors[s.section_no], split, latest, ocr) for s in split.sections
+            section_record(s, ancestors[s.section_no], split, latest, ocr) for s in split.sections
         ],
     }
 

@@ -44,6 +44,7 @@ from app.kb import (
     unpublished_statute_articles,
 )
 from app.loaders.decisions import error_name, finish_job, is_row_error, read_files
+from app.loaders.legal_status import align as align_legal_status
 from app.loaders.report import BANDS
 from app.loaders.statutes_report import (
     PreparedArticle,
@@ -59,6 +60,7 @@ from app.models.common import (
     IngestJob,
     IngestKind,
     IngestStatus,
+    LegalStatus,
     License,
     RecordStatus,
     ReviewStatus,
@@ -153,6 +155,7 @@ def prepare(records: Sequence[dict[str, Any]]) -> list[PreparedStatute]:
                 official_ref=official_ref(r["number"], r["header"]),
                 snapshots=[{k: s[k] for k in ("path", "sha256", "date")} for s in r["snapshots"]],
                 articles=articles,
+                legal_status=r.get("legal_status"),
             )
         )
     return prepared
@@ -245,6 +248,7 @@ async def _write_statute(
                 "source_rank": SourceRank.official_secondary,
                 "license": License.public,
                 "status": RecordStatus.analyzed,
+                "legal_status": LegalStatus(st.legal_status or LegalStatus.bilinmiyor.value),
             },
         )
         counts.sources_new += 1
@@ -277,6 +281,15 @@ async def load(
     fails for a database reason lands in `counts.errors` and the others go on. Returns the job id,
     or None when nothing was new."""
     known = await _known(factory, [st.number for st in statutes])
+    # a status the record states reaches an existing source too (task 27b)
+    await align_legal_status(
+        factory,
+        [
+            (source_id, LegalStatus(st.legal_status))
+            for st in statutes
+            if st.legal_status and (source_id := known[st.number].source_id)
+        ],
+    )
     todo = []
     for st in statutes:
         pending = [a for a in st.articles if _key(st, a) not in known[st.number].keys]

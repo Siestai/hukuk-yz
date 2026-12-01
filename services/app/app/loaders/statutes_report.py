@@ -34,6 +34,8 @@ class PreparedStatute:
     official_ref: str
     snapshots: list[dict[str, Any]]  # path, sha256, date; oldest first
     articles: list[PreparedArticle]
+    # The document legal status the record states (task 27b); None: it states none.
+    legal_status: str | None = None
 
     @property
     def sha256s(self) -> list[str]:

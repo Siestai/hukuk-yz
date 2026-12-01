@@ -20,17 +20,18 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.chunk_index import EXTRACTION
 from app.db import make_engine, make_session_factory
 from app.embeddings import make_embedder
 from app.models.chunk import Chunk
-from app.models.common import Source
+from app.models.common import Extraction, Source
 
 # `_filters` is private to the search: the eval reads with the search's own filters. Task 25b keeps
 # this name; rename it there and here together.
-from app.search import _filters, search
+from app.search import FILE_SHA256, UNIT, UNIT_CATEGORIES, _filters, search, unit_label
 from app.settings import TestBand, get_settings
 
 DEFAULT_FILE = Path(__file__).parents[4] / "eval" / "retrieval" / "questions.json"
@@ -40,13 +41,28 @@ READABLE, NOT_READABLE, MISSING = "readable", "not_readable", "missing"
 Status = Mapping[tuple[str, int], str]
 
 
+def unit_matches(expected: str | None, found: str | None) -> bool:
+    """A unit stands for the expected one when it is that unit, a part of it ("m.4/2" for "m.4")
+    or a section below it ("m.2.5.1" for "m.2.5"); no expected unit: any unit of the document."""
+    if expected is None:
+        return True
+    found = found or ""
+    return found == expected or found.startswith((f"{expected}/", f"{expected}."))
+
+
 def matches(expected: dict[str, Any], result: dict[str, Any]) -> bool:
-    """Does the search result stand for the expected source? A statute by its `ref`; a genelge
-    section (`admin_act`) by its `ref` or by a section below it ("2020/8 m.2.5.1" stands for the
-    expected "2020/8 m.2.5": the rule may sit in a subsection, as with the agent's `covers`);
-    a decision by the chamber and the esas and karar numbers in its `ref`."""
+    """Does the search result stand for the expected source? A document by its file
+    (`{"category", "file_sha256", "unit"}`, task 27b: the unit as cited, "m.4", "b.2", or null
+    for any unit of the document); a statute by its `ref`; a genelge section (`admin_act`) by its
+    `ref` or by a section below it ("2020/8 m.2.5.1" stands for the expected "2020/8 m.2.5": the
+    rule may sit in a subsection, as with the agent's `covers`); a decision by the chamber and
+    the esas and karar numbers in its `ref`."""
     if result["category"] != expected["category"]:
         return False
+    if "file_sha256" in expected:
+        return result.get("file_sha256") == expected["file_sha256"] and unit_matches(
+            expected.get("unit"), result.get("unit")
+        )
     ref = result.get("ref") or ""
     if expected["category"] == "statute":
         return bool(ref == expected["ref"])
@@ -67,6 +83,8 @@ def recall(expected: Sequence[dict[str, Any]], results: Sequence[dict[str, Any]]
 
 
 def label(e: dict[str, Any]) -> str:
+    if "file_sha256" in e:
+        return f"{e['category']} {e['file_sha256'][:12]} {e.get('unit') or '(any unit)'}"
     if e["category"] == "decision":
         return f"{e['chamber']} E. {e['esas']} K. {e['karar']}"
     return str(e["ref"])
@@ -218,13 +236,29 @@ async def expectation_status(
         for i, e in enumerate(q["expected"]):
             # SQL prefilters only narrow the rows (a `_` in a ref is a LIKE wildcard and may
             # over-select); `matches()` below is the exact test.
-            if e["category"] == "decision":
+            cond: ColumnElement[bool]
+            if "file_sha256" in e:
+                cond = Chunk.parent_id.in_(
+                    select(Extraction.id).where(
+                        Extraction.fields["file_sha256"].as_string() == e["file_sha256"]
+                    )
+                )
+            elif e["category"] == "decision":
                 cond = Chunk.ref.contains(f"E. {e['esas']}")
             elif e["category"] == "admin_act":
                 cond = Chunk.ref.like(e["ref"].replace("%", "") + "%")
             else:
                 cond = Chunk.ref == e["ref"]
-            base = select(Chunk.ref, Chunk.category).where(Chunk.category == e["category"], cond)
+            base = (
+                select(
+                    Chunk.ref, Chunk.category, FILE_SHA256.label("file_sha256"), UNIT.label("unit")
+                )
+                .outerjoin(
+                    Extraction,
+                    and_(Chunk.parent_kind == EXTRACTION, Extraction.id == Chunk.parent_id),
+                )
+                .where(Chunk.category == e["category"], cond)
+            )
             held = [r for r in (await db.execute(base)).all() if matches(e, _as_result(r))]
             if not held:
                 status[(q["id"], i)] = MISSING
@@ -238,7 +272,14 @@ async def expectation_status(
 
 
 def _as_result(row: Any) -> dict[str, Any]:
-    return {"category": row.category.value, "ref": row.ref}
+    category = row.category
+    unit = row.unit if category in UNIT_CATEGORIES else None
+    return {
+        "category": category.value,
+        "ref": row.ref,
+        "file_sha256": row.file_sha256 if category in UNIT_CATEGORIES else None,
+        "unit": unit_label(category, unit),
+    }
 
 
 async def _search_all(

@@ -31,6 +31,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from sqlalchemy import insert, select
@@ -49,6 +50,7 @@ from app.models.common import (
     IngestJob,
     IngestKind,
     IngestStatus,
+    LegalStatus,
     License,
     RecordStatus,
     ReviewStatus,
@@ -60,6 +62,7 @@ from app.searchable import refresh_bands, section_scope_where
 from app.settings import get_settings
 from hukuk_ingest.admin_acts import confidence as band_rules
 from hukuk_ingest.admin_acts.citation import act_label
+from hukuk_ingest.documents.citation import display_title
 from hukuk_ingest.statutes.confidence import HIGH, code
 
 REQUIRED_KEYS = frozenset({"ref", "parser_version", "status", "file", "sections"})
@@ -83,6 +86,9 @@ class PreparedAct:
     official_ref: str
     file: dict[str, Any]
     sections: list[PreparedSection]
+    # Task 27b: set from the record of `hukuk-ingest documents`; this loader's own records have
+    # none.
+    legal_status: LegalStatus = LegalStatus.bilinmiyor
 
 
 @dataclass
@@ -118,15 +124,18 @@ def read_records(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, str]]
     return records, errors
 
 
-def prepare(records: Sequence[dict[str, Any]]) -> list[PreparedAct]:
+def prepare(records: Sequence[dict[str, Any]], rules: ModuleType = band_rules) -> list[PreparedAct]:
+    """`rules`: the band table the sections are checked against (`band`, `RULES`): this loader's
+    own, or that of `hukuk-ingest documents` for the genelges it reads (task 27b)."""
     prepared = []
     for r in records:
-        label = act_label(r["ref"], r["issuer"])
+        title = display_title(r["title"]) if r.get("title") else None
+        label = act_label(r["ref"], r["issuer"], r["kind"], title)
         act = {k: r[k] for k in ("issuer", "kind", "subject", "date")}
         sections = []
         for s in r["sections"]:
             reasons = sorted(
-                {code(w) for w in s["warnings"] if band_rules.RULES.get(code(w), HIGH) != HIGH}
+                {code(w) for w in s["warnings"] if rules.RULES.get(code(w), HIGH) != HIGH}
             )
             fields = {**s, "act_ref": r["ref"], "act": act, "file_sha256": r["file"]["sha256"]}
             sections.append(
@@ -136,9 +145,7 @@ def prepare(records: Sequence[dict[str, Any]]) -> list[PreparedAct]:
                     warnings=s["warnings"],
                     # never better than the warnings say, whatever the record declares
                     confidence={
-                        "band": max(
-                            s["confidence"], band_rules.band(s["warnings"]), key=BANDS.index
-                        ),
+                        "band": max(s["confidence"], rules.band(s["warnings"]), key=BANDS.index),
                         "reasons": reasons,
                     },
                 )
@@ -152,6 +159,7 @@ def prepare(records: Sequence[dict[str, Any]]) -> list[PreparedAct]:
                 official_ref=f"{label}{issued}",
                 file=r["file"],
                 sections=sections,
+                legal_status=LegalStatus(r.get("legal_status", LegalStatus.bilinmiyor.value)),
             )
         )
     return prepared
@@ -233,6 +241,7 @@ async def _write_act(
                 "source_rank": SourceRank.official_secondary,
                 "license": License.public,
                 "status": RecordStatus.analyzed,
+                "legal_status": act.legal_status,
             },
         )
         counts.sources_new += 1

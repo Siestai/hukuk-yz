@@ -861,3 +861,48 @@ def test_the_searchable_migration_swaps_the_index_and_adds_and_removes_the_colum
     finally:
         command.upgrade(alembic_config, "head")
     assert len(_sql(database_url, columns)) == 2
+
+
+def test_the_documents_migration_adds_two_categories_and_the_legal_status_and_downgrades(
+    alembic_config: Config, database_url: str
+) -> None:
+    """0024 (task 27b): `regulation` / `general_letter` and `source.legal_status`; the downgrade
+    drops the chunks of the two categories and withdraws their sources as `admin_act`."""
+    command.upgrade(alembic_config, "head")
+    categories = "SELECT unnest(enum_range(NULL::source_category))::text"
+    column = (
+        "SELECT is_nullable, column_default FROM information_schema.columns "
+        "WHERE table_name = 'source' AND column_name = 'legal_status'"
+    )
+    insert = (
+        "INSERT INTO source (category, title, source_rank, status) VALUES "
+        "('regulation', 'Yönetmelik', 'official_secondary', 'analyzed'), "
+        "('statute', 'Kanun', 'official_secondary', 'analyzed') RETURNING id"
+    )
+    chunk = (
+        "INSERT INTO chunk (source_id, category, parent_kind, parent_id, kind, license, ordinal, "
+        "char_start, char_end, text, text_hash, title) SELECT id, category, 'extraction', id, "
+        "'body', 'public', 0, 0, 1, 'x', 'h', 't' FROM source"
+    )
+    try:
+        assert {"regulation", "general_letter"} <= {r[0] for r in _sql(database_url, categories)}
+        assert _sql(database_url, column) == [("NO", "'bilinmiyor'::legal_status")]
+        _sql(database_url, insert)
+        _sql(database_url, chunk)
+        assert {r[0] for r in _sql(database_url, "SELECT legal_status::text FROM source")} == {
+            "bilinmiyor"
+        }
+        with pytest.raises(DBAPIError):  # a value outside the enum is rejected
+            _sql(database_url, "UPDATE source SET legal_status = 'baska'")
+        command.downgrade(alembic_config, "0023")
+        assert not {"regulation", "general_letter"} & {r[0] for r in _sql(database_url, categories)}
+        assert _sql(database_url, column) == []
+        assert sorted(
+            _sql(database_url, "SELECT category::text, status::text, title FROM source")
+        ) == [("admin_act", "withdrawn", "Yönetmelik"), ("statute", "analyzed", "Kanun")]
+        assert _sql(database_url, "SELECT category::text FROM chunk") == [("statute",)]
+    finally:
+        command.upgrade(alembic_config, "head")
+        _sql(database_url, "DELETE FROM chunk")
+        _sql(database_url, "DELETE FROM source")
+    assert _sql(database_url, column) == [("NO", "'bilinmiyor'::legal_status")]

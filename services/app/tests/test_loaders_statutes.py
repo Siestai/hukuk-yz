@@ -216,6 +216,23 @@ async def test_load_writes_files_one_source_and_one_extraction_per_article(
         )
 
 
+async def test_the_legal_status_of_the_record_reaches_the_source(kb_factory: Factory) -> None:
+    """Task 27b: a new source takes the record's status; a rerun aligns an existing one without
+    adding extractions; a record without the field leaves the source as it is."""
+    await _load(kb_factory, {**_record(), "legal_status": "mulga"})
+    async with kb_factory() as session:
+        assert (await session.execute(select(Source.legal_status))).scalar_one().value == "mulga"
+    await _load(kb_factory, _record())  # no status in the record: unchanged
+    async with kb_factory() as session:
+        assert (await session.execute(select(Source.legal_status))).scalar_one().value == "mulga"
+    await _load(kb_factory, {**_record(), "legal_status": "yururlukte"})
+    async with kb_factory() as session:
+        assert (await session.execute(select(Source.legal_status))).scalar_one().value == (
+            "yururlukte"
+        )
+    assert await _count(kb_factory, Extraction) == 4
+
+
 async def test_a_second_run_adds_nothing(kb_factory: Factory) -> None:
     await _load(kb_factory, _record())
     counts = StatuteCounts()

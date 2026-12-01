@@ -14,6 +14,7 @@ from app.chat import open_store
 from app.chat import router as fixture_chat_router
 from app.chat_api import router as persistent_chat_router
 from app.db import make_engine
+from app.documents import router as documents_router
 from app.errors import ERROR_RESPONSES
 from app.errors import install as install_error_handlers
 from app.files.api import router as files_router
@@ -87,6 +88,7 @@ def create_app(*, chat_backend: str | None = None) -> FastAPI:
         review_statutes_router,
         statutes_router,
         admin_acts_router,
+        documents_router,
         search_router,
     ):
         application.include_router(router)

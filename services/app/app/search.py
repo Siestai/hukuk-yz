@@ -10,7 +10,9 @@ and source rank, and grouped into records: a record scores as its best chunk. Wh
   by `app.searchable`), so the vector ranking can use the partial HNSW index (task 27a);
 - `as_of`: a statute version in force on that day (`valid_from <= as_of < valid_to`; a `gap` has
   no chunk, so a day in a gap finds no version) and decisions dated on or before it (a decision
-  without a date is not dated "before" anything and is left out);
+  without a date is not dated "before" anything and is left out). A chunk of any other kind
+  without `valid_from` (a yönetmelik or genel yazı whose date the file does not show, task 27b)
+  passes: its start is unknown, not later than the day;
 - `date_from` / `date_to` bound the decision date; statute versions are not affected by them.
 
 - `domain` (task 25b) keeps the decisions of that field of law, plus those of unknown or mixed
@@ -50,6 +52,7 @@ from app.models.common import (
 from app.models.decision import Decision
 from app.searchable import readable
 from app.settings import Settings, TestBand, get_settings
+from hukuk_ingest.admin_acts.citation import section_label
 from hukuk_ingest.index.rrf import Scored, authority_weight, group_by_record, rrf
 from hukuk_models import (
     KbCategory,
@@ -97,6 +100,11 @@ STOP_WORDS = frozenset(
 _TURKISH_LOWER = str.maketrans({"İ": "i", "I": "ı"})
 # The confidence band the loader gave an extraction (what the review queue shows).
 _BAND = Extraction.confidence["band"].as_string()
+# The file and the unit of a document unit or genelge section that waits for review (task 27b).
+FILE_SHA256 = Extraction.fields["file_sha256"].as_string()
+UNIT = func.coalesce(
+    Extraction.fields["unit"].as_string(), Extraction.fields["section_no"].as_string()
+)
 
 
 def _tsquery(q: str) -> str:
@@ -138,7 +146,7 @@ def _filters(
                 and_(is_decision, Chunk.doc_date <= as_of),
                 and_(
                     ~is_decision,
-                    Chunk.valid_from <= as_of,
+                    or_(Chunk.valid_from.is_(None), Chunk.valid_from <= as_of),
                     or_(Chunk.valid_to.is_(None), Chunk.valid_to > as_of),
                 ),
             )
@@ -300,7 +308,15 @@ async def _records(
         return []
     found = (
         await db.execute(
-            select(Chunk, Source.source_rank, Decision.verification, _BAND)
+            select(
+                Chunk,
+                Source.source_rank,
+                Decision.verification,
+                _BAND,
+                Source.legal_status,
+                FILE_SHA256,
+                UNIT,
+            )
             .join(Source, Source.id == Chunk.source_id)
             .outerjoin(
                 Decision, and_(Chunk.parent_kind == "decision", Decision.id == Chunk.parent_id)
@@ -311,8 +327,8 @@ async def _records(
             .where(Chunk.id.in_(list(fused)))
         )
     ).all()
-    chunks = {str(c.id): c for c, _, _, _ in found}
-    extras = {str(c.id): (rank, verification, band) for c, rank, verification, band in found}
+    chunks = {str(c.id): c for c, *_ in found}
+    extras = {str(row[0].id): row[1:] for row in found}
     scored = [
         Scored(
             chunk_id,
@@ -335,7 +351,7 @@ async def _records(
         ]
         if not shown:
             bodyless.append(_record_key(best))
-        _, verification, band = extras[chunk_ids[0]]
+        _, verification, band, legal_status, file_sha256, unit = extras[chunk_ids[0]]
         results.append(
             KbSearchResult(
                 source_id=best.source_id,
@@ -350,6 +366,9 @@ async def _records(
                 domain=best.domain.value if best.domain else None,
                 valid_from=best.valid_from,
                 valid_to=best.valid_to,
+                legal_status=legal_status.value,
+                file_sha256=file_sha256 if best.category in UNIT_CATEGORIES else None,
+                unit=unit_label(best.category, unit),
                 score=score,
                 matches=[_match(c) for c in shown],
             )
@@ -428,6 +447,21 @@ async def search(
         db, vector, embedder, q=q, conditions=conditions_for(categories), candidates=candidates
     )
     return KbSearchResponse(mode=mode, results=await _records(db, fused, limit=limit))
+
+
+UNIT_CATEGORIES = (
+    SourceCategory.admin_act,
+    SourceCategory.regulation,
+    SourceCategory.general_letter,
+)
+
+
+def unit_label(category: SourceCategory, unit: str | None) -> str | None:
+    """The unit as cited: a genelge section number "2.3" is "m.2.3" (`section_label`); a document
+    unit is stored as cited; decisions and statutes have none here."""
+    if unit is None or category not in UNIT_CATEGORIES:
+        return None
+    return section_label(unit) if category is SourceCategory.admin_act else unit
 
 
 def _match(chunk: Chunk) -> KbSearchMatch:
