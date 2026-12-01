@@ -2487,6 +2487,41 @@ async def test_a_case_with_two_statuses_is_told_the_status_order_and_asked_nothi
     assert only(events, AnswerEvent).answer.points
 
 
+async def test_a_model_no_on_several_statuses_gives_way_to_two_different_statuses(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Review of 26d: the intake model says "one status", the statuses say 4a then 4c. The
+    statuses win: the determining sources are read and the status order applies."""
+    import logging
+
+    from agent.prompts import STATUS_ORDER
+
+    caplog.set_level(logging.INFO)
+    facts = [
+        *OLD_AGE_FACTS,
+        {"key": "birden_fazla_hal", "value": "hayir", "option": "hayir", "status": "known"},
+    ]
+    script = Script(
+        intake={"topic": "olum_yaslilik_aylik", "title": "Emeklilik", "facts": facts},
+        holding={"rows": [row("statute:5510:m38", M38_TEXT, "unknown", aspect="kosul")] * 2},
+        drafts=[general_draft(source_id="statute:5510:m38", quote=M38_TEXT)],
+    )
+    graph = make_graph(script, _old_age_kb())
+    text = (
+        "1.2.2008 tarihinde SSK'lı başladım, şimdi 4c'liyim, tek statüm var sanıyorum. "
+        "Emeklilik şartlarım nedir"
+    )
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=text))
+
+    shown = {f.key: f for f in only(events, FactsEvent).facts.facts}
+    assert shown["birden_fazla_hal"].value == "Birden fazla sigortalılık haline tabi olunmuştur"
+    assert STATUS_ORDER in script.of("draft")[0]
+    out = _trace_outputs(caplog)["node draft"]
+    assert out["status_order"][:2] == ["several_statuses", "status_changed"]
+    assert out["must_cite"] == ["2018/38 m.K3-2"]
+
+
 def _branch() -> dict[str, Any]:
     return {
         "fact_key": None,

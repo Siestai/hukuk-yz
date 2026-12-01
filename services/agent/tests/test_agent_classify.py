@@ -13,10 +13,11 @@ from agent.classify import (
     code_signal,
     personal_facts,
     statute_numbers,
+    weak_aspects,
 )
 from agent.eval_types import DEFAULT_FILE, code_layer, evaluate, load_questions
 from agent.topics import get_topic
-from hukuk_models.chat import CaseFacts, Fact, QuestionType
+from hukuk_models.chat import AskedAspect, CaseFacts, Fact, QuestionType
 from hukuk_models.law_domain import LawDomain
 
 IB001 = (
@@ -253,14 +254,22 @@ ASPECT_CASES = [
     ("İşe iade başvuru süresi ne kadar?", ["sure"]),
     ("Kısmi süreli çalışanın yıllık izni nasıl hesaplanır?", ["tutar"]),
     ("İhbar süresi ne kadardır?", ["sure"]),
-    ("İhbar tazminatı ne zaman ödenir?", ["sure"]),
-    ("İhbar tazminatı ne kadar?", ["tutar"]),
+    # "ne zaman", "ne kadar", "işlem" are weak: the strong patterns alone name nothing here.
+    ("İhbar tazminatı ne zaman ödenir?", []),
+    ("İhbar tazminatı ne kadar?", []),
     ("İşyeri bildirgesi vermemenin cezası nedir", ["yaptirim"]),
     (
         "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir",
         ["yaptirim", "dayanak"],
     ),
     ("Bu bilginin kaynağını gösterir misin?", ["dayanak"]),
+    # Review of 26d: a weak word beside a strong one is dropped.
+    ("İhbar öneli ne kadar?", ["sure"]),
+    ("Hangi işlemler idari para cezası gerektirir?", ["yaptirim"]),
+    ("İhbar süresi ne kadar sürer?", ["sure"]),
+    ("Emekli olmak için ne kadar prim günü şartı var?", ["kosul"]),
+    ("Kıdem tazminatı ne zaman zamanaşımına uğrar?", ["sure"]),
+    ("Fazla çalışma ücreti ne kadar, nasıl hesaplanır?", ["tutar"]),
     # No aspect named: the code leaves it to the model.
     ("Kıdem tazminatı nedir?", []),
     ("Belirli süreli iş sözleşmesi nedir?", []),
@@ -270,6 +279,61 @@ ASPECT_CASES = [
 @pytest.mark.parametrize(("question", "aspects"), ASPECT_CASES)
 def test_the_code_patterns_name_the_asked_aspects(question: str, aspects: list[str]) -> None:
     assert code_aspects(question) == aspects
+
+
+WEAK_ASPECT_CASES = [
+    ("Ne zaman emekli olabilirim?", ["sure"]),
+    ("Emekli olmak için ne kadar prim günü gerekir?", ["tutar"]),
+    ("İhbar tazminatı ne kadar?", ["tutar"]),
+    ("İşsizlik ödeneği ne zaman ödenir?", ["sure"]),
+    ("Kısa çalışma ne kadar sürer?", ["sure"]),
+    ("Ne kadar zaman sonra kıdem alabilirim?", ["sure"]),
+    ("İşe giriş işlemi nasıl olur?", ["usul"]),
+    ("Kıdem tazminatı nedir?", []),
+]
+
+
+@pytest.mark.parametrize(("question", "aspects"), WEAK_ASPECT_CASES)
+def test_the_weak_patterns_name_ambiguous_wordings(question: str, aspects: list[str]) -> None:
+    assert weak_aspects(question) == aspects
+
+
+# The review's four examples and paraphrases: the strong code, else the model, else the weak code.
+PRECEDENCE_CASES = [
+    # No strong word: the model's reading wins over the weak one.
+    ("Ne zaman emekli olabilirim?", ["kosul"], Aspects(["kosul"], "model")),
+    ("Hangi yaşta, ne zaman emekli olurum?", ["kosul"], Aspects(["kosul"], "model")),
+    (
+        "Emekli olmak için ne kadar prim günü gerekir?",
+        ["kosul"],
+        Aspects(["kosul"], "model"),
+    ),
+    ("Kaç yıl çalışınca, ne kadar günle emekli olunur?", ["kosul"], Aspects(["kosul"], "model")),
+    # No strong word and no model aspect: the weak pattern answers.
+    ("Ne zaman emekli olabilirim?", [], Aspects(["sure"], "code_weak")),
+    ("İhbar tazminatı ne kadar?", [], Aspects(["tutar"], "code_weak")),
+    ("İşe giriş işlemi nasıl olur?", [], Aspects(["usul"], "code_weak")),
+    # A strong word decides, and the weak word beside it is dropped, whatever the model says.
+    ("İhbar öneli ne kadar?", ["tutar"], Aspects(["sure"], "code")),
+    ("İhbar öneli ne kadar?", [], Aspects(["sure"], "code")),
+    (
+        "Hangi işlemler idari para cezası gerektirir?",
+        ["usul", "yaptirim"],
+        Aspects(["yaptirim"], "code"),
+    ),
+    ("Hangi işlemler idari para cezası gerektirir?", [], Aspects(["yaptirim"], "code")),
+    # The other direction: a real period or amount question with its strong word stays so.
+    ("İşe iade başvuru süresi ne kadar?", ["kosul"], Aspects(["sure"], "code")),
+    ("Kıdem tazminatı tutarı ne kadar olur?", ["kosul"], Aspects(["tutar"], "code")),
+    ("Yaşlılık aylığı başvurusu nasıl yapılır?", ["kosul"], Aspects(["usul"], "code")),
+]
+
+
+@pytest.mark.parametrize(("question", "model", "expected"), PRECEDENCE_CASES)
+def test_weak_words_count_only_without_a_strong_word_or_a_model_aspect(
+    question: str, model: list[AskedAspect], expected: Aspects
+) -> None:
+    assert asked_aspects(question, model) == expected
 
 
 def test_the_code_aspects_win_and_the_model_fills_where_code_finds_none() -> None:

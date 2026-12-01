@@ -91,7 +91,8 @@
       "result": "Sonuç",
       "unknownValue": "Bilinmiyor",
       "aspects": {
-        "usul": "usul"
+        "usul": "usul",
+        "usulDescription": "Usul adımı (hak kazanma koşulu değil)"
       },
       "results": {
         "met": "Sağlandı",

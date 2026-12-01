@@ -23,6 +23,14 @@ describe("HoldingMap", () => {
         render(labelled, true);
         const procedure = screen.getByText("Yazılı istekte bulunulması");
         expect(within(procedure).getByText("usul")).toBeInTheDocument();
+        // The bare word is hidden from screen readers; the full meaning is read and on hover.
+        expect(within(procedure).getByText("usul")).toHaveAttribute("aria-hidden", "true");
+        expect(
+            within(procedure).getByText("Usul adımı (hak kazanma koşulu değil)"),
+        ).toBeInTheDocument();
+        expect(
+            within(procedure).getByTitle("Usul adımı (hak kazanma koşulu değil)"),
+        ).toBeInTheDocument();
         const condition = screen.getByText("Prim ödeme gün sayısının tamamlanması");
         expect(within(condition).queryByText("usul")).not.toBeInTheDocument();
         expect(screen.getAllByText("usul")).toHaveLength(1);

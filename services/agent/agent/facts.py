@@ -306,15 +306,16 @@ def _status_state(topic: Topic, facts: CaseFacts, role: StatusRole) -> str:
 
 
 def with_status_history(topic: Topic, facts: CaseFacts) -> CaseFacts:
-    """`facts` with the several-statuses fact known as "yes" when it is unknown and the first and
-    the last status are known and differ (two statuses are more than one; task 26d). A value the
-    user gave is never changed."""
+    """`facts` with the several-statuses fact known as "yes" when the first and the last status
+    are known and differ (two statuses are more than one; task 26d). This holds over a "no" too:
+    that value is the intake model's reading, not verifiably the user's own word, and the two
+    statuses are the stronger evidence (the branch's determining sources are then read)."""
     several = topic.status_fact("several_statuses")
     first = _status_state(topic, facts, "first_status")
     last = _status_state(topic, facts, "last_status")
     if several is None or UNKNOWN in (first, last) or first == last:
         return facts
-    if _status_state(topic, facts, "several_statuses") != UNKNOWN:
+    if _status_state(topic, facts, "several_statuses") == SEVERAL_YES:
         return facts
     yes = next(o for o in several.choices if o.value == SEVERAL_YES)
     filled = Fact(key=several.key, label=several.label, value=yes.label, status="known")

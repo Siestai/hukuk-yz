@@ -233,8 +233,8 @@ def domain_of(
 
 # What a question asks of the rule (task 26d). Each pattern starts a word, so a stem takes
 # Turkish suffixes. "başvuru şartı" and "başvuru süresi" ask a condition and a period, not the
-# procedure; "süreli" ("kısmi süreli", "belirli süreli") is the scope of a contract, no period;
-# "ne kadar" asks an amount unless a period is meant ("süresi ne kadar", "ne kadar sürer").
+# procedure; "süreli" ("kısmi süreli", "belirli süreli") is the scope of a contract, no period.
+# Strong patterns name their aspect on their own.
 _ASPECTS: dict[AskedAspect, re.Pattern[str]] = {
     "kosul": re.compile(
         r"(?<!\w)(?:şart\w*|koşul\w*|hak\s+kazan\w*|hak\s+ed\w*|hakkı\s+(?:var|doğ|ol)\w*"
@@ -242,17 +242,15 @@ _ASPECTS: dict[AskedAspect, re.Pattern[str]] = {
     ),
     "usul": re.compile(
         r"(?<!\w)(?:başvur\w*(?!\w)(?!\s+(?:şart|koşul|süre))|nereye|usul\w*|prosedür\w*"
-        r"|işlem\w*|dilekçe\w*|hangi\s+(?:belge|merci|kurum)\w*|belgeler\w*"
+        r"|dilekçe\w*|hangi\s+(?:belge|merci|kurum)\w*|belgeler\w*"
         r"|nasıl\s+(?:yapıl|bildiril|veril|talep|isten|kullanıl|alın|başvur)\w*)"
     ),
     "tutar": re.compile(
-        r"(?<!\w)(?:tutar\w*|miktar\w*|hesapla\w*|hesabı\w*|kaç\s+(?:tl|lira|maaş)"
-        r"|(?<!süresi\s)(?<!süre\s)ne\s+kadar(?!\s+(?:süre|sür|zaman|gün|hafta|ay|yıl)))"
+        r"(?<!\w)(?:tutar\w*|miktar\w*|hesapla\w*|hesabı\w*|kaç\s+(?:tl|lira|maaş))"
     ),
     "sure": re.compile(
-        r"(?<!\w)(?:süre(?:si|sı|ler|leri\w*|sin\w*|nin|de|den|ye)?(?!\w)|ne\s+zaman\w*"
-        r"|ne\s+kadar\s+(?:sür|zaman)\w*|zamanaşım\w*|hak\s+düşürücü|en\s+geç|önel\w*"
-        r"|kaç\s+(?:gün|hafta|ay|yıl)\s+içinde)"
+        r"(?<!\w)(?:süre(?:si|sı|ler|leri\w*|sin\w*|nin|de|den|ye)?(?!\w)"
+        r"|zamanaşım\w*|hak\s+düşürücü|en\s+geç|önel\w*|kaç\s+(?:gün|hafta|ay|yıl)\s+içinde)"
     ),
     "yaptirim": re.compile(
         r"(?<!\w)(?:ceza\w*|yaptırım\w*|müeyyide\w*|\w+(?:me|ma)menin|\w+(?:me|ma)manın)"
@@ -263,27 +261,50 @@ _ASPECTS: dict[AskedAspect, re.Pattern[str]] = {
     ),
 }
 
-AspectLayer = Literal["code", "model", "none"]
+# Weak patterns (review of 26d): words that often ask a condition in other words ("Ne zaman
+# emekli olabilirim?", "ne kadar prim günü gerekir?") or name the act a sanction is about ("hangi
+# işlemler ... cezası"). They count only when no strong pattern matches and the model names no
+# aspect; otherwise the model's list decides.
+_WEAK_ASPECTS: dict[AskedAspect, re.Pattern[str]] = {
+    "usul": re.compile(r"(?<!\w)işlem\w*"),
+    "tutar": re.compile(r"(?<!\w)ne\s+kadar(?!\s+(?:süre|sür|zaman|gün|hafta|ay|yıl))"),
+    "sure": re.compile(r"(?<!\w)(?:ne\s+zaman\w*|ne\s+kadar\s+(?:sür|zaman)\w*)"),
+}
+
+AspectLayer = Literal["code", "model", "code_weak", "none"]
 
 
 class Aspects(NamedTuple):
     aspects: list[AskedAspect]
-    # Who named them: the code patterns, the model's list, or neither (no aspect).
+    # Who named them: the strong code patterns, the model's list, the weak code patterns, or
+    # neither (no aspect).
     decided_by: AspectLayer
 
 
-def code_aspects(question: str) -> list[AskedAspect]:
-    """The aspects the code patterns find in `question`, in the order the question names them."""
+def _aspects_in(patterns: dict[AskedAspect, re.Pattern[str]], question: str) -> list[AskedAspect]:
     text = _norm(question)
-    found = [(m.start(), a) for a, p in _ASPECTS.items() if (m := p.search(text)) is not None]
+    found = [(m.start(), a) for a, p in patterns.items() if (m := p.search(text)) is not None]
     return [a for _, a in sorted(found)]
 
 
+def code_aspects(question: str) -> list[AskedAspect]:
+    """The aspects the strong code patterns find in `question`, in the order it names them."""
+    return _aspects_in(_ASPECTS, question)
+
+
+def weak_aspects(question: str) -> list[AskedAspect]:
+    """The aspects the weak code patterns find in `question`, in the order it names them."""
+    return _aspects_in(_WEAK_ASPECTS, question)
+
+
 def asked_aspects(question: str, model_aspects: list[AskedAspect]) -> Aspects:
-    """The aspects of the question: the code's, else the model's. No default: with neither, the
-    list is empty and no aspect rule applies."""
+    """The aspects of the question, by precedence: the strong code patterns, the model's list, the
+    weak code patterns. No default: with none of them, the list is empty and no aspect rule
+    applies."""
     if found := code_aspects(question):
         return Aspects(found, "code")
     if model_aspects:
         return Aspects(list(model_aspects), "model")
+    if weak := weak_aspects(question):
+        return Aspects(weak, "code_weak")
     return Aspects([], "none")

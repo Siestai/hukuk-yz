@@ -1038,15 +1038,29 @@ def test_a_first_and_a_last_status_that_differ_make_several_statuses_known() -> 
     assert status_order(OLD_AGE, facts) == ["several_statuses", "status_changed"]
 
 
-def test_the_user_s_own_word_on_several_statuses_is_never_changed() -> None:
+def test_two_different_statuses_override_a_no_on_several_statuses() -> None:
+    """The "no" is the intake model's reading; the first and last status are the stronger
+    evidence (review of 26d)."""
     facts = old_age(
         picked("ilk_sigortalilik_hali", "4a"),
         picked("sigortalilik_hali", "4c"),
         picked("birden_fazla_hal", "hayir"),
     )
 
-    assert value(facts, "birden_fazla_hal") == "Tek bir sigortalılık haline tabi olunmuştur"
-    assert status_order(OLD_AGE, facts) == ["status_changed"]
+    assert value(facts, "birden_fazla_hal") == "Birden fazla sigortalılık haline tabi olunmuştur"
+    assert status_order(OLD_AGE, facts) == ["several_statuses", "status_changed"]
+
+
+def test_a_no_on_several_statuses_stands_when_the_statuses_do_not_contradict_it() -> None:
+    same = old_age(
+        picked("ilk_sigortalilik_hali", "4a"),
+        picked("sigortalilik_hali", "4a"),
+        picked("birden_fazla_hal", "hayir"),
+    )
+    half = old_age(picked("sigortalilik_hali", "4c"), picked("birden_fazla_hal", "hayir"))
+
+    assert value(same, "birden_fazla_hal") == "Tek bir sigortalılık haline tabi olunmuştur"
+    assert value(half, "birden_fazla_hal") == "Tek bir sigortalılık haline tabi olunmuştur"
 
 
 def test_one_status_or_an_unknown_one_derives_nothing() -> None:

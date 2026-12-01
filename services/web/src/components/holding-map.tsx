@@ -44,7 +44,10 @@ function useRows(rows: HoldingRow[]) {
 
 type Item = ReturnType<typeof useRows>[number];
 
-/** The condition, with a small "usul" label on a row of the procedure. */
+/**
+ * The condition, with a small "usul" label on a row of the procedure. Screen readers and the hover
+ * title get the full meaning ("Usul adımı (hak kazanma koşulu değil)"), not the bare word.
+ */
 function Condition({ item }: { item: Item }) {
     const t = useTranslations("chat.holding");
     return (
@@ -53,7 +56,10 @@ function Condition({ item }: { item: Item }) {
             {item.procedure ? (
                 <>
                     {" "}
-                    <Badge variant="outline">{t("aspects.usul")}</Badge>
+                    <Badge variant="outline" title={t("aspects.usulDescription")}>
+                        <span aria-hidden="true">{t("aspects.usul")}</span>
+                        <span className="sr-only">{t("aspects.usulDescription")}</span>
+                    </Badge>
                 </>
             ) : null}
         </p>

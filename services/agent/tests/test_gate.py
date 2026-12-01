@@ -1164,9 +1164,15 @@ def test_a_kosul_question_refuses_a_usul_row_as_the_headline_basis_then_drops_it
     # The last draft: the usul row no longer counts; with a condition row left the answer stands.
     last = check_aspects(draft(headline_rows=(1, 2)), ["kosul"], final=True)
     assert last.answer is not None and last.drops.usul == 1
-    # Left with the usul row alone, the headline has no basis, as any unsupported headline.
+    # Left with the usul row alone, the headline has no basis, as any unsupported headline, but
+    # the trace names why: it rested on usul rows only.
     alone = check_aspects(draft(headline_rows=(2,)), ["kosul"], final=True)
-    assert alone.answer is None and "unsupported_headline" in alone.issue_counts
+    assert alone.answer is None and alone.issue_counts.get("usul_headline_final") == 1
+    assert "unsupported_headline" not in alone.issue_counts
+    # A final headline with no basis of any kind is still `unsupported_headline`.
+    none = check_aspects(draft(headline_rows=(9,)), ["kosul"], final=True)
+    assert none.answer is None and "unsupported_headline" in none.issue_counts
+    assert "usul_headline_final" not in none.issue_counts
 
 
 def test_a_kosul_question_refuses_a_point_on_usul_quotes_alone_then_drops_it() -> None:

@@ -438,8 +438,15 @@ def check_draft(
     if not blocked and not _headline_supported(
         draft, rows, sources, applied_on, draft.headline_rows if not final else headline_rows
     ):
+        # A final headline that falls only because it rested on usul rows is traced apart
+        # (review of 26d), so a live run tells it from a headline with no basis at all.
+        on_usul = (
+            final
+            and bool(usul_named)
+            and _headline_supported(draft, rows, sources, applied_on, draft.headline_rows)
+        )
         reject(
-            "unsupported_headline",
+            "usul_headline_final" if on_usul else "unsupported_headline",
             "headline_rows, başlığın sonucunu dayandırdığı hüküm haritası satırlarının row "
             "numaralarını içermelidir; her numara verilen bir satıra karşılık gelmelidir, "
             "satırların tamamı uygulanamaz olamaz ve kesin cevapta en az biri met veya "
