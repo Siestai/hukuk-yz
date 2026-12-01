@@ -211,3 +211,39 @@ def test_a_statute_already_read_costs_nothing_of_the_read_quota() -> None:
     kept = statute_first(hits, "is_hukuku", 2, have={"s:4857 m.17"})
 
     assert [h.ref for h in kept] == ["4857 m.17", "4857 m.18", "4857 m.19"]
+
+
+# Task 26d: the required citations of the plan, in the branch the facts are known to be in.
+
+
+def _fine(fiil: str | None) -> CaseFacts:
+    topic = get_topic("idari_para_cezasi")
+    fact = topic.fact("fiil")
+    assert fact is not None
+    label = next((o.label for o in fact.choices if o.value == fiil), None)
+    return CaseFacts(
+        title="Ceza",
+        facts=[
+            Fact(key="fiil", label=fact.label, value=label, status="known" if label else "unknown")
+        ],
+    )
+
+
+def test_a_required_citation_is_demanded_in_its_known_branch_only() -> None:
+    topic = get_topic("idari_para_cezasi")
+
+    known = make_plan(topic, "İşyeri bildirgesi cezası", _fine("isyeri_bildirgesi"), TODAY)
+    unknown = make_plan(topic, "İndirim şartları", _fine(None), TODAY)
+    other = make_plan(topic, "Bordro cezası", _fine("bordro_gecersiz"), TODAY)
+
+    assert [r.ref for r in known.must_cite] == ["5510 m.102", "5510 m.11"]
+    # The branch is unknown: m.11 is read (its `when` lists unknown) but not demanded.
+    assert "5510 m.11" in [r.ref for r in unknown.must_read]
+    assert [r.ref for r in unknown.must_cite] == ["5510 m.102"]
+    # Out of its branch: neither read nor demanded.
+    assert "5510 m.11" not in [r.ref for r in other.must_read]
+    assert [r.ref for r in other.must_cite] == ["5510 m.102"]
+
+
+def test_a_template_without_required_citations_demands_none() -> None:
+    assert make_plan(get_topic("ise_iade"), "İşe iade", EMPTY, TODAY).must_cite == []

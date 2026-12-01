@@ -8,7 +8,16 @@ from test_holding import READ
 
 from agent.holding import verify_rows
 from agent.llm_schemas import HoldingDraft
-from agent.prompts import HOLDING_INSTRUCTIONS, INTAKE_INSTRUCTIONS, draft_prompt
+from agent.prompts import (
+    ASPECT_RULE,
+    ASPECT_SKELETONS,
+    HOLDING_INSTRUCTIONS,
+    INTAKE_INSTRUCTIONS,
+    NO_PROCEDURE,
+    RULE_MAP_INSTRUCTIONS,
+    STATUS_ORDER,
+    draft_prompt,
+)
 from agent.topics import get_topic
 from hukuk_models.chat import CaseFacts
 
@@ -231,3 +240,91 @@ def test_the_draft_of_a_bilgi_question_sees_only_the_scope_and_no_judged_rows() 
     assert holding(bilgi)[0]["condition_quote"] == M18_1
     assert not {"fact_value", "result"} & set(holding(bilgi)[0])
     assert holding(olay)[0]["result"] == "unknown" and "fact_value" in holding(olay)[0]
+
+
+# Task 26d: the answer skeleton by asked aspect, the status order, the required citations.
+
+
+def _draft_prompt(**kwargs: object) -> str:
+    rows, _, _, _ = verify_rows(
+        HoldingDraft.model_validate(
+            {"rows": [row("statute:4857:m18", M18_1, "unknown", aspect="usul")]}
+        ),
+        READ,
+        date(2026, 10, 3),
+    )
+    return draft_prompt(
+        get_topic("ise_iade"),
+        CaseFacts(title="Kıdem", facts=[]),
+        rows,
+        READ,
+        [],
+        [],
+        question="Kıdem şartı?",
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def test_the_skeleton_is_chosen_by_the_asked_aspect() -> None:
+    for aspect, skeleton in ASPECT_SKELETONS.items():
+        prompt = _draft_prompt(asked_aspects=[aspect])
+        assert skeleton in prompt
+        assert [s for s in ASPECT_SKELETONS.values() if s in prompt] == [skeleton]
+    assert "artıran ve azaltan" in ASPECT_SKELETONS["yaptirim"]
+    assert "hesap yapma" in ASPECT_SKELETONS["tutar"]
+    assert "istisnaları" in ASPECT_SKELETONS["kosul"]
+
+
+def test_several_aspects_are_sections_in_the_order_asked() -> None:
+    prompt = _draft_prompt(asked_aspects=["yaptirim", "dayanak", "kosul"])
+
+    at = [prompt.index(ASPECT_SKELETONS[a]) for a in ("yaptirim", "dayanak", "kosul")]
+    assert at == sorted(at)
+    assert f"1. {ASPECT_SKELETONS['yaptirim']}" in prompt
+    assert f"3. {ASPECT_SKELETONS['kosul']}" in prompt
+
+
+def test_no_aspect_leaves_the_prompt_as_before() -> None:
+    prompt = _draft_prompt()
+
+    assert "Sorulan yönler" not in prompt
+    assert not any(s in prompt for s in ASPECT_SKELETONS.values())
+    assert NO_PROCEDURE not in prompt and STATUS_ORDER not in prompt
+    assert "Atfı zorunlu" not in prompt
+
+
+def test_a_kosul_question_without_usul_is_told_not_to_count_the_procedure() -> None:
+    assert NO_PROCEDURE in _draft_prompt(asked_aspects=["kosul"])
+    assert NO_PROCEDURE not in _draft_prompt(asked_aspects=["kosul", "usul"])
+    assert NO_PROCEDURE not in _draft_prompt(asked_aspects=["sure"])
+
+
+def test_the_draft_sees_the_aspect_of_each_row() -> None:
+    payload = _draft_prompt().split("Hüküm haritası:\n", 1)[1].split("\n\n", 1)[0]
+
+    assert json.loads(payload)[0]["aspect"] == "usul"
+
+
+def test_the_status_order_and_the_required_citations_are_told_when_given() -> None:
+    prompt = _draft_prompt(status_order=True, must_cite=["5510 m.Geçici 2", "2018/38 m.K3-2"])
+
+    assert STATUS_ORDER in prompt
+    assert "Atfı zorunlu kaynaklar (okunmuştur): 5510 m.Geçici 2, 2018/38 m.K3-2." in prompt
+    # The order is general: it names no status, no right, no date.
+    assert not any(w in STATUS_ORDER for w in ("4/a", "4/c", "yaşlılık", "2008"))
+    assert "önce hangi hükmün" in STATUS_ORDER and "iki dalı ayrı" in STATUS_ORDER
+
+
+def test_the_row_aspects_are_defined_generally_in_both_map_instructions() -> None:
+    assert ASPECT_RULE in HOLDING_INSTRUCTIONS and ASPECT_RULE in RULE_MAP_INSTRUCTIONS
+    for word in ('"kosul"', '"usul"', '"tutar"', '"sure"', '"yaptirim"', "sevk", "başvuru"):
+        assert word in ASPECT_RULE
+    assert "asked_aspects" in INTAKE_INSTRUCTIONS and '"dayanak"' in INTAKE_INSTRUCTIONS
+
+
+def test_the_aspect_texts_use_no_progressive_form() -> None:
+    from agent.prompts import must_cite_block
+    from hukuk_models.formal_turkish import progressive_forms
+
+    texts = [STATUS_ORDER, NO_PROCEDURE, ASPECT_RULE, must_cite_block(["x"])]
+    assert progressive_forms([*texts, *ASPECT_SKELETONS.values()]) == []

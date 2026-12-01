@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent import prompts
-from agent.classify import classify
+from agent.classify import asked_aspects, classify
 from agent.facts import (
     alias_picks,
     apply_answers,
@@ -25,6 +25,7 @@ from agent.facts import (
     critical_unknown,
     follow_up,
     guard_fill,
+    status_order,
     today_tr,
     with_facts,
 )
@@ -76,6 +77,7 @@ from agent.sources import (
 from agent.topics import GENERAL, SourceRef, Topic, get_topic, load_topics
 from agent.trace import current_trace
 from hukuk_models.chat import (
+    AskedAspect,
     CaseFacts,
     CitationRef,
     Clarification,
@@ -156,6 +158,8 @@ class State(TypedDict, total=False):
     domain: LawDomain | None
     # The intake's legal-language search queries of this question (task 26c).
     search_queries: list[str]
+    # What the question asks of the rule (task 26d, `agent.classify.asked_aspects`).
+    asked_aspects: list[AskedAspect]
     gate: dict[str, Any]
     # The dropped rows as the model wrote them; only with `Deps.keep_dropped_text`.
     dropped_text: list[dict[str, str]]
@@ -411,6 +415,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 general=topic.id == GENERAL,
             )
             rule = kind.question_type == "bilgi"
+            aspects = asked_aspects(question, out.asked_aspects)
             guard = None
             if not rule and (asked := critical_unknown(topic, facts)):
                 # Before a question is asked: is its fact written in the message after all?
@@ -441,6 +446,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "event_date": facts.event_date,
                 "search_queries": out.search_queries,
                 "alias_filled": [p.key for p in picks],
+                "asked_aspects": aspects.aspects,
+                "aspects_by": aspects.decided_by,
             }
             if guard is not None:
                 rec.output["ask_guard"] = guard.trace
@@ -460,6 +467,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "question_type": kind.question_type,
                 "domain": kind.domain,
                 "search_queries": out.search_queries,
+                "asked_aspects": aspects.aspects,
             }
 
     async def _ask_guard(
@@ -773,7 +781,15 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         rows = [HoldingRow.model_validate(r) for r in state["rows"]]
         made = Plan.model_validate(state["plan"])
         question_type = state.get("question_type", "olay")
+        aspects = state.get("asked_aspects", [])
         output_type = draft_output_type(topic, facts, question_type=question_type)
+        # The required citations of the branch that were read, whole (task 26d).
+        must_cite = [
+            r.ref
+            for r in made.must_cite
+            if r.ref not in state["unread"] and any(covers(s.ref, r.ref) for s in read)
+        ]
+        order = status_order(topic, facts)
         async with trace().node("draft", {"rows": len(rows), "sources": len(read)}) as rec:
             _step("draft")
             drops = GateDrops(
@@ -783,6 +799,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             issues: list[str] = []
             issue_counts: dict[str, int] = {}
             answer = None
+            kept = None
+            uncited: list[str] = []
             attempts = 0
             blocked = holding_issue(rows)
             if blocked:
@@ -805,6 +823,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                             issues,
                             question=state["question"],
                             question_type=question_type,
+                            asked_aspects=aspects,
+                            status_order=bool(order),
+                            must_cite=must_cite,
                         ),
                     )
                     if forms := progressive_in(output):
@@ -836,17 +857,27 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     unread=state["unread"],
                     final=attempt == DRAFT_ATTEMPTS,
                     question_type=question_type,
+                    asked_aspects=aspects,
+                    must_cite=must_cite,
                 )
                 drops.citations += result.drops.citations
                 drops.points += result.drops.points
                 drops.sentences += result.drops.sentences
                 drops.branches += result.drops.branches
                 drops.subs += result.drops.subs
+                drops.usul += result.drops.usul
                 issues = result.issues
                 issue_counts = result.issue_counts
+                uncited = result.uncited
+                if result.kept is not None:
+                    kept = result
                 if result.answer is not None:
                     answer = result.answer
                     break
+            if answer is None and kept is not None:
+                # The correction asked for a soft issue alone failed: the first answer stands.
+                answer, uncited = kept.kept, kept.uncited
+                issues, issue_counts = kept.issues, kept.issue_counts
             fell_back = answer is None
             if answer is None:
                 answer = not_answered(
@@ -869,6 +900,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "subs_dropped": drops.subs,
                 "sentences_dropped": drops.sentences,
                 "branches_dropped": drops.branches,
+                "usul_dropped": drops.usul,
+                "uncited_required": uncited if not fell_back else [],
                 "cited_approved": cited.approved,
                 "cited_unreviewed": cited.unreviewed,
                 "attempts": attempts,
@@ -877,6 +910,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             }
             rec.output = {k: v for k, v in gate.items() if k != "issues"}
             rec.output["issue_counts"] = issue_counts
+            rec.output["asked_aspects"] = aspects
+            rec.output["status_order"] = order
+            rec.output["must_cite"] = must_cite
             # The draft sees every source read, unbudgeted in v1 (docs/tasks/25, "draft input
             # budget: follow-up"); its size is traced next to the holding input's.
             draft_chars = sum(len(p.text) for s in read for p in s.passages)

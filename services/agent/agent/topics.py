@@ -7,7 +7,7 @@ the texts, the sources and the reading lists come from the topic cards (docs/tas
 from datetime import date
 from functools import cache
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -52,6 +52,11 @@ class Branched(TopicModel):
 
 class MustRead(SourceRef, Branched):
     """A source the topic requires to be read."""
+
+    # The answer must cite it (task 26d) when it was read and its branch is known to hold: the
+    # source that imposes the obligation a penalty question asks about, or that decides which
+    # insurance status governs. A template's data, reviewed by an expert; never a low-band source.
+    cite: bool = False
 
 
 class TemplateQuery(Branched):
@@ -110,9 +115,21 @@ class Question(TopicModel):
         return self
 
 
+# The insurance history of a social security case, as separate facts (task 26d): the first
+# status, the last one, whether one was subject to more than one, and the first insurance date.
+StatusRole = Literal["first_status", "last_status", "several_statuses", "first_date"]
+# The roles every template that holds the history has; `first_date` is optional.
+STATUS_ROLES: tuple[StatusRole, ...] = ("first_status", "last_status", "several_statuses")
+# The option values of the `several_statuses` fact.
+SEVERAL_YES = "evet"
+SEVERAL_NO = "hayir"
+
+
 class TopicFact(TopicModel):
     key: str
     label: str
+    # The fact's part of the insurance history (task 26d), None for any other fact.
+    status_role: StatusRole | None = None
     # An unknown critical fact is asked, and while it is unknown the answer is conditional.
     critical: bool = False
     question: Question | None = None
@@ -162,6 +179,9 @@ class Topic(TopicModel):
     domain: LawDomain | None = None
     # The fact whose date is the event date (md. 4), if the topic has one.
     event_date_fact: str | None = None
+    # A first insurance before this date calls for the status determination first (task 26d):
+    # the date a template's sources draw the line of the governing provision at. Data, not code.
+    status_transition: date | None = None
     must_read: list[MustRead] = []
     # What the template names but does not read, with the reason (task 26a).
     not_read: list[NotRead] = []
@@ -191,6 +211,7 @@ class Topic(TopicModel):
             raise ValueError(f"not_read names a source the template reads: {sorted(read)}")
         self._check_branches()
         self._check_aliases()
+        self._check_status_history()
         return self
 
     @field_validator("queries", mode="before")
@@ -228,6 +249,38 @@ class Topic(TopicModel):
                 f"a template with the branch facts {sorted(self.branch_facts)} labels every "
                 f"must_read and query with when or common: true; unlabelled: {unlabelled}"
             )
+
+    def status_fact(self, role: StatusRole) -> TopicFact | None:
+        return next((f for f in self.facts if f.status_role == role), None)
+
+    def _check_status_history(self) -> None:
+        """The insurance history is held whole or not at all: the first and the last status (the
+        same options) and whether there were several (yes / no), each once; the first date is a
+        date question; a transition date needs it."""
+        roles = [f.status_role for f in self.facts if f.status_role is not None]
+        if len(roles) != len(set(roles)):
+            raise ValueError("a status role is held by one fact")
+        if self.status_transition is not None and "first_date" not in roles:
+            raise ValueError("status_transition needs the first_date fact")
+        if not roles:
+            return
+        if missing := [r for r in STATUS_ROLES if r not in roles]:
+            raise ValueError(f"the insurance history is held whole; missing roles: {missing}")
+        first, last, several = (self.status_fact(r) for r in STATUS_ROLES)
+        assert first is not None and last is not None and several is not None
+        if not first.choices or {o.value for o in first.choices} != {o.value for o in last.choices}:
+            raise ValueError("the first and the last status have the same options")
+        # Picked by the intake, never asked: they change what is read (a `when`), not what the
+        # user must answer; the last status and the first date keep the template's own rule.
+        if asked := [f.key for f in (first, several) if f.question is not None]:
+            raise ValueError(f"the first status and several statuses are never asked: {asked}")
+        if {o.value for o in several.choices} != {SEVERAL_YES, SEVERAL_NO}:
+            raise ValueError(f"{several.key}: the options are {SEVERAL_YES} and {SEVERAL_NO}")
+        date_fact = self.status_fact("first_date")
+        if date_fact is not None and (
+            date_fact.question is None or date_fact.question.kind != "date"
+        ):
+            raise ValueError(f"{date_fact.key}: the first insurance date is asked as a date")
 
     def _check_aliases(self) -> None:
         branches = self.branch_facts

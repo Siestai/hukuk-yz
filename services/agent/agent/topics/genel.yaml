@@ -14,11 +14,14 @@ facts:
       text: Olay hangi tarihte gerçekleşti?
       why: Uygulanacak metin, olayın gerçekleştiği tarihte yürürlükte olan metindir.
       kind: date
+  # Görev 26d: sigortalılık geçmişi ayrı olgulardır (ilk hal, son hal, birden fazla hal); statu son
+  # haldir (anahtar korunur). İlk hal ve birden fazla hal sorulmaz, giriş adımı seçer.
   - key: statu
-    label: Çalışma statüsü
+    label: Son sigortalılık hali
+    status_role: last_status
     critical: true
     question:
-      text: Kişi hangi statüde sigortalı?
+      text: Kişi en son hangi statüde sigortalıdır?
       why: Sigortalılık statüsü hangi hükümlerin uygulanacağını belirlemektedir (5510 m.4).
       kind: choice
       options:
@@ -27,6 +30,19 @@ facts:
         - {value: c, label: Kamu görevlisi (4/c)}
       basis:
         - {ref: "5510 m.4", category: statute}
+  - key: ilk_statu
+    label: İlk sigortalılık hali
+    status_role: first_status
+    options:
+      - {value: a, label: "Hizmet akdiyle çalışan (4/a; SSK)"}
+      - {value: b, label: "Kendi adına ve hesabına çalışan (4/b; Bağ-Kur)"}
+      - {value: c, label: "Kamu görevlisi (4/c; Emekli Sandığı)"}
+  - key: birden_fazla_hal
+    label: Birden fazla sigortalılık haline tabi olma
+    status_role: several_statuses
+    options:
+      - {value: evet, label: "Birden fazla sigortalılık haline tabi olunmuştur"}
+      - {value: hayir, label: "Tek bir sigortalılık haline tabi olunmuştur"}
 event_date_fact: olay_tarihi
 not_read:
   - {ref: "5510 m.4", reason: "low bant (okunamaz); soru dayanağı olarak gösterilir."}

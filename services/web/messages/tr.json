@@ -90,6 +90,9 @@
       "inCase": "Olayda",
       "result": "Sonuç",
       "unknownValue": "Bilinmiyor",
+      "aspects": {
+        "usul": "usul"
+      },
       "results": {
         "met": "Sağlandı",
         "not_met": "Sağlanmadı",

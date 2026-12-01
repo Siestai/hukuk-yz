@@ -7,7 +7,7 @@ from typing import get_args
 
 from pydantic import BaseModel, Field
 
-from agent.facts import holds
+from agent.facts import holds, holds_known
 from agent.kb import Domain, KbHit
 from agent.kunye import named_in_question, statute_article
 from agent.topics import SourceRef, Topic, alias_form
@@ -35,6 +35,9 @@ class Plan(BaseModel):
     as_of: date
     as_of_assumed: bool
     must_read: list[SourceRef]
+    # Those of the template's must_read the answer must cite (task 26d, `MustRead.cite`): in a
+    # branch the facts are known to be in (or common); the draft node keeps the ones read.
+    must_cite: list[SourceRef] = []
     # The free searches, in this order (task 26c): the question, the intake's legal-language
     # queries, the template's queries of the branch; each once.
     queries: list[str]
@@ -136,6 +139,11 @@ def make_plan(
             ],
             question,
         ),
+        must_cite=[
+            SourceRef(ref=r.ref, category=r.category)
+            for r in topic.must_read
+            if r.cite and holds_known(topic, facts, r.when)
+        ],
         queries=queries,
         model_queries=[q for q in queries if _key(q) in model],
         quotas={**DEFAULT_QUOTAS, "decision": NARROW_DECISION_QUOTA if narrow else DECISION_QUOTA},

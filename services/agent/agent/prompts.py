@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from agent.sources import ReadSource
 from agent.topics import GENERAL, Topic
-from hukuk_models.chat import CaseFacts, HoldingRow, QuestionType
+from hukuk_models.chat import AskedAspect, CaseFacts, HoldingRow, QuestionType
 
 REGISTER = (
     'Dil: resmi Türkçe; geniş zaman ve -mektedir / -maktadır kipi kullan; "-iyor" kipini '
@@ -63,6 +63,11 @@ hükmün metninde geçebilecek sözcükleri seç. Soruda geçmeyen madde numaras
 tutar, kişi adı veya soruda olmayan bir olgu ekleme; sorunun konusunu değiştirme. İkinci cümle \
 yazarsan sorunun başka bir yönünü (koşul, istisna, süre, yaptırım) karşılasın. Soru zaten \
 mevzuatın diliyle yazılmış ise listeyi boş bırak.
+- asked_aspects: sorunun kuralın hangi yönünü sorduğu, soruda geçtiği sırayla: "kosul" (hakkın \
+doğması için aranan şartlar), "usul" (hakkın kullanılması için yapılacak işlem: istek, başvuru, \
+bildirim, belge), "tutar" (miktar, hesap esası), "sure" (süre, başlangıç, son gün), "yaptirim" \
+(ceza, yaptırım), "dayanak" (hangi madde, hangi kaynak). Yalnız soruda sorulanı yaz; soru bunların \
+hiçbirini sormamakta ise listeyi boş bırak.
 - Önceki mesajlardan bilinen olguları yeniden yazma, değiştirme; yalnız kullanıcının bu mesajda \
 düzelttiği veya eklediği olguyu yaz. "Soruyu tekrar algıla" gibi bir mesaj olguları silmez.
 - title: 2-5 kelimelik, en fazla 40 karakterlik Türkçe isim öbeği: konu ve ayırt edici olgu \
@@ -83,6 +88,16 @@ tahmin etme, çıkarım yapma, value ve quote boş kalır.
 - Mesajdaki bir tarih başka bir olayın tarihi ise (işe başlama, ilk sigortalılık, statü \
 değişikliği gibi) onu sorulan olgunun değeri yapma; yalnız olgunun tanımına uyan tarihi yaz."""
 
+# What a holding row says of the right (task 26d): general definitions, about no one right.
+ASPECT_RULE = (
+    '- aspect: satırın hakkın hangi yönünü söylediği. "kosul": hakkın doğması için aranan yaş, '
+    'süre, gün sayısı, olay veya nitelik. "usul": hakkın kullanılması ya da ödemenin başlaması '
+    "için yapılan işlem: yazılı istek, başvuru, bildirim, belge, onay, sevk, işten ilişik kesme, "
+    'başvuru süresi. "tutar": miktar, oran, hesap esası. "sure": hakkın veya yükümlülüğün süresi '
+    've başlangıcı. "yaptirim": ceza veya yaptırım. Kaynak bir işlemi "şarttır" diye yazsa da '
+    "işlem hakkın kullanılmasına ilişkin ise satır usuldür. Emin değilsen aspect boş kalır."
+)
+
 RULE_MAP_INSTRUCTIONS = f"""\
 Sen bir kural haritası çıkarma adımısın. Soru bir olayı değil kuralın kendisini sormaktadır; \
 hiçbir olay değerlendirilmemektedir. Verilen kaynak metinlerinden, sorulan kural için her koşulu \
@@ -98,6 +113,7 @@ Birebir geçmeyen satır silinir.
 çerçevesini veya koşulun sağlanıp sağlanmadığını yazma.
 - Sayısal eşiğin birimini, eşitlik dahil olup olmadığını ve sınırını alıntıdaki gibi koru; \
 "en az" ifadesini "aşarsa" biçimine çevirme.
+{ASPECT_RULE}
 - Kaynakta olmayan hüküm yazma; madde veya karar numarası uydurma.
 {REGISTER}"""
 
@@ -130,6 +146,7 @@ condition_quote kaynaktan birebir kalır, fact_value ise olgunun anlamını resm
 fact_value yalnız olayın olgusunu söyler (bilinen değer, tarih, sayı veya bilinmemektedir); \
 hukuki sonuç, kuralın uygulanıp uygulanmadığı ya da karşılaştırma yargısı ("fark \
 bulunmamaktadır", "uygulanmamaktadır") yazma; sonuç yalnız result alanındadır.
+{ASPECT_RULE}
 - Kaynakta olmayan hüküm yazma; madde veya karar numarası uydurma.
 {REGISTER}"""
 
@@ -171,6 +188,8 @@ reasoning_summary hüküm haritasının kısa gerekçesidir.
 - headline_rows: başlığın sonucunu dayandırdığın hüküm haritası satırlarının row numaraları; en az \
 bir satır. Başlık bu satırların result değerini aşan bir sonuç söylemez; hiçbir satıra dayanmayan \
 başlık silinir.
+- Taslak isteminde cevap iskeleti, statü sırası veya atfı zorunlu kaynaklar verilmişse onlara \
+uy; verilmemişse noktaları sorunun gerektirdiği sırayla yaz.
 {REGISTER}"""
 
 REWRITE_INSTRUCTIONS = f"""\
@@ -192,6 +211,58 @@ GENERAL_DRAFT = (
     'koşul -> sonuç olarak yaz ("duruma göre değişenler"; olgusu şablonda varsa fact_key, yoksa '
     "null), her birini okunan alıntıyla destekle; olgu varsayma, hesap yapma."
 )
+
+# The answer skeleton of each asked aspect (task 26d): the sections the draft is built of, in the
+# order of the asked list. General: about no one right or topic.
+ASPECT_SKELETONS: dict[AskedAspect, str] = {
+    "kosul": "Koşullar: hakkın doğması için aranan koşulları tek tek yaz; sonra istisnaları ve "
+    "hakkı düşüren halleri yaz.",
+    "usul": "Usul: yapılacak işlemleri sırasıyla, sürelerini, merciini ve gereken belgeyi yaz.",
+    "tutar": "Tutar: formülü, esas alınan ücret veya kazancı ve hesabın girdilerini yaz; hesap "
+    "yapma, sonuç tutarı yazma.",
+    "sure": "Süre: süreyi, başlangıcını ve süre geçince doğan sonucu yaz.",
+    "yaptirim": "Yaptırım: yükümlülüğü ve süresini, yaptırımı, yaptırımı artıran ve azaltan "
+    "halleri, dayanağı yaz.",
+    "dayanak": "Dayanak: hükmün künyesini (kanun, madde, fıkra) ve ilgili alıntıyı yaz.",
+}
+# Told with a `kosul` question that does not ask the procedure (the gate's rule, task 26d).
+NO_PROCEDURE = (
+    'Soru usulü sormamaktadır: hüküm haritasında aspect "usul" olan satırları (istek, başvuru, '
+    "bildirim, belge, onay, sevk, ilişik kesme) koşul olarak sayma; başlığı bu satırlara "
+    "dayandırma ve yalnız bu satırların alıntısına dayanan nokta yazma."
+)
+# Told when the insurance history calls for the status determination first (task 26d).
+STATUS_ORDER = (
+    "Statü ve dönem tespiti: sigortalılık geçmişi birden fazla sigortalılık halini ya da bir geçiş "
+    "tarihinden önce başlayan sigortalılığı içermektedir. Cevabı şu sırayla kur: önce hangi "
+    "hükmün ve hangi sigortalılık halinin esas alındığını ve bunu hangi olgunun belirlediğini, "
+    "okunan belirleyici kaynağa atıfla yaz; sonra o hükmün koşullarını yaz. Okunan kaynaklarla "
+    "esas alınacak hal belirlenememekte ise iki dalı ayrı ayrı, her birini kendi koşulları ve "
+    "kendi kaynağıyla yaz; hangi halin esas alınacağını tahmin etme."
+)
+
+
+def aspect_block(asked_aspects: Sequence[AskedAspect]) -> str:
+    """The answer skeleton for the asked aspects, in their order; empty with none (the draft is
+    written as before task 26d)."""
+    if not asked_aspects:
+        return ""
+    lines = [
+        f"Sorulan yönler: {', '.join(asked_aspects)}. Cevabı bu yönlerin sırasıyla, her yön için "
+        "ayrı noktalarla kur:",
+        *(f"{n}. {ASPECT_SKELETONS[a]}" for n, a in enumerate(asked_aspects, start=1)),
+    ]
+    if "kosul" in asked_aspects and "usul" not in asked_aspects:
+        lines.append(NO_PROCEDURE)
+    return "\n".join(lines)
+
+
+def must_cite_block(refs: Sequence[str]) -> str:
+    return (
+        f"Atfı zorunlu kaynaklar (okunmuştur): {', '.join(refs)}. Her birinin soruya ilişkin "
+        "hükmünü bir noktada veya dalda kaynaktan birebir alıntıyla göster."
+    )
+
 
 # How a source no reviewer has approved yet is named to the models (decision K1).
 UNREVIEWED_LABEL = "onaysız (test)"
@@ -316,7 +387,12 @@ def draft_prompt(
     *,
     question: str,
     question_type: QuestionType = "olay",
+    asked_aspects: Sequence[AskedAspect] = (),
+    status_order: bool = False,
+    must_cite: Sequence[str] = (),
 ) -> str:
+    """The draft prompt. Task 26d: the answer skeleton of `asked_aspects`, the status order when
+    the insurance history calls for it (`status_order`), the sources it must cite."""
     rule = question_type == "bilgi"
     holding = [
         {
@@ -325,6 +401,7 @@ def draft_prompt(
             "ref": r.citation.ref,
             "condition": r.condition,
             "condition_quote": r.condition_quote,
+            "aspect": r.aspect,
             # A bilgi question judges no case: no value of a fact, no met / not met.
             **({} if rule else {"fact_value": r.fact_value, "result": r.result}),
         }
@@ -339,6 +416,12 @@ def draft_prompt(
     ]
     if rule:
         parts.append(GENERAL_DRAFT)
+    if skeleton := aspect_block(asked_aspects):
+        parts.append(skeleton)
+    if status_order:
+        parts.append(STATUS_ORDER)
+    if must_cite:
+        parts.append(must_cite_block(must_cite))
     if unread:
         parts.append("Okunamayan kaynaklar (bunlara dayanma): " + ", ".join(unread))
     if feedback:

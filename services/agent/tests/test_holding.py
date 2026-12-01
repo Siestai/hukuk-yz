@@ -744,3 +744,46 @@ def test_rule_rows_do_not_block_the_draft() -> None:
     rows, *_ = verify_rules(rule(M18_1, sub="1"))
 
     assert holding_issue(rows) is None
+
+
+# Task 26d: the aspect of a row.
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [
+        ({"aspect": "usul"}, "usul"),
+        ({"aspect": "kosul"}, "kosul"),
+        ({"aspect": "yaptirim"}, "yaptirim"),
+        ({}, None),
+        ({"aspect": None}, None),
+        # Not a row aspect: no label, the row is kept.
+        ({"aspect": "dayanak"}, None),
+        ({"aspect": "prosedür"}, None),
+        ({"aspect": 3}, None),
+    ],
+)
+def test_a_row_carries_its_aspect_and_an_unknown_one_is_no_label(
+    given: dict[str, Any], kept: str | None
+) -> None:
+    rows, dropped, _, _ = verify({**row("statute:4857:m18", M18_4, sub="4"), **given})
+
+    assert dropped == {}
+    assert rows[0].aspect == kept
+
+
+def test_a_rule_row_carries_its_aspect_into_the_holding_row() -> None:
+    drafted = RuleMapDraft.model_validate(
+        {"rows": [{**rule(M18_4), "aspect": "usul"}, {**rule(M18_1), "aspect": "sonuç"}]}
+    )
+
+    rows = verify_rows(drafted.as_holding(), READ, DAY).rows
+
+    assert [r.aspect for r in rows] == ["usul", None]
+
+
+def test_a_holding_row_stored_before_the_aspect_still_validates() -> None:
+    stored = verify(row("statute:4857:m18", M18_4, sub="4")).rows[0].model_dump(mode="json")
+    del stored["aspect"]
+
+    assert HoldingRow.model_validate(stored).aspect is None

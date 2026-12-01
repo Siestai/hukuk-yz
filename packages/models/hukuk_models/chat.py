@@ -43,6 +43,11 @@ AnswerStatus = Literal["definite", "conditional", "general"]
 # `bilgi`: the question asks for the rule and tells no case; `olay`: it tells one's case (#133).
 QuestionType = Literal["bilgi", "olay"]
 HoldingResult = Literal["met", "not_met", "not_applicable", "unknown"]
+# What a holding row says of the right (task 26d): `kosul` what the right needs to arise, `usul`
+# the acts to use it or start payment, `tutar` the amount, `sure` a period, `yaptirim` a sanction.
+RowAspect = Literal["kosul", "usul", "tutar", "sure", "yaptirim"]
+# What a question asks of the rule: the row aspects, and `dayanak` (which provision).
+AskedAspect = Literal["kosul", "usul", "tutar", "sure", "yaptirim", "dayanak"]
 FeedbackKind = Literal["wrong_source", "wrong_conclusion", "missing", "unclear", "other"]
 # Why a source the topic must read was not read: `unmapped` (the künye names no record),
 # `not_found`, `gap` (no text on file for the date), `not_in_force`, `truncated` (not shown whole).
@@ -235,6 +240,8 @@ class HoldingRow(ChatModel):
     citation: CitationRef
     fact_value: str | None = None
     result: HoldingResult
+    # None on a row of an answer stored before task 26d, or one the model left unlabelled.
+    aspect: RowAspect | None = None
 
 
 class HoldingMap(ChatModel):

@@ -13,7 +13,10 @@ from agent.facts import (
     critical_unknown,
     event_date_of,
     guard_fill,
+    holds,
+    holds_known,
     stated_in,
+    status_order,
     today_tr,
 )
 from agent.llm_schemas import GuardFact, IntakeFact, IntakeOutput
@@ -1004,3 +1007,96 @@ def test_what_the_guard_does_not_find_stated_is_still_asked() -> None:
     clarification = clarification_for(TOPIC, result.facts, {})
     assert clarification is not None
     assert "isci_sayisi" not in {q.fact_key for q in clarification.questions}
+
+
+# Task 26d: the insurance history and the status determination.
+
+OLD_AGE = get_topic("olum_yaslilik_aylik")
+IB001_TEXT = (
+    "1.2.2008 tarihinde ssk lı olarak işr başladım. Sonrasında 23.07.2013 tarihinde 4c li olarak "
+    "işe başladım ve hala 4c devam ediyorum. 4a günüm 250. Emeklilik şartlarım nedir"
+)
+
+
+def old_age(*facts: IntakeFact, question: str = IB001_TEXT) -> CaseFacts:
+    extracted = IntakeOutput(topic=OLD_AGE.id, title="Emeklilik", facts=list(facts))
+    return build(OLD_AGE, extracted, None, question)
+
+
+def picked(key: str, option: str) -> IntakeFact:
+    return IntakeFact(key=key, value=option, option=option, status="known")
+
+
+def value(facts: CaseFacts, key: str) -> str | None:
+    return next(f.value for f in facts.facts if f.key == key)
+
+
+def test_a_first_and_a_last_status_that_differ_make_several_statuses_known() -> None:
+    facts = old_age(picked("ilk_sigortalilik_hali", "4a"), picked("sigortalilik_hali", "4c"))
+
+    assert value(facts, "birden_fazla_hal") == "Birden fazla sigortalılık haline tabi olunmuştur"
+    assert status_order(OLD_AGE, facts) == ["several_statuses", "status_changed"]
+
+
+def test_the_user_s_own_word_on_several_statuses_is_never_changed() -> None:
+    facts = old_age(
+        picked("ilk_sigortalilik_hali", "4a"),
+        picked("sigortalilik_hali", "4c"),
+        picked("birden_fazla_hal", "hayir"),
+    )
+
+    assert value(facts, "birden_fazla_hal") == "Tek bir sigortalılık haline tabi olunmuştur"
+    assert status_order(OLD_AGE, facts) == ["status_changed"]
+
+
+def test_one_status_or_an_unknown_one_derives_nothing() -> None:
+    same = old_age(picked("ilk_sigortalilik_hali", "4a"), picked("sigortalilik_hali", "4a"))
+    half = old_age(picked("sigortalilik_hali", "4c"))
+
+    assert value(same, "birden_fazla_hal") is None and status_order(OLD_AGE, same) == []
+    assert value(half, "birden_fazla_hal") is None and status_order(OLD_AGE, half) == []
+
+
+def test_a_first_insurance_before_the_transition_date_calls_for_the_order() -> None:
+    before = old_age(IntakeFact(key="ilk_sigortalilik_tarihi", value="01.02.2008", status="known"))
+    after = old_age(
+        IntakeFact(key="ilk_sigortalilik_tarihi", value="01.02.2009", status="known"),
+        question="İlk sigortalılığım 1.2.2009 tarihinde başladı, emeklilik şartlarım nedir?",
+    )
+
+    assert status_order(OLD_AGE, before) == ["first_before_transition"]
+    assert status_order(OLD_AGE, after) == []
+
+
+def test_a_template_without_the_history_has_no_status_order() -> None:
+    facts = build(TOPIC, intake(KIDEM), None)
+
+    assert status_order(TOPIC, facts) == []
+
+
+def test_an_answer_that_gives_the_last_status_completes_the_history() -> None:
+    facts = old_age(picked("ilk_sigortalilik_hali", "4a"), picked("talep_turu", "yaslilik_ayligi"))
+    clarification = clarification_for(OLD_AGE, facts, {}, today=TODAY)
+    assert clarification is not None
+    asked = {q.fact_key: q.id for q in clarification.questions}
+    assert "ilk_sigortalilik_hali" not in asked and "birden_fazla_hal" not in asked
+
+    answered = apply_answers(
+        OLD_AGE,
+        clarification,
+        [ClarificationAnswer(question_id=asked["sigortalilik_hali"], value="4c")],
+        facts,
+        today=TODAY,
+    )
+
+    assert value(answered, "birden_fazla_hal") == "Birden fazla sigortalılık haline tabi olunmuştur"
+
+
+def test_holds_known_counts_a_branch_only_when_its_facts_are_known() -> None:
+    condition = {"talep_turu": ["yaslilik_ayligi", "unknown"]}
+    unknown = old_age()
+    known = old_age(picked("talep_turu", "yaslilik_ayligi"))
+
+    assert holds(OLD_AGE, unknown, condition) and not holds_known(OLD_AGE, unknown, condition)
+    assert holds_known(OLD_AGE, known, condition)
+    assert holds_known(OLD_AGE, unknown, {})

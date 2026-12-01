@@ -13,6 +13,8 @@
 # Görev 26c (dal kuralı): fiil dal olgusudur. 5510 m.102, indirim bölümleri (2020/8 m.3.1, m.3.2)
 # ve iki indirim sorgusu ortaktır; alt bent sorguları fiilin dalındadır. İşyeri bildirgesi
 # dalında yükümlülüğü koyan 5510 m.11 (high) okunur (IB-006 beklentisi; 26a denetimi).
+# Görev 26d (zorunlu atıf): cezayı koyan 5510 m.102 her dalda, yükümlülüğü ve süresini koyan 5510 m.11
+# işyeri bildirgesi dalında (fiil biliniyorsa) cevapta atıf alır; uzman teyidi bekler.
 id: idari_para_cezasi
 domain: sosyal_guvenlik
 title: SGK idari para cezası ve indirimler
@@ -220,11 +222,11 @@ facts:
 # m.3.2) her zaman, alt bent bölümleri yalnız fiil o alt bende girdiğinde (when, asked_when ile
 # aynı anlam). Adıyla okunan bölüm uzun olsa da tam gösterilir (2.8.1 yaklaşık 17 bin karakter).
 must_read:
-  - {ref: "5510 m.102", category: statute, common: true}
+  - {ref: "5510 m.102", category: statute, common: true, cite: true}
   - {ref: "2020/8 m.3.1", category: admin_act, common: true}
   - {ref: "2020/8 m.3.2", category: admin_act, common: true}
   # İşyeri bildirgesi yükümlülüğü ve süresi (görev 26c).
-  - {ref: "5510 m.11", category: statute, when: {fiil: [isyeri_bildirgesi, unknown]}}
+  - {ref: "5510 m.11", category: statute, cite: true, when: {fiil: [isyeri_bildirgesi, unknown]}}
   - {ref: "2020/8 m.2.1.1", category: admin_act, when: {fiil: [ise_giris_gec, ise_giris_tespit]}}
   # İşyeri bildirgesi cezası ve tutarı (#127, IB-002); fiil bilinmiyorsa (kural sorusu) da okunur.
   - {ref: "2020/8 m.2.5", category: admin_act, when: {fiil: [isyeri_bildirgesi, unknown]}}

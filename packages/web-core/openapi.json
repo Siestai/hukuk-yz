@@ -3295,6 +3295,24 @@
         "additionalProperties": false,
         "description": "One row of the hüküm haritası: a condition of the norm, the case's value for it, the\noutcome. In a `general` answer the row is a rule applied to no case: no `fact_value`, and the\n`result` (written by code, `unknown`) is not shown.",
         "properties": {
+          "aspect": {
+            "anyOf": [
+              {
+                "enum": [
+                  "kosul",
+                  "usul",
+                  "tutar",
+                  "sure",
+                  "yaptirim"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aspect"
+          },
           "citation": {
             "$ref": "#/components/schemas/CitationRef"
           },

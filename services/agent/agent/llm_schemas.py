@@ -3,7 +3,7 @@ words; everything else of an `Answer` (read sources, citations, chips, dates, di
 written by code from these."""
 
 from datetime import date
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import (
     BaseModel,
@@ -18,10 +18,12 @@ from pydantic import (
 from agent.topics import Topic
 from hukuk_models.chat import (
     AnswerStatus,
+    AskedAspect,
     CaseFacts,
     FactStatus,
     HoldingResult,
     QuestionType,
+    RowAspect,
 )
 from hukuk_models.law_domain import LawDomain
 
@@ -57,6 +59,22 @@ def _search_queries(value: Any) -> Any:
     return [q for q in queries if q][:MAX_SEARCH_QUERIES]
 
 
+def _asked_aspects(value: Any) -> Any:
+    """The aspects the question asks, each once, in the order given; an item that is no aspect
+    drops, it does not fail the turn (task 26d)."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return value
+    known = get_args(AskedAspect)
+    return list(dict.fromkeys(a for a in value if a in known))
+
+
+def _row_aspect(value: Any) -> Any:
+    """A row's aspect; anything that is no row aspect (also `dayanak`) is no label: None."""
+    return value if value in get_args(RowAspect) else None
+
+
 class IntakeOutput(LlmModel):
     topic: str
     title: str
@@ -72,6 +90,9 @@ class IntakeOutput(LlmModel):
     search_queries: Annotated[
         list[str], BeforeValidator(_search_queries), Field(max_length=MAX_SEARCH_QUERIES)
     ] = []
+    # What the question asks of the rule (task 26d); counts only where the code patterns of
+    # `agent.classify.asked_aspects` find none. Empty: no aspect, no aspect rule.
+    asked_aspects: Annotated[list[AskedAspect], BeforeValidator(_asked_aspects)] = []
 
 
 class GuardFact(LlmModel):
@@ -99,6 +120,8 @@ class RowDraft(LlmModel):
     result: HoldingResult
     # All facts that can reverse this row, including exceptions and aggregation inputs.
     depends_on_facts: list[str] = []
+    # What the row says of the right (task 26d); an unknown label is none.
+    aspect: Annotated[RowAspect | None, BeforeValidator(_row_aspect)] = None
 
 
 class HoldingDraft(LlmModel):
@@ -114,6 +137,7 @@ class RuleRowDraft(LlmModel):
     condition: str
     # The words of the source the condition comes from, copied exactly.
     condition_quote: str
+    aspect: Annotated[RowAspect | None, BeforeValidator(_row_aspect)] = None
 
 
 class RuleMapDraft(LlmModel):
@@ -130,6 +154,7 @@ class RuleMapDraft(LlmModel):
                     condition=r.condition,
                     condition_quote=r.condition_quote,
                     result="unknown",
+                    aspect=r.aspect,
                 )
                 for r in self.rows
             ]

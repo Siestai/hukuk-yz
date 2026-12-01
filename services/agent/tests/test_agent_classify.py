@@ -4,7 +4,16 @@ labelled set `eval/question_types.yaml`."""
 
 import pytest
 
-from agent.classify import Classified, classify, code_signal, personal_facts, statute_numbers
+from agent.classify import (
+    Aspects,
+    Classified,
+    asked_aspects,
+    classify,
+    code_aspects,
+    code_signal,
+    personal_facts,
+    statute_numbers,
+)
 from agent.eval_types import DEFAULT_FILE, code_layer, evaluate, load_questions
 from agent.topics import get_topic
 from hukuk_models.chat import CaseFacts, Fact, QuestionType
@@ -219,3 +228,56 @@ def test_the_code_layer_meets_the_offline_acceptance_on_the_labelled_set() -> No
     assert report.code_olay_to_bilgi == 0
     assert report.code_accuracy is not None and report.code_accuracy >= MIN_CODE_ACCURACY
     assert report.code_share is not None and report.code_share >= MIN_CODE_SHARE
+
+
+# Task 26d: the asked aspects, code patterns first.
+
+ASPECT_CASES = [
+    # The procedure, in several wordings.
+    ("İşe iade davası için nasıl başvurulur?", ["usul"]),
+    ("Yaşlılık aylığı için nereye başvuru yapılır?", ["usul"]),
+    ("İşsizlik ödeneği için hangi belgeler gerekir?", ["usul"]),
+    ("Kıdem tazminatı talebi nasıl yapılır?", ["usul"]),
+    # The conditions, in several wordings; "nasıl hak kazanılır" is a condition, not a procedure.
+    ("Kıdem tazminatına hak kazanma şartları nelerdir?", ["kosul"]),
+    ("ihbar tazminatına hak kazanma koşulları nelerdir", ["kosul"]),
+    ("İhbar tazminatına nasıl hak kazanılır", ["kosul"]),
+    ("Hangi hallerde işçi haklı fesih yapabilir?", ["kosul"]),
+    ("Ölüm aylığından kimler yararlanır?", ["kosul"]),
+    (IB001, ["kosul"]),
+    # Both, in the order asked.
+    ("Yaşlılık aylığı şartları nelerdir ve nasıl başvurulur?", ["kosul", "usul"]),
+    ("İşe nasıl başvurulur ve şartları nelerdir?", ["usul", "kosul"]),
+    # Counter cases: a condition or a period of the application, a contract's scope, a period.
+    ("İşe iade başvuru şartları nelerdir?", ["kosul"]),
+    ("İşe iade başvuru süresi ne kadar?", ["sure"]),
+    ("Kısmi süreli çalışanın yıllık izni nasıl hesaplanır?", ["tutar"]),
+    ("İhbar süresi ne kadardır?", ["sure"]),
+    ("İhbar tazminatı ne zaman ödenir?", ["sure"]),
+    ("İhbar tazminatı ne kadar?", ["tutar"]),
+    ("İşyeri bildirgesi vermemenin cezası nedir", ["yaptirim"]),
+    (
+        "5510 102. Maddesine göre işyeri Bildirgesi cezası nedir ve dayanak madde nedir",
+        ["yaptirim", "dayanak"],
+    ),
+    ("Bu bilginin kaynağını gösterir misin?", ["dayanak"]),
+    # No aspect named: the code leaves it to the model.
+    ("Kıdem tazminatı nedir?", []),
+    ("Belirli süreli iş sözleşmesi nedir?", []),
+]
+
+
+@pytest.mark.parametrize(("question", "aspects"), ASPECT_CASES)
+def test_the_code_patterns_name_the_asked_aspects(question: str, aspects: list[str]) -> None:
+    assert code_aspects(question) == aspects
+
+
+def test_the_code_aspects_win_and_the_model_fills_where_code_finds_none() -> None:
+    assert asked_aspects("İhbar tazminatına nasıl hak kazanılır", ["usul"]) == Aspects(
+        ["kosul"], "code"
+    )
+    assert asked_aspects("Kıdem tazminatı nedir?", ["kosul", "tutar"]) == Aspects(
+        ["kosul", "tutar"], "model"
+    )
+    # Neither: no aspect, and no default (no rule applies).
+    assert asked_aspects("Kıdem tazminatı nedir?", []) == Aspects([], "none")

@@ -226,7 +226,14 @@ INTAKE_SB016 = {
 }
 
 
-def row(source_id: str, quote: str, result: str = "met", sub: str | None = None) -> dict[str, Any]:
+def row(
+    source_id: str,
+    quote: str,
+    result: str = "met",
+    sub: str | None = None,
+    aspect: str | None = None,
+) -> dict[str, Any]:
+    """A holding row; `aspect` (task 26d) only when given, as a draft without one is written."""
     return {
         "source_id": source_id,
         "sub": sub,
@@ -234,6 +241,7 @@ def row(source_id: str, quote: str, result: str = "met", sub: str | None = None)
         "condition_quote": quote,
         "fact_value": "5 ay",
         "result": result,
+        **({"aspect": aspect} if aspect is not None else {}),
     }
 
 

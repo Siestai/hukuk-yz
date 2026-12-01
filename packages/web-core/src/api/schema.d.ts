@@ -1762,6 +1762,8 @@ export interface components {
          *     `result` (written by code, `unknown`) is not shown.
          */
         HoldingRow: {
+            /** Aspect */
+            aspect?: ("kosul" | "usul" | "tutar" | "sure" | "yaptirim") | null;
             citation: components["schemas"]["CitationRef"];
             /** Condition */
             condition: string;

@@ -12,7 +12,16 @@ from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from agent.llm_schemas import GuardFact, IntakeFact, IntakeOutput
-from agent.topics import UNKNOWN, Option, Topic, TopicFact, alias_form, parse_date
+from agent.topics import (
+    SEVERAL_YES,
+    UNKNOWN,
+    Option,
+    StatusRole,
+    Topic,
+    TopicFact,
+    alias_form,
+    parse_date,
+)
 from hukuk_models.chat import (
     CaseFacts,
     CitationRef,
@@ -244,10 +253,13 @@ def build_facts(
             else None
         )
     )
-    return CaseFacts(
-        title=clamp_title(extracted.title) or clamp_title(topic.title),
-        facts=facts,
-        event_date=event_date,
+    return with_status_history(
+        topic,
+        CaseFacts(
+            title=clamp_title(extracted.title) or clamp_title(topic.title),
+            facts=facts,
+            event_date=event_date,
+        ),
     )
 
 
@@ -274,6 +286,62 @@ def holds(topic: Topic, facts: CaseFacts, condition: Mapping[str, Sequence[str]]
         for key, states in condition.items()
         if (branch := topic.fact(key)) is not None
     )
+
+
+def holds_known(topic: Topic, facts: CaseFacts, condition: Mapping[str, Sequence[str]]) -> bool:
+    """Every fact `condition` names is known to be in one of its listed options: the branch is
+    the case's, not one read because a fact is unknown. No condition: it always holds."""
+    return holds(
+        topic,
+        facts,
+        {key: [s for s in states if s != UNKNOWN] for key, states in condition.items()},
+    )
+
+
+def _status_state(topic: Topic, facts: CaseFacts, role: StatusRole) -> str:
+    tf = topic.status_fact(role)
+    if tf is None:
+        return UNKNOWN
+    return _state(tf, next((f for f in facts.facts if f.key == tf.key), None))
+
+
+def with_status_history(topic: Topic, facts: CaseFacts) -> CaseFacts:
+    """`facts` with the several-statuses fact known as "yes" when it is unknown and the first and
+    the last status are known and differ (two statuses are more than one; task 26d). A value the
+    user gave is never changed."""
+    several = topic.status_fact("several_statuses")
+    first = _status_state(topic, facts, "first_status")
+    last = _status_state(topic, facts, "last_status")
+    if several is None or UNKNOWN in (first, last) or first == last:
+        return facts
+    if _status_state(topic, facts, "several_statuses") != UNKNOWN:
+        return facts
+    yes = next(o for o in several.choices if o.value == SEVERAL_YES)
+    filled = Fact(key=several.key, label=several.label, value=yes.label, status="known")
+    return facts.model_copy(
+        update={"facts": [filled if f.key == several.key else f for f in facts.facts]}
+    )
+
+
+def status_order(topic: Topic, facts: CaseFacts) -> list[str]:
+    """Why the answer must first say which provision, which insurance status governs (task 26d),
+    as fixed codes: `several_statuses` (known yes), `status_changed` (the first and the last status
+    known and different), `first_before_transition` (the first insurance date known and before the
+    template's `status_transition`). Empty: no such order is imposed."""
+    reasons = []
+    if _status_state(topic, facts, "several_statuses") == SEVERAL_YES:
+        reasons.append("several_statuses")
+    first = _status_state(topic, facts, "first_status")
+    last = _status_state(topic, facts, "last_status")
+    if UNKNOWN not in (first, last) and first != last:
+        reasons.append("status_changed")
+    date_fact = topic.status_fact("first_date")
+    if date_fact is not None and topic.status_transition is not None:
+        given = next((f for f in facts.facts if f.key == date_fact.key), None)
+        day = parse_date(given.value) if given and given.value else None
+        if day is not None and day < topic.status_transition:
+            reasons.append("first_before_transition")
+    return reasons
 
 
 def critical_unknown(topic: Topic, facts: CaseFacts) -> list[str]:
@@ -512,11 +580,14 @@ def apply_answers(
         if question is not None and tf is not None:
             updated[tf.key] = _answered_fact(tf, question, answer, today or today_tr())
     merged = [updated[f.key] for f in facts.facts]
-    return facts.model_copy(
-        update={
-            "facts": merged,
-            "event_date": event_date_of(topic, merged)
-            if topic.event_date_fact
-            else facts.event_date,
-        }
+    return with_status_history(
+        topic,
+        facts.model_copy(
+            update={
+                "facts": merged,
+                "event_date": event_date_of(topic, merged)
+                if topic.event_date_fact
+                else facts.event_date,
+            }
+        ),
     )
