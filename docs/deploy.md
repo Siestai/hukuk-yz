@@ -161,6 +161,14 @@ kayıtları için okunur, kaldırılması ayrı küçük iş).
    `GET /journal-scans/latest/summary` ile okunur. Dokploy'daki iş kaydı (kimlikler repoya
    yazılmaz) ve canlıdaki ilk `--dry-run` çıktısı PR'a / deploy notuna eklenir.
 
+9. **Aranabilirlik kontrolü** (Görev 27a): her yükleyici / backfill koşusundan sonra (karar,
+   genelge, mevzuat, `chunks`, `rescore`) ve şüphe olduğunda elle, `app` konteynerinde
+   `python -m app.loaders.chunks --check-searchable` çalıştırılır; fark çıkarsa
+   `--check-searchable --fix` ile düzeltilir. Neden: `chunk.band` yazma anındaki işlem
+   görüntüsünden hesaplanır. Kaynak kilidi almayan bir karar yeniden yüklemesi aynı kaynağın
+   onay / yeniden açma işlemiyle yarışırsa eski extraction'ın chunk'ları bandlı, yani
+   aranabilir kalabilir (md. 25). Eşzamanlı yükleme zaten desteklenmez; kontrol bunu yakalar.
+
 ## Dosya deposu: yedek ve risk
 
 Yüklenen ve aktarılan tüm dosyalar `filestore` Docker volume'ündedir. **Tek kopya sunucu

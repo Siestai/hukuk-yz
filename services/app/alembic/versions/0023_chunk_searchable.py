@@ -98,12 +98,12 @@ def _build_hnsw(name: str, where: str) -> None:
     # Serial: a parallel HNSW build puts the graph in a shared memory segment as large as
     # `maintenance_work_mem`, more than a container's default /dev/shm (64 MB) holds ("could not
     # resize shared memory segment"). Alembic cannot express the operator class: raw SQL (0014).
+    # SET LOCAL ends with the migration's transaction.
     op.execute("SET LOCAL max_parallel_maintenance_workers = 0")
     op.execute(
         f"CREATE INDEX {name} ON chunk USING hnsw (embedding vector_cosine_ops) "
         f"WITH (m = 16, ef_construction = 64) {where}"
     )
-    op.execute("RESET max_parallel_maintenance_workers")
 
 
 def upgrade() -> None:

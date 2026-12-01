@@ -212,7 +212,7 @@ async def test_unreviewed_articles_are_searched_by_band_and_never_when_rejected(
     assert await articles() == {"4857 m.18": ("approved", None)}
 
 
-async def test_a_superseded_or_rejected_extraction_is_not_searched_even_if_its_chunks_are_left(
+async def test_a_superseded_or_rejected_extraction_is_not_searched_once_the_bands_are_refreshed(
     client: httpx.AsyncClient,
     headers: dict[str, str],
     kb_factory: Factory,

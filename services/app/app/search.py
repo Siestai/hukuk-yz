@@ -228,7 +228,10 @@ async def _vector_ranking(
     # in the same ORDER BY it sorts the whole table), and `relaxed_order` may return the rows
     # slightly out of order. `embedding IS NOT NULL` with the `searchable` of `conditions` is
     # the predicate of the partial index, so the planner may use it (task 27a). A small
-    # category is scanned exactly instead (the planner's choice: cheaper, and exact).
+    # category is scanned exactly instead (the planner's choice: cheaper, and exact). Without the
+    # id inside, rows tied exactly in distance at the LIMIT boundary may be cut differently from
+    # run to run; accepted (measured on the task 27a bench: with `id` added, the decision query
+    # left the index for a parallel seq scan, 0.56 s -> 2.19 s).
     nearest = (
         select(Chunk.id, distance.label("distance"))
         .join(Source, Source.id == Chunk.source_id)

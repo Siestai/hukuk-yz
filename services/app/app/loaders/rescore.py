@@ -80,7 +80,8 @@ async def rescore(
                     )
                     changed.append(source_id)
             if not dry_run:
-                # the chunks carry the band (task 27a)
+                # the chunks carry the band (task 27a); decision_scope() covers every decision
+                # source each batch: wasteful, fine at ~6k.
                 if changed:
                     await refresh_bands(session, Chunk.source_id.in_(changed), decision_scope())
                 await session.commit()

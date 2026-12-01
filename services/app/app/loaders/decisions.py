@@ -291,6 +291,7 @@ async def write_batch(
     # search until the index is rebuilt (task 27a).
     reloaded = [old.source_id for p in items if (old := existing.get(p.sha256))]
     if reloaded:
+        # decision_scope() covers every decision source each batch: wasteful, fine at ~6k.
         await refresh_bands(session, Chunk.source_id.in_(reloaded), decision_scope())
 
 

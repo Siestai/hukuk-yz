@@ -90,7 +90,13 @@ async def refresh_bands(
     session: AsyncSession, where: ColumnElement[bool], scope: Scope = EVERYTHING
 ) -> int:
     """Set `band` of the chunks selected by `where` from the reference (`scope` must cover their
-    kinds); only rows that change are written. Returns how many changed; the caller commits."""
+    kinds); only rows that change are written. Returns how many changed; the caller commits.
+
+    The band is computed from this transaction's snapshot (the old filter ran at query time and
+    fixed itself). A decision reload in `write_batch` (no source lock) racing an approve or
+    reopen of the same source can leave the older extraction's chunks with a band, i.e.
+    searchable (md. 25). Concurrent loads are unsupported; `python -m app.loaders.chunks
+    --check-searchable` after every loader run catches it (docs/deploy.md)."""
     expected = _expected_band(scope).subquery()
     is_waiting = and_(Chunk.parent_kind == EXTRACTION, Chunk.parent_id.in_(select(expected.c.id)))
     cleared = await session.execute(
