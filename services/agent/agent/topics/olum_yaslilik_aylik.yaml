@@ -7,13 +7,24 @@
 # döneminde 28.11 kuralı geçerli). Okunamayan kaynaklar (K1, güven bandı low) için bant bu tarihte
 # yeniden bakılmadı: Geçici m.4, Geçici m.7, Geçici m.9; bu nedenle must_read ve basis listesinde
 # yer almazlar.
+# Görev 26c (dallar, S2 ve 26a denetimi): talep_turu dal olgusudur. Soru bloğu vardır ama olgu
+# kritik olmadığından açıklama sorusu olarak sorulmaz; giriş adımı ya da seçeneğin takma adı seçer.
+# Takma adlar istenen hakkı adlandırır: "emekliydi" ölen kişiyi anlatır, yaşlılık dalını seçmez
+# (emeklili-, emekli ol-, emekli aylığı); ölüm dalı genel ölüm sözcüklerini taşır (öldü, vefat),
+# ölen emekliyse iki seçenek çakışır ve olgu bilinmiyor kalır. Ölüm kaynakları (m.32, m.34,
+# m.36, 2018/38 K2-B4 ve K4-B6) yalnız ölüm aylığı ve ölüm toptan ödemesi dallarında; yaşlılık
+# dalında birden fazla sigortalılık halinde aylığın bağlanacağı statüyü belirleyen 5510 Geçici m.2 (medium), 2018/38 K3-2 ve K3-2.3
+# (high) zorunlu; kıdem yazısı dalında 1475 m.14, 5510 m.104 ve 2018/38 K2-B3-7. 5510 m.38 (ilk
+# sigortalılık tarihi) bütün dallarda ortak. Olay tarihi olgusunun etiketi dala göre yanıltmasın
+# diye "Olay tarihi" oldu; soru metni ölüm ve başvuru tarihini ayrı anar.
 id: olum_yaslilik_aylik
 domain: sosyal_guvenlik
 title: Ölüm ve yaşlılık sigortası (aylık, toptan ödeme, kıdem yazısı)
 description: >-
   5510 sayılı Kanuna göre ölüm aylığı ve ölüm toptan ödemesi (m.32, m.34, m.36), hak sahiplerinin
   şartları (ana-baba gelir tespiti), yaşlılık aylığı şartlarının ilk sigortalılık tarihine göre
-  belirlenmesi (2018/38 K2-B3-2.1, 5510 Geçici m.6) ve emeklilik için yaş dışındaki şartları
+  belirlenmesi (2018/38 K2-B3-2.1, 5510 Geçici m.6), birden fazla sigortalılık haline tabi olanlarda
+  aylığın bağlanacağı sigortalılık hali (5510 Geçici m.2, 2018/38 K3-2) ve emeklilik için yaş dışındaki şartları
   tamamlayarak ayrılan işçinin kıdem tazminatına esas yazısı (1475 m.14/1-5, 2018/38 K2-B3-7).
 facts:
   - key: sigortalilik_hali
@@ -56,9 +67,11 @@ facts:
         - {ref: "2018/38 m.K2-B3-2.1", category: admin_act}
         - {ref: "5510 m.36/1", category: statute}
   - key: olay_tarihi
-    label: Ölüm tarihi veya Kuruma başvuru tarihi
+    label: Olay tarihi
     question:
-      text: Sigortalının ölüm tarihi ya da aylık / yazı için Kuruma başvuru tarihi nedir?
+      text: >-
+        Ölüm aylığı veya ölüm toptan ödemesinde sigortalının ölüm tarihi, yaşlılık aylığı veya
+        kıdem tazminatına esas yazıda Kuruma başvuru tarihi nedir?
       why: >-
         2008/Ekim ay başından önce ölen 4/1-(a) ve 4/1-(b) sigortalılarının hak sahiplerine
         gelir veya aylık bağlanmasında, sigortalıya ilişkin koşullar ölüm tarihindeki Kanun
@@ -77,10 +90,18 @@ facts:
         vermektedir (2018/38 m.K2-B3-7).
       kind: choice
       options:
-        - {value: olum_ayligi, label: Ölüm aylığı}
-        - {value: olum_toptan_odemesi, label: Ölüm toptan ödemesi}
-        - {value: yaslilik_ayligi, label: Yaşlılık aylığı}
-        - {value: kidem_yazisi, label: Kıdem tazminatına esas yazı (yaş dışındaki şartlar)}
+        - value: olum_ayligi
+          label: Ölüm aylığı
+          aliases: [ölüm aylığ, dul aylığ, yetim aylığ, öldü, ölen, ölmüş, ölümü, vefat, hayatını kaybet]
+        - value: olum_toptan_odemesi
+          label: Ölüm toptan ödemesi
+          aliases: [toptan ödeme]
+        - value: yaslilik_ayligi
+          label: Yaşlılık aylığı
+          aliases: [yaşlılık aylığ, emeklili, emekli ol, emekli aylığ]
+        - value: kidem_yazisi
+          label: Kıdem tazminatına esas yazı (yaş dışındaki şartlar)
+          aliases: [kıdem tazminat, yaş dışı, yaşlar dışı]
       basis:
         - {ref: "5510 m.32/1", category: statute}
         - {ref: "2018/38 m.K2-B3-7", category: admin_act}
@@ -116,27 +137,55 @@ facts:
         - {ref: "5510 m.36/1", category: statute}
 event_date_fact: olay_tarihi
 must_read:
-  - {ref: "5510 m.28", category: statute}
-  - {ref: "5510 m.32", category: statute}
-  - {ref: "5510 m.34", category: statute}
-  - {ref: "5510 m.36", category: statute}
-  - {ref: "5510 m.38", category: statute}
-  - {ref: "5510 m.104", category: statute}
-  - {ref: "5510 m.Geçici 6", category: statute}
-  - {ref: "1475 m.14", category: statute}
-  - {ref: "2018/38 m.K4-B6-1.2", category: admin_act}
-  - {ref: "2018/38 m.K2-B4-2.2.3", category: admin_act}
-  - {ref: "2018/38 m.K2-B4-2.2.4", category: admin_act}
-  - {ref: "2018/38 m.K2-B3-2.1.2.1", category: admin_act}
-  - {ref: "2018/38 m.K2-B3-2.1.3", category: admin_act}
-  - {ref: "2018/38 m.K2-B3-7", category: admin_act}
+  - {ref: "5510 m.38", category: statute, common: true}
+  - {ref: "5510 m.28", category: statute, when: {talep_turu: [yaslilik_ayligi, kidem_yazisi, unknown]}}
+  - ref: "5510 m.Geçici 6"
+    category: statute
+    when: {talep_turu: [yaslilik_ayligi, kidem_yazisi, unknown]}
+  - {ref: "5510 m.Geçici 2", category: statute, when: {talep_turu: [yaslilik_ayligi, unknown]}}
+  - ref: "2018/38 m.K2-B3-2.1.2.1"
+    category: admin_act
+    when: {talep_turu: [yaslilik_ayligi, kidem_yazisi, unknown]}
+  - ref: "2018/38 m.K2-B3-2.1.3"
+    category: admin_act
+    when: {talep_turu: [yaslilik_ayligi, kidem_yazisi, unknown]}
+  - {ref: "2018/38 m.K3-2", category: admin_act, when: {talep_turu: [yaslilik_ayligi, unknown]}}
+  - {ref: "2018/38 m.K3-2.3", category: admin_act, when: {talep_turu: [yaslilik_ayligi, unknown]}}
+  - {ref: "5510 m.104", category: statute, when: {talep_turu: [kidem_yazisi, unknown]}}
+  - {ref: "1475 m.14", category: statute, when: {talep_turu: [kidem_yazisi, unknown]}}
+  - {ref: "2018/38 m.K2-B3-7", category: admin_act, when: {talep_turu: [kidem_yazisi, unknown]}}
+  - ref: "5510 m.32"
+    category: statute
+    when: {talep_turu: [olum_ayligi, olum_toptan_odemesi, unknown]}
+  - ref: "5510 m.34"
+    category: statute
+    when: {talep_turu: [olum_ayligi, olum_toptan_odemesi, unknown]}
+  - ref: "5510 m.36"
+    category: statute
+    when: {talep_turu: [olum_ayligi, olum_toptan_odemesi, unknown]}
+  - ref: "2018/38 m.K2-B4-2.2.3"
+    category: admin_act
+    when: {talep_turu: [olum_ayligi, olum_toptan_odemesi, unknown]}
+  - ref: "2018/38 m.K2-B4-2.2.4"
+    category: admin_act
+    when: {talep_turu: [olum_ayligi, olum_toptan_odemesi, unknown]}
+  - {ref: "2018/38 m.K4-B6-1.2", category: admin_act, when: {talep_turu: [olum_toptan_odemesi, unknown]}}
 not_read:
-  - {ref: "5510 m.37", reason: "Şablon metninde liste devamı olarak geçer (yalın m.N, kanun numarası cümledeki önceki künyeden), zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
+  - ref: "5510 m.37"
+    reason: >-
+      26c: tuzak notu m.37'yi ölüm toptan ödemesiyle (m.36) karıştırmamak için anar; evlenme ve
+      cenaze ödeneği bu şablonun sorduğu haklardan değildir, okunmaz.
 queries:
-  - ölüm toptan ödemesi hak sahiplerine 34 üncü madde hükümleri dikkate alınarak
-  - ana ve baba her türlü kazanç ve irattan elde ettiği gelir asgari ücretin net tutarından az gelir tespiti
-  - yaşlılık aylığı 30/4/2008 sonrasında sigortalı olanlar 7200 gün 5400 gün kademeli geçiş
-  - kıdem tazminatına esas yazı yaş dışındaki sigortalılık süresi ve prim ödeme gün sayısı
+  - text: ölüm toptan ödemesi hak sahiplerine 34 üncü madde hükümleri dikkate alınarak
+    when: {talep_turu: [olum_toptan_odemesi, unknown]}
+  - text: ana ve baba her türlü kazanç ve irattan elde ettiği gelir asgari ücretin net tutarından az gelir tespiti
+    when: {talep_turu: [olum_ayligi, olum_toptan_odemesi, unknown]}
+  - text: yaşlılık aylığı 30/4/2008 sonrasında sigortalı olanlar 7200 gün 5400 gün kademeli geçiş
+    when: {talep_turu: [yaslilik_ayligi, kidem_yazisi, unknown]}
+  - text: birden fazla sigortalılık haline tabi olanlarda son yedi yıllık fiili hizmet süresinde fazla olan sigortalılık hali
+    when: {talep_turu: [yaslilik_ayligi, unknown]}
+  - text: kıdem tazminatına esas yazı yaş dışındaki sigortalılık süresi ve prim ödeme gün sayısı
+    when: {talep_turu: [kidem_yazisi, unknown]}
 traps:
   - Ölüm toptan ödemesi 5510 m.36'dadır; m.37 evlenme ve cenaze ödeneğini düzenler.
   - Ölüm toptan ödemesinde ölüm aylığında aranan hak sahipliği şartları aynen aranır; şartları taşımayan hak sahibine toptan ödeme yapılmaz (2018/38 K4-B6-1.2).

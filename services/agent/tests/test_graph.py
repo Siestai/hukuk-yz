@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from agent_fakes import (
+    INTAKE_SB001,
     INTAKE_SB016,
     M18_1,
     M18_4,
@@ -28,6 +29,7 @@ from agent_fakes import (
     unique_thread,
 )
 from langgraph.checkpoint.memory import InMemorySaver
+from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent.api import Graph, RunRequest
 from agent.graph import build_graph
@@ -506,7 +508,8 @@ async def test_the_models_are_called_in_the_order_of_the_graph() -> None:
     await turn(graph, ask(thread))
     await turn(graph, answer_all(thread))
 
-    assert [k for k, _ in script.calls] == ["intake", "holding", "draft"]
+    # The ask guard (task 26c) reads the message before the questions are asked.
+    assert [k for k, _ in script.calls] == ["intake", "ask_guard", "holding", "draft"]
 
 
 async def test_truncated_required_text_constrains_the_answer_and_cannot_support_a_quote(
@@ -873,7 +876,7 @@ async def test_inapplicable_holdings_skip_strong_model_and_use_existing_fallback
         assert not script.of("draft")
     elif all(r == "not_applicable" for r in results):
         # A thin draft is corrected once (task 25d); the correction says the same.
-        assert [k for k, _ in script.calls] == ["intake", "holding", "holding"]
+        assert [k for k, _ in script.calls] == ["intake", "ask_guard", "holding", "holding"]
         answer = only(events, AnswerEvent).answer
         assert Answer.model_validate(answer.model_dump()) == answer
         assert answer.headline == "Doğrulanmış kaynakla cevap verilemedi."
@@ -939,7 +942,8 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     monkeypatch.setattr(socket, "getaddrinfo", no_socket)
     if private_retries_zero:
         monkeypatch.setattr("agent.llm.RETRIES", 0)
-    expected_calls = 4 if complete else 3 if private_retries_zero else 5
+    # One more call than the draft needs: the ask guard (task 26c) before the questions.
+    expected_calls = 5 if complete else 4 if private_retries_zero else 6
     recording = recorded_holding()
     holding = recording["holding"]
     # The incomplete draft is deliberately definite despite unresolved facts.
@@ -947,7 +951,7 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     bad_draft = (
         draft(headline="Belirsizlik bulunuyor.") if complete else draft("definite", missing=False)
     )
-    outputs = [recording["intake"], holding, bad_draft, bad_draft, bad_draft]
+    outputs = [recording["intake"], {"answers": []}, holding, bad_draft, bad_draft, bad_draft]
     requests: list[dict] = []  # type: ignore[type-arg]
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -958,10 +962,10 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
         assert index < expected_calls, "unexpected model retry"
         tool_name = body["tools"][0]["function"]["name"]
         output = outputs[index]
-        if complete and index == 3:
+        if complete and index == 4:
             assert "Yasak biçimler" in body["messages"][-1]["content"]
             output = {**output, "headline": "Belirsizlik bulunmaktadır."}
-        if index >= 2:
+        if index >= 3:
             schema = body["tools"][0]["function"]["parameters"]
             required = schema["$defs"]["CriticalMissingInfo"]["required"]
             assert set(required) == {
@@ -1054,12 +1058,13 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
         assert not any(isinstance(e, ErrorEvent) for e in events)
         assert answer.headline == "Doğrulanmış kaynakla cevap verilemedi."
         assert state["gate"]["fallback"] and state["gate"]["attempts"] == 1
-        schema = requests[2]["tools"][0]["function"]["parameters"]
+        # requests[1] is the ask guard (task 26c); [2] the holding map; [3] the draft.
+        schema = requests[3]["tools"][0]["function"]["parameters"]
         missing = schema["$defs"]["RequestMissingDraft"]["properties"]["fact_key"]
         assert any("bildirim_tarihi" in branch.get("enum", []) for branch in missing["anyOf"])
         assert len(state["rows"]) == 3
         assert all(r["result"] == "unknown" for r in state["rows"])
-        prompt = requests[2]["messages"][-1]["content"]
+        prompt = requests[3]["messages"][-1]["content"]
         for candidate in holding["rows"]:
             assert candidate["condition_quote"] in prompt
             formal = candidate["fact_value"].replace("bilinmiyor", "bilinmemektedir")
@@ -1804,8 +1809,9 @@ async def test_a_free_search_adds_at_most_fifteen_sources_after_the_required_one
 
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
     assert len(kb.grouped_calls) > 1
+    # Twice the statutes it reads (task 26c): the field's own laws are read first.
     assert all(
-        c["quotas"] == {"statute": 3, "admin_act": 3, "decision": 2} for c in kb.grouped_calls
+        c["quotas"] == {"statute": 6, "admin_act": 3, "decision": 2} for c in kb.grouped_calls
     )
     # Task 26b: a labour template searches labour-law decisions.
     assert all(c["domain"] == "is_hukuku" for c in kb.grouped_calls)
@@ -2008,3 +2014,244 @@ async def test_the_holding_input_is_budgeted_and_the_cut_is_traced(
     assert holding["sources_shown"] == 2 + 5
     assert len(holding["cut"]) == 5
     assert all(c["ref"] and c["after"] < c["before"] for c in holding["cut"])
+
+
+# Task 26c: the legal-language queries, the field's statutes first, the ask guard.
+
+
+class _FieldKb(FakeKb):
+    """A free search whose statutes rank another field's laws first: four 5510 articles, then two
+    4857 ones, new for every query; no other type."""
+
+    async def search_grouped(
+        self,
+        q: str,
+        *,
+        quotas: Mapping[CitationCategory, int],
+        as_of: date | None = None,
+        domain: Domain | None = None,
+    ) -> list[KbHit]:
+        self.grouped_calls.append({"q": q, "quotas": dict(quotas), "domain": domain})
+        n = len(self.grouped_calls)
+        refs = [f"5510 m.{n}0{i}" for i in range(4)] + [f"4857 m.{n}9{i}" for i in range(2)]
+        return [hit(f"fld-{r}", r, r, f"metin {r}") for r in refs][: quotas.get("statute", 0)]
+
+
+def _free_statutes(state: dict[str, Any]) -> list[str]:
+    return [s["ref"] for s in state["read"] if s["source_id"].startswith("fld-")]
+
+
+async def test_the_statutes_of_the_question_s_field_are_read_first_within_the_same_budget(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    from agent.nodes import FREE_PER_CATEGORY
+
+    caplog.set_level(logging.INFO)
+    kb = _FieldKb()
+    graph = make_graph(Script(), kb)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert all(c["quotas"]["statute"] == 6 for c in kb.grouped_calls)
+    free = _free_statutes(state)
+    # Per query three statutes are read, the two labour-law articles first, then the best other;
+    # five in all, as before (FREE_PER_CATEGORY).
+    assert len(free) == FREE_PER_CATEGORY
+    assert free[:3] == ["4857 m.190", "4857 m.191", "5510 m.100"]
+    assert free[3:] == ["4857 m.290", "4857 m.291"]
+    out = _node_outputs(caplog)["node retrieve"]["queries"]
+    # The trace shows what each search returned, before the cut.
+    assert out[0]["query"] == "question"
+    assert out[0]["statute"][:4] == ["5510 m.100", "5510 m.101", "5510 m.102", "5510 m.103"]
+
+
+async def test_a_mixed_field_gives_no_statute_priority() -> None:
+    kb = _FieldKb()
+    intake = {"topic": "ucret_turu", "title": "Ücret şekli", "facts": []}
+    graph = make_graph(Script(intake=intake), kb)
+    thread = unique_thread()
+    await turn(graph, RunRequest(thread_id=thread, text="Ücretim günlük, ne değişir?"))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert all(c["quotas"]["statute"] == 3 for c in kb.grouped_calls)
+    assert _free_statutes(state)[:3] == ["5510 m.100", "5510 m.101", "5510 m.102"]
+
+
+async def test_the_model_queries_are_at_most_two_extra_searches_after_the_question(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    queries = [
+        "iş güvencesi otuz işçi altı aylık kıdem belirsiz süreli",
+        "geçerli nedenle fesih savunma",
+        "üçüncü sorgu kesilir",
+    ]
+    kb = FakeKb()
+    graph = make_graph(Script(intake={**INTAKE_SB001, "search_queries": queries}), kb)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    template = 2  # the queries of ise_iade
+    searched = [c["q"] for c in kb.grouped_calls]
+    assert searched[:3] == [ask(thread).text, *queries[:2]]
+    assert len(searched) == 1 + 2 + template
+    out = _node_outputs(caplog)
+    assert out["node intake"]["search_queries"] == queries[:2]
+    assert out["node plan"]["model_queries"] == 2
+    assert [q["query"] for q in out["node retrieve"]["queries"]] == [
+        "question",
+        "model:1",
+        "model:2",
+        "template:1",
+        "template:2",
+    ]
+    assert set(out["node retrieve"]["queries"][0]) == {"query", "statute", "admin_act", "decision"}
+
+
+QUESTION_45 = "İşyerimizde 45 işçi çalışıyor, 5 ay kıdemi olan işçiyi çıkardık. İşe iade olur mu?"
+
+
+async def test_the_ask_guard_fills_a_stated_fact_and_asks_only_what_is_still_missing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    guard = {
+        "answers": [
+            {"key": "isci_sayisi", "status": "stated", "value": "gte_30", "quote": "45 işçi"},
+            {"key": "sozlesme_turu", "status": "stated", "value": "belirsiz", "quote": "yok"},
+            {"key": "yer_alti", "status": "not_stated"},
+        ]
+    }
+    script = Script(ask_guard=guard)
+    graph = make_graph(script)
+    thread = unique_thread()
+
+    events = await turn(graph, RunRequest(thread_id=thread, text=QUESTION_45))
+
+    asked = {q.fact_key for q in only(events, ClarificationEvent).clarification.questions}
+    assert "isci_sayisi" not in asked
+    assert {"sozlesme_turu", "yer_alti", "bildirim_tarihi"} <= asked
+    prompt = script.of("ask_guard")[0]
+    assert QUESTION_45 in prompt and "İşyerinde kaç işçi çalışmaktadır?" in prompt
+    trace = _node_outputs(caplog)["node intake"]["ask_guard"]
+    assert trace["checked"] == [
+        "isci_sayisi",
+        "sozlesme_turu",
+        "bildirim_tarihi",
+        "onceki_donem",
+        "yer_alti",
+        "kisaltma",
+    ]
+    # The user's words stay out of the trace (KVKK md.31): key, value and the quote's length.
+    assert trace["filled"] == [{"key": "isci_sayisi", "value": "30 veya fazla", "quote_chars": 7}]
+    assert "45 işçi" not in json.dumps(trace, ensure_ascii=False)
+    assert trace["rejected"] == [{"key": "sozlesme_turu", "reason": "quote_not_in_message"}]
+    assert "isci_sayisi" not in _node_outputs(caplog)["node intake"]["unknown_critical"]
+
+
+async def test_when_the_ask_guard_finds_every_fact_the_turn_goes_on_without_a_question() -> None:
+    guard = {
+        "answers": [
+            {"key": "statu", "status": "stated", "value": "a", "quote": "4/a sigortalıyım"},
+            {
+                "key": "olay_tarihi",
+                "status": "stated",
+                "value": "2026-10-03",
+                "quote": "3.10.2026 tarihinde iş kazası geçirdim",
+            },
+        ]
+    }
+    intake = {"topic": "genel", "title": "İş kazası", "facts": []}
+    script = Script(intake=intake, ask_guard=guard)
+    graph = make_graph(script)
+    thread = unique_thread()
+
+    events = await turn(
+        graph,
+        RunRequest(
+            thread_id=thread,
+            text="4/a sigortalıyım, 3.10.2026 tarihinde iş kazası geçirdim, haklarım nelerdir?",
+        ),
+    )
+
+    assert not any(isinstance(e, ClarificationEvent) for e in events)
+    assert isinstance(only(events, DoneEvent), DoneEvent)
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert state["facts"]["event_date"] == "2026-10-03"
+    assert state["plan"]["as_of"] == "2026-10-03"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        UnexpectedModelBehavior("bozuk cevap"),
+        # A network error the provider did not wrap fails open too.
+        ConnectionResetError("bağlantı koptu"),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+async def test_a_failed_ask_guard_asks_the_questions_as_before(
+    caplog: pytest.LogCaptureFixture, error: Exception
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    script = Script(ask_guard_error=error)
+    graph = make_graph(script)
+    thread = unique_thread()
+
+    events = await turn(graph, ask(thread))
+
+    questions = only(events, ClarificationEvent).clarification.questions
+    assert [q.fact_key for q in questions] == [
+        "isci_sayisi",
+        "sozlesme_turu",
+        "bildirim_tarihi",
+        "onceki_donem",
+        "yer_alti",
+        "kisaltma",
+    ]
+    assert _node_outputs(caplog)["node intake"]["ask_guard"]["error"] == type(error).__name__
+
+
+async def test_the_ask_guard_is_not_called_on_a_bilgi_turn_or_with_nothing_to_ask() -> None:
+    bilgi = Script(intake={**INTAKE_SB001, "question_type": "bilgi", "facts": []})
+    await turn(
+        make_graph(bilgi),
+        RunRequest(thread_id=unique_thread(), text="İşe iade davasının koşulları nelerdir?"),
+    )
+    assert "ask_guard" not in [k for k, _ in bilgi.calls]
+
+    # A case with no critical fact unknown: nothing would be asked, nothing is checked.
+    nothing = Script(intake={"topic": "ucret_turu", "title": "Ücret şekli", "facts": []})
+    await turn(
+        make_graph(nothing),
+        RunRequest(thread_id=unique_thread(), text="Ücretim günlük, bana ne değişir?"),
+    )
+    assert [k for k, _ in nothing.calls][:2] == ["intake", "holding"]
+
+
+async def test_the_model_queries_leave_the_read_budget_as_it_was() -> None:
+    from agent.nodes import FREE_SEARCH_SOURCES, TOTAL_READ_CAP
+
+    kb = _GroupedKb()
+    intake = {**INTAKE_SB001, "search_queries": ["birinci hukuk dili", "ikinci hukuk dili"]}
+    graph = make_graph(Script(intake=intake), kb)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert len(kb.grouped_calls) == 1 + 2 + 2
+    free = [s for s in state["read"] if s["source_id"].startswith("grp-")]
+    assert len(free) == FREE_SEARCH_SOURCES == 15
+    assert len(state["read"]) <= TOTAL_READ_CAP

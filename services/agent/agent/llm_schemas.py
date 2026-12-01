@@ -41,6 +41,22 @@ class IntakeFact(LlmModel):
     status: FactStatus
 
 
+# The legal-language search queries of the intake (task 26c): at most two, each cut to 25 words.
+MAX_SEARCH_QUERIES = 2
+MAX_QUERY_WORDS = 25
+
+
+def _search_queries(value: Any) -> Any:
+    """Queries past the limits are cut, not refused: a turn does not fail on a long query. An empty
+    one drops; the first `MAX_SEARCH_QUERIES` stay, each cut to `MAX_QUERY_WORDS` words."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return value
+    queries = [" ".join(q.split()[:MAX_QUERY_WORDS]) for q in value if isinstance(q, str)]
+    return [q for q in queries if q][:MAX_SEARCH_QUERIES]
+
+
 class IntakeOutput(LlmModel):
     topic: str
     title: str
@@ -51,6 +67,25 @@ class IntakeOutput(LlmModel):
     # The field of law; it counts only for the general template, which has none of its own.
     domain: LawDomain | None = None
     facts: list[IntakeFact]
+    # The question rewritten in the language of the statutes and genelges, searched after the
+    # question itself (task 26c); none when the question already speaks that language.
+    search_queries: Annotated[
+        list[str], BeforeValidator(_search_queries), Field(max_length=MAX_SEARCH_QUERIES)
+    ] = []
+
+
+class GuardFact(LlmModel):
+    """What the ask guard read of one fact about to be asked (task 26c): `not_stated`, or the
+    value and the exact words of the message that state it."""
+
+    key: str
+    status: Literal["stated", "not_stated"]
+    value: str | None = None
+    quote: str | None = None
+
+
+class AskGuardOutput(LlmModel):
+    answers: list[GuardFact]
 
 
 class RowDraft(LlmModel):

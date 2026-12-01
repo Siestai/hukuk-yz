@@ -6,6 +6,11 @@
 # Karar tablosu boş olduğundan Yargıtay künyesi dayanak yapılmadı.
 # Görev 19 B2: ücret ve çalışma saati olguları degisiklik_konusu'na bağlı sorulur (asked_when;
 # degisiklik_konusu sorulmaz, giriş adımı seçer); bilinmiyorsa iki dalın olguları da sorulur.
+# Görev 26c (dal kuralı): kaynak ve sorgular dala bağlandı. 4857 m.22 ve genel sorgu ortak;
+# m.62 ve ücret sorgusu ücret dalında; m.63, m.67, m.68 ve saat sorgusu çalışma saati dalında;
+# 6356 m.36 TİS'e dayanan ücret ve çalışma saati dallarında (tis_var_mi, calisma_saati_kaynagi).
+# Ücret dalının takma adları düşürmeyi adlandırır ("ücret düş-", "maaş indir-"): yalın "ücret" ya
+# da "maaş" kişinin durumunu anlatır ("asgari ücretle çalışıyorum") ve dal seçmez.
 id: calisma_kosulu_degisikligi
 domain: is_hukuku
 title: Çalışma koşullarında değişiklik
@@ -17,8 +22,14 @@ facts:
   - key: degisiklik_konusu
     label: Değiştirilen çalışma koşulu
     options:
-      - {value: ucret, label: "Ücret, prim, ikramiye veya sosyal yardım"}
-      - {value: calisma_saati, label: Çalışma saatleri veya ara dinlenmesi}
+      - value: ucret
+        label: "Ücret, prim, ikramiye veya sosyal yardım"
+        aliases: [ücret düş, ücretim düş, ücretimi düş, ücreti düş, ücretin düş, ücret indir, ücretim indir,
+          ücretimi indir, ücreti indir, maaş düş, maaşım düş, maaşımı düş, maaşı düş, maaşın düş, maaş indir,
+          maaşım indir, maaşımı indir, maaşı indir, prim, ikramiye, sosyal yardım]
+      - value: calisma_saati
+        label: Çalışma saatleri veya ara dinlenmesi
+        aliases: [çalışma saat, mesai saat, vardiya, ara dinlenme]
       - {value: diger, label: Başka bir çalışma koşulu}
   - key: degisiklik_tarihi
     label: Değişikliğin tarihi
@@ -167,16 +178,19 @@ facts:
         - {ref: "4857 m.68", category: statute}
 event_date_fact: degisiklik_tarihi
 must_read:
-  - {ref: "4857 m.22", category: statute}
-  - {ref: "4857 m.62", category: statute}
-  - {ref: "4857 m.63", category: statute}
-  - {ref: "4857 m.67", category: statute}
-  - {ref: "4857 m.68", category: statute}
-  - {ref: "6356 m.36", category: statute}
+  - {ref: "4857 m.22", category: statute, common: true}
+  - {ref: "4857 m.62", category: statute, when: {degisiklik_konusu: [ucret, unknown]}}
+  - {ref: "4857 m.63", category: statute, when: {degisiklik_konusu: [calisma_saati, unknown]}}
+  - {ref: "4857 m.67", category: statute, when: {degisiklik_konusu: [calisma_saati, unknown]}}
+  - {ref: "4857 m.68", category: statute, when: {degisiklik_konusu: [calisma_saati, unknown]}}
+  - {ref: "6356 m.36", category: statute, when: {degisiklik_konusu: [ucret, calisma_saati, unknown]}}
 queries:
-  - çalışma koşullarında esaslı değişiklik yazılı bildirim altı işgünü içinde yazılı kabul
-  - ücretin düşürülmesi esaslı değişiklik işçinin yazılı onayı
-  - çalışma saatlerinin değiştirilmesi başlama ve bitiş saatleri esaslı değişiklik
+  - text: çalışma koşullarında esaslı değişiklik yazılı bildirim altı işgünü içinde yazılı kabul
+    common: true
+  - text: ücretin düşürülmesi esaslı değişiklik işçinin yazılı onayı
+    when: {degisiklik_konusu: [ucret, unknown]}
+  - text: çalışma saatlerinin değiştirilmesi başlama ve bitiş saatleri esaslı değişiklik
+    when: {degisiklik_konusu: [calisma_saati, unknown]}
 traps:
   - Yazılı bildirim ile altı işgünü içinde yazılı kabul birlikte aranır; yalnız bildirim yetmez (4857 m.22/1).
   - 4857 m.22'nin iki fıkrası vardır; anlaşma yolu ve geçmişe etkisizlik m.22/2'dedir. "m.22/3" veya "m.22/4" diye atıf yapılmaz.

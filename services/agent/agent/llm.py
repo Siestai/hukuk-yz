@@ -15,6 +15,10 @@ Tier = Literal["fast", "strong"]
 RETRIES = 2
 
 
+class StopRun(Exception):
+    """An error that must stop the run (a spend cap passed), never one a node may fail open on."""
+
+
 @dataclass(frozen=True)
 class Models:
     """A model is a Pydantic AI model name ("anthropic:claude-sonnet-5-5") or a model object

@@ -34,7 +34,7 @@ from agent import llm as llm_module
 from agent.api import Graph, RunRequest, turn_events
 from agent.graph import build_graph
 from agent.kb import GROUP_CATEGORIES, Domain, HttpKbClient, KbClient, KbHit, KbMatch, Unreadable
-from agent.llm import Llm, Models, Tier, _model_name
+from agent.llm import Llm, Models, StopRun, Tier, _model_name
 from agent.llm_schemas import IntakeOutput
 from agent.nodes import Deps
 from agent.settings import KbSettings, LlmSettings
@@ -159,7 +159,7 @@ class FixtureKb:
         return next((h for h in found if h.ref == ref), Unreadable("not_found"))
 
 
-class BudgetExceeded(Exception):
+class BudgetExceeded(StopRun):
     """The spend passed the cap: no further model call."""
 
 

@@ -11,7 +11,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from agent.facts import build_facts, clarification_for, follow_up
+from agent.facts import alias_picks, build_facts, clarification_for, follow_up
 from agent.kunye import kunyes_in_text, manifest_key
 from agent.llm_schemas import IntakeFact, IntakeOutput
 from agent.topics import GENERAL, TOPICS_DIR, Topic, get_topic, load_topics, parse_date
@@ -202,7 +202,7 @@ STATED: dict[str, dict[str, str]] = {
     "SB-003": {"degisiklik_konusu": "ucret"},
     "SB-005": {},
     "SB-006": {},
-    "SB-008": {"soru_konusu": "hak", "fesih_nedeni": "askerlik"},
+    "SB-008": {"soru_konusu": "askerlik", "fesih_nedeni": "askerlik"},
     "SB-010": {},
     "SB-012": {"bildirim_konusu": "eksik_gun", "eksik_gun_kodu": "06"},
     "SB-013": {"degisiklik_konusu": "calisma_saati"},
@@ -226,9 +226,9 @@ STATED: dict[str, dict[str, str]] = {
         "talep_turu": "yaslilik_ayligi",
     },
     "IB-002": {"fiil": "isyeri_bildirgesi"},
-    "IB-003": {"soru_konusu": "hak"},
-    "IB-004": {"soru_konusu": "hak"},
-    "IB-005": {"soru_konusu": "hak"},
+    "IB-003": {"soru_konusu": "kidem_hakki"},
+    "IB-004": {"soru_konusu": "ihbar"},
+    "IB-005": {"soru_konusu": "ihbar"},
     "IB-006": {"fiil": "isyeri_bildirgesi"},
     # The amount of the notice pay ("ne kadar") rests on the wage as well: the branch is not given.
     "IB-007": {"fesih_tarihi": "10.10.2026", "fesih_nedeni": "isveren", "hizmet_suresi": "3 yıl"},
@@ -251,9 +251,10 @@ ALSO_ASKED: dict[str, set[str]] = {
     "SB-027": {"olay_tarihi"},
     # Rule questions (`expected.asks: none`, task 26a): the template still asks the facts of a
     # case; with the question type of task 26b nothing is asked. This test measures the template.
+    # In the ihbar branch the wage items too: the notice pay rests on them (4857 m.17, task 26c).
     "IB-003": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
-    "IB-004": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
-    "IB-005": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
+    "IB-004": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi", "yardim_niteligi"},
+    "IB-005": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi", "yardim_niteligi"},
     # The same for the bilgi cases whose must_ask task 26b emptied (the facts they asked are now
     # what the answer says varies): the template still asks them of a case.
     "SB-002": {"ilk_sigortalilik_tarihi"},
@@ -562,3 +563,203 @@ def test_every_template_but_the_general_one_names_its_field() -> None:
     topics = load_topics()
     assert topics[GENERAL].domain is None
     assert all(t.domain is not None for t in topics.values() if t.id != GENERAL)
+
+
+# Task 26c: the branch rule and the aliases of a branch.
+
+
+@pytest.mark.parametrize("topic_id", sorted(EXPECTED))
+def test_every_source_and_query_of_a_branched_template_names_its_branch_or_is_common(
+    topic_id: str,
+) -> None:
+    topic = get_topic(topic_id)
+    if not topic.branch_facts:
+        assert all(not r.common for r in topic.must_read)
+        return
+    items = [(r.ref, r.when, r.common) for r in topic.must_read]
+    items += [(q.text, q.when, q.common) for q in topic.queries]
+    assert [name for name, when, common in items if bool(when) == common] == []
+
+
+def test_the_branch_facts_are_the_unasked_option_facts_and_the_option_facts_a_condition_names() -> (
+    None
+):
+    assert get_topic("kidem_ihbar").branch_facts == {"soru_konusu", "fesih_nedeni"}
+    assert get_topic("olum_yaslilik_aylik").branch_facts == {"talep_turu"}
+    assert get_topic("ise_iade").branch_facts == set()
+
+
+def _branched(**item: Any) -> dict[str, Any]:
+    return {
+        "id": "t",
+        "title": "T",
+        "description": "T.",
+        "facts": [BRANCH],
+        "must_read": [{"ref": "4857 m.17", "category": "statute", "common": True}],
+        "queries": [{"text": "ortak", "common": True}],
+        **item,
+    }
+
+
+def test_a_branched_template_leaves_no_source_or_query_unlabelled() -> None:
+    assert Topic.model_validate(_branched()).queries[0].common
+    with pytest.raises(ValidationError, match="unlabelled: \\['4857 m.18'\\]"):
+        Topic.model_validate(_branched(must_read=[{"ref": "4857 m.18", "category": "statute"}]))
+    # A plain string is a valid query, but in a branched template it names no branch.
+    with pytest.raises(ValidationError, match="unlabelled: \\['düz'\\]"):
+        Topic.model_validate(_branched(queries=["düz"]))
+    with pytest.raises(ValidationError, match="in a branch \\(when\\) or in every branch"):
+        Topic.model_validate(
+            _branched(
+                queries=[{"text": "ikisi", "common": True, "when": {"dal": ["a", "unknown"]}}]
+            )
+        )
+    with pytest.raises(ValidationError, match="not an option of dal"):
+        Topic.model_validate(_branched(queries=[{"text": "yanlış", "when": {"dal": ["c"]}}]))
+
+
+def _aliased(fact: dict[str, Any]) -> Topic:
+    return Topic.model_validate(
+        {
+            "id": "t",
+            "title": "T",
+            "description": "T.",
+            "facts": [fact],
+            "queries": [{"text": "ortak", "common": True}],
+        }
+    )
+
+
+def test_aliases_are_for_the_options_of_a_branch_fact_only() -> None:
+    aliased = {
+        **BRANCH,
+        "options": [
+            {"value": "a", "label": "A", "aliases": ["ihbar"]},
+            {"value": "b", "label": "B", "aliases": ["kıdem tazminat"]},
+        ],
+    }
+    assert _aliased(aliased).facts[0].options[0].aliases == ["ihbar"]
+    shared = {
+        **aliased,
+        "options": [
+            {"value": "a", "label": "A", "aliases": ["İhbar"]},
+            {"value": "b", "label": "B", "aliases": ["ihbar"]},
+        ],
+    }
+    with pytest.raises(ValidationError, match="an alias names two options"):
+        _aliased(shared)
+    # An asked choice no condition names is not a branch.
+    asked = {**ASKED_BRANCH, "question": {**ASKED_BRANCH["question"]}}
+    asked["question"]["options"] = [{"value": "a", "label": "A", "aliases": ["ihbar"]}]
+    with pytest.raises(ValidationError, match="for the options of a branch fact"):
+        _aliased(asked)
+    # The no-date answer of a date question is no branch option.
+    dated = {
+        "key": "dal",
+        "label": "Tarih",
+        "question": {
+            "text": "Hangi tarih?",
+            "why": "Gerekir.",
+            "kind": "date",
+            "options": [{"value": "yok", "label": "Yapılmadı", "aliases": ["yapılmadı"]}],
+        },
+    }
+    with pytest.raises(ValidationError, match="for the options of a branch fact"):
+        _aliased(dated)
+
+
+@pytest.mark.parametrize("topic_id", sorted(EXPECTED))
+def test_only_branch_facts_of_the_templates_carry_aliases(topic_id: str) -> None:
+    topic = get_topic(topic_id)
+    aliased = {f.key for f in topic.facts if any(o.aliases for o in f.choices)}
+    assert aliased <= topic.branch_facts
+
+
+def _picks(topic_id: str, message: str, **known: str) -> dict[str, str | None]:
+    topic = get_topic(topic_id)
+    extracted = IntakeOutput(
+        topic=topic_id,
+        title="T",
+        facts=[IntakeFact(key=k, option=v, value=v, status="known") for k, v in known.items()],
+    )
+    facts = build_facts(topic, extracted, None, question=message, today=date(2026, 11, 22))
+    return {p.key: p.option for p in alias_picks(topic, facts, message)}
+
+
+@pytest.mark.parametrize(
+    ("message", "picked"),
+    [
+        # One option named: it is picked, also inflected and in capitals (Turkish İ / I).
+        ("İhbar tazminatına nasıl hak kazanılır?", {"soru_konusu": "ihbar"}),
+        ("İHBAR TAZMİNATI ne kadar", {"soru_konusu": "ihbar"}),
+        ("Kıdem tazminatına hak kazanma koşulları", {"soru_konusu": "kidem_hakki"}),
+        ("KIDEM TAZMİNATI şartları", {"soru_konusu": "kidem_hakki"}),
+        # Two options named: the message does not decide the branch.
+        ("İhbar ve kıdem tazminatı birlikte istenebilir mi", {}),
+        ("Kıdem ve ihbar tazminatı alabilir miyim", {}),
+        # A word that describes the person or the past names no branch.
+        ("Kıdemli bir işçiyim, ihbar süresi ne kadar", {"soru_konusu": "ihbar"}),
+        (
+            "Askerliğimi yaptıktan sonra işe girdim, ihbar tazminatı alır mıyım",
+            {"soru_konusu": "ihbar"},
+        ),
+        ("Askere gideceğim, kıdem tazminatı alabilir miyim", {}),
+        ("Askere gitmek için işten ayrılırsam ne olur", {"soru_konusu": "askerlik"}),
+        # An alias inside another word is not the alias.
+        ("Önbildirim süresi ne kadardır", {}),
+        ("Tazminat koşulları nelerdir", {}),
+    ],
+)
+def test_a_branch_the_intake_left_unknown_is_filled_by_one_option_s_aliases(
+    message: str, picked: dict[str, str]
+) -> None:
+    assert _picks("kidem_ihbar", message) == picked
+
+
+def test_an_alias_never_overrides_what_the_intake_picked() -> None:
+    assert _picks("kidem_ihbar", "İhbar tazminatı", soru_konusu="esas_ucret") == {}
+
+
+def test_the_old_age_question_in_everyday_words_falls_into_the_old_age_branch() -> None:
+    assert _picks("olum_yaslilik_aylik", "Emeklilik şartlarım nelerdir") == {
+        "talep_turu": "yaslilik_ayligi"
+    }
+    assert _picks("olum_yaslilik_aylik", "Emekliliğim için kaç gün gerekir") == {
+        "talep_turu": "yaslilik_ayligi"
+    }
+    assert _picks("olum_yaslilik_aylik", "Ne zaman emekli olabilirim") == {
+        "talep_turu": "yaslilik_ayligi"
+    }
+    # Retirement and severance pay named together: the branch stays unknown.
+    assert _picks("olum_yaslilik_aylik", "Emekli olup kıdem tazminatı alabilir miyim") == {}
+
+
+@pytest.mark.parametrize(
+    ("message", "picked"),
+    [
+        # "Emekli" describes the deceased, not the benefit asked for.
+        ("babam emekliydi öldü annem aylık alır mı", {"talep_turu": "olum_ayligi"}),
+        ("Eşim vefat etti, bana aylık bağlanır mı", {"talep_turu": "olum_ayligi"}),
+        # A deceased who drew an old-age pension: both options named, the branch stays unknown.
+        ("Emekli aylığı alan babam öldü, annem aylık alır mı", {}),
+        ("Babamın emekliliği vardı, ölümünden sonra ne alırız", {}),
+    ],
+)
+def test_a_death_question_about_a_retired_person_never_falls_into_the_old_age_branch(
+    message: str, picked: dict[str, str]
+) -> None:
+    assert _picks("olum_yaslilik_aylik", message) == picked
+
+
+@pytest.mark.parametrize(
+    ("message", "picked"),
+    [
+        ("Maaşım düşürüldü, ne yapabilirim", {"degisiklik_konusu": "ucret"}),
+        ("İşveren ücretimi indirdi", {"degisiklik_konusu": "ucret"}),
+        # The pay the person earns describes them; it names no change.
+        ("Asgari ücretle çalışıyorum, işyerimi başka şehre taşıdılar", {}),
+        ("Asgari ücretle çalışıyorum, vardiyam değişti", {"degisiklik_konusu": "calisma_saati"}),
+    ],
+)
+def test_the_pay_of_the_worker_names_no_change_of_pay(message: str, picked: dict[str, str]) -> None:
+    assert _picks("calisma_kosulu_degisikligi", message) == picked

@@ -1,6 +1,9 @@
 """The trace of a run: per node safe input/output summaries, model, tokens, time and cost.
 
-Node summaries must use counters or fixed codes, never private gate feedback or model text.
+Node summaries must use counters or fixed codes, never private gate feedback or model text. One
+exception the retrieval measurement needs (task 26c): the intake's legal-language search queries,
+which carry no fact of the case by their instruction. The ask guard traces the key, value and
+quote length of a fact it filled, never the user's words.
 
 Always written to the structured log. With the `LANGFUSE_*` variables set, the model calls and one
 span per run also go to Langfuse over OpenTelemetry. The harness (not a model) writes it.

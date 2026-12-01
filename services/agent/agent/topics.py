@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Annotated, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from agent.kunye import admin_act_section
 from hukuk_models.chat import CitationCategory, InputKind
@@ -33,12 +33,32 @@ class SourceRef(TopicModel):
     category: CitationCategory
 
 
-class MustRead(SourceRef):
-    """A source the topic requires to be read. With `when`, only in a branch: when every fact
-    named is in one of the listed states, as in `TopicFact.asked_when`; out of it the source is
-    not read and does not count as unread."""
+class Branched(TopicModel):
+    """An item a template reads or searches in a branch only (`when`), or in every branch
+    (`common`). In a template with a branch fact (`Topic.branch_facts`) every item says which of
+    the two it is (task 26c); in one without, an item with neither is read in every branch."""
 
+    # Read only when every fact named is in one of the listed states, as in
+    # `TopicFact.asked_when`; out of it the item is not read and does not count as unread.
     when: dict[str, list[str]] = {}
+    common: bool = False
+
+    @model_validator(mode="after")
+    def _when_or_common(self) -> Self:
+        if self.when and self.common:
+            raise ValueError("an item is read in a branch (when) or in every branch (common)")
+        return self
+
+
+class MustRead(SourceRef, Branched):
+    """A source the topic requires to be read."""
+
+
+class TemplateQuery(Branched):
+    """A search query of the template, in the words of the sources. A plain string in the YAML
+    is a query with no `when`: it is searched in every branch."""
+
+    text: Annotated[str, Field(min_length=1)]
 
 
 class NotRead(TopicModel):
@@ -55,6 +75,11 @@ class Option(TopicModel):
     label: str
     # Choosing it means the user said the fact does not apply ("Yer altı işi değil").
     assumed_never: bool = False
+    # Words that name the option in a user's message (task 26c), for a branch fact only: when the
+    # intake leaves the fact unknown and the aliases of exactly one option occur in the message,
+    # code picks that option (`facts.alias_picks`). General vocabulary of the option, never the
+    # phrasing of a particular question.
+    aliases: list[Annotated[str, Field(min_length=2)]] = []
 
 
 class Question(TopicModel):
@@ -140,7 +165,7 @@ class Topic(TopicModel):
     must_read: list[MustRead] = []
     # What the template names but does not read, with the reason (task 26a).
     not_read: list[NotRead] = []
-    queries: list[str] = []
+    queries: list[TemplateQuery] = []
     # The distinctions the cards warn about; they go into the prompts as rules.
     traps: list[str] = []
     calculations: list[CalculationNeed] = []
@@ -160,9 +185,65 @@ class Topic(TopicModel):
             self._check_condition(fact.key, "asked_when", fact.asked_when)
         for source in self.must_read:
             self._check_condition(source.ref, "when", source.when)
+        for query in self.queries:
+            self._check_condition(query.text, "when", query.when)
         if read := {r.ref for r in self.not_read} & {r.ref for r in self.must_read}:
             raise ValueError(f"not_read names a source the template reads: {sorted(read)}")
+        self._check_branches()
+        self._check_aliases()
         return self
+
+    @field_validator("queries", mode="before")
+    @classmethod
+    def _plain_queries(cls, value: object) -> object:
+        if isinstance(value, list):
+            return [{"text": q} if isinstance(q, str) else q for q in value]
+        return value
+
+    @property
+    def branch_facts(self) -> set[str]:
+        """The facts that split the template into branches (task 26c): a fact with options that is
+        never asked (the intake picks it), and a fact with options another fact's `asked_when` or
+        an item's `when` names."""
+        named = {
+            key
+            for condition in [
+                *(f.asked_when for f in self.facts),
+                *(r.when for r in self.must_read),
+                *(q.when for q in self.queries),
+            ]
+            for key in condition
+        }
+        return {f.key for f in self.facts if f.choices and (f.question is None or f.key in named)}
+
+    def _check_branches(self) -> None:
+        """The branch rule: with a branch fact, every must_read and query says its branch (`when`)
+        or that it is read in every branch (`common: true`)."""
+        if not self.branch_facts:
+            return
+        unlabelled = [r.ref for r in self.must_read if not (r.when or r.common)]
+        unlabelled += [q.text for q in self.queries if not (q.when or q.common)]
+        if unlabelled:
+            raise ValueError(
+                f"a template with the branch facts {sorted(self.branch_facts)} labels every "
+                f"must_read and query with when or common: true; unlabelled: {unlabelled}"
+            )
+
+    def _check_aliases(self) -> None:
+        branches = self.branch_facts
+        for fact in self.facts:
+            if not any(o.aliases for o in fact.choices):
+                continue
+            if fact.key not in branches:
+                raise ValueError(f"{fact.key}: aliases are for the options of a branch fact")
+            if fact.question is not None and fact.question.kind != "choice":
+                raise ValueError(f"{fact.key}: aliases are for a choice, not a date")
+            seen: set[str] = set()
+            for option in fact.choices:
+                words = {alias_form(a) for a in option.aliases}
+                if shared := words & seen:
+                    raise ValueError(f"{fact.key}: an alias names two options: {sorted(shared)}")
+                seen |= words
 
     def _check_condition(self, owner: str, name: str, condition: dict[str, list[str]]) -> None:
         for key, states in condition.items():
@@ -204,6 +285,12 @@ def load_topics(directory: Path = TOPICS_DIR) -> dict[str, Topic]:
     if GENERAL not in topics:
         raise ValueError("the general template is missing")
     return topics
+
+
+def alias_form(text: str) -> str:
+    """`text` as aliases (and search queries) are compared: Turkish case folding ("İ" → "i",
+    "I" → "ı"), single spaces."""
+    return " ".join(text.replace("İ", "i").replace("I", "ı").casefold().split())
 
 
 def get_topic(topic_id: str | None) -> Topic:

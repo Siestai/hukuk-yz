@@ -9,6 +9,7 @@
 # SGK tarafı vaka dosyasında missing_in_kb altında listelenmiştir.
 # Görev 19 B6 tur 1 (C2): description ücret şeklinin etkisiyle sınırlandı; "tazminata esas
 # ücret" geniş yazıldığından tur 1'de SB-032 (giydirilmiş ücret) bu şablona düşüyordu.
+# Görev 26c: tuzakta m.46 ve m.47 ile birlikte anılan 4857 m.48 (high) okunur (26a denetimi).
 id: ucret_turu
 domain: karma
 title: Ücretin şekli (günlük, aylık, saatlik) ve sonuçları
@@ -47,8 +48,7 @@ must_read:
   - {ref: "4857 m.49", category: statute}
   - {ref: "1475 m.14", category: statute}
   - {ref: "4857 m.17", category: statute}
-not_read:
-  - {ref: "4857 m.48", reason: "Şablon metninde liste devamı olarak geçer (yalın m.N, kanun numarası cümledeki önceki künyeden), zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
+  - {ref: "4857 m.48", category: statute}
 queries:
   - aylığı tam olarak ödenen aylık ücretli işçilere 46 47 ve 48 inci maddenin birinci fıkrası hükümleri uygulanmaz
   - çalışılmayan hafta tatili günü için bir iş karşılığı olmaksızın o günün ücreti tam olarak ödenir
