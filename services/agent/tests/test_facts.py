@@ -6,15 +6,17 @@ from datetime import UTC, date, datetime
 import pytest
 
 from agent.facts import (
+    GuardResult,
     apply_answers,
     build_facts,
     clarification_for,
     critical_unknown,
     event_date_of,
+    guard_fill,
     stated_in,
     today_tr,
 )
-from agent.llm_schemas import IntakeFact, IntakeOutput
+from agent.llm_schemas import GuardFact, IntakeFact, IntakeOutput
 from agent.topics import Topic, get_topic
 from hukuk_models.chat import CaseFacts, ClarificationAnswer
 
@@ -905,3 +907,100 @@ def test_facts_move_by_key_into_the_template_a_correction_changes_the_topic_to()
     assert moved.event_date == date(2024, 5, 3)
     assert _values(moved)["olay_tarihi"] == "03.05.2024"
     assert {f.key for f in moved.facts} == {f.key for f in fesih.facts}
+
+
+# The ask guard (task 26c): a fact about to be asked is filled from the message only with a quote
+# found in it word for word and a value that fits the fact; `build_facts`' date rules hold.
+
+
+def _guard(message: str, *answers: GuardFact, asked: tuple[str, ...] = ()) -> GuardResult:
+    extracted = intake()
+    facts = build(TOPIC, extracted, None, message)
+    keys = list(asked) or critical_unknown(TOPIC, facts)
+    return guard_fill(TOPIC, extracted, facts, None, answers, keys, question=message, today=TODAY)
+
+
+def stated(key: str, value: str | None, quote: str | None) -> GuardFact:
+    return GuardFact(key=key, status="stated", value=value, quote=quote)
+
+
+def test_the_guard_fills_a_fact_the_message_states_with_a_verbatim_quote() -> None:
+    message = "İşyerimizde 45 işçi  çalışıyor. İşe iade davası açılabilir mi?"
+
+    result = _guard(message, stated("isci_sayisi", "gte_30", "45 işçi çalışıyor"))
+
+    assert statuses(result.facts)["isci_sayisi"] == "known"
+    assert next(f for f in result.facts.facts if f.key == "isci_sayisi").value == "30 veya fazla"
+    assert result.filled == [
+        {"key": "isci_sayisi", "value": "30 veya fazla", "quote": "45 işçi çalışıyor"}
+    ]
+    assert result.rejected == []
+    assert "isci_sayisi" not in critical_unknown(TOPIC, result.facts)
+
+
+def test_the_guard_fills_a_date_and_it_becomes_the_event_date() -> None:
+    message = "Fesih bildirimi 3.10.2026 tarihinde elime ulaştı, dava açabilir miyim?"
+
+    result = _guard(message, stated("bildirim_tarihi", "2026-10-03", "3.10.2026 tarihinde"))
+
+    assert result.facts.event_date == date(2026, 10, 3)
+    assert [f["key"] for f in result.filled] == ["bildirim_tarihi"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (stated("isci_sayisi", "gte_30", "50 işçi çalışıyor"), "quote_not_in_message"),
+        (stated("isci_sayisi", "gte_30", None), "no_quote"),
+        (stated("isci_sayisi", "gte_30", "  "), "no_quote"),
+        (stated("isci_sayisi", None, "45 işçi"), "no_value"),
+        (stated("isci_sayisi", "çok", "45 işçi"), "not_an_option"),
+        (stated("bildirim_tarihi", "geçen ay", "45 işçi"), "not_a_date"),
+        # A fact that was not about to be asked is not the guard's to fill.
+        (stated("kidem", "5 ay", "45 işçi"), "not_asked"),
+    ],
+)
+def test_the_guard_fills_nothing_without_a_quote_in_the_message_or_a_fitting_value(
+    answer: GuardFact, reason: str
+) -> None:
+    message = "İşyerimizde 45 işçi çalışıyor. İşe iade davası açılabilir mi?"
+
+    result = _guard(message, answer)
+
+    assert result.filled == []
+    assert result.rejected == [{"key": answer.key, "reason": reason}]
+    assert critical_unknown(TOPIC, result.facts) == critical_unknown(
+        TOPIC, build(TOPIC, intake(), None, message)
+    )
+
+
+def test_the_guard_never_takes_a_start_date_or_a_future_date_as_the_event_date() -> None:
+    message = "İşçi 1.3.2026 tarihinde işe başladı; 5.11.2026 günü çıkarılacak, dava açabilir mi?"
+
+    result = _guard(
+        message,
+        stated("bildirim_tarihi", "2026-03-01", "1.3.2026 tarihinde işe başladı"),
+    )
+    future = _guard(message, stated("bildirim_tarihi", "2026-11-05", "5.11.2026 günü"))
+
+    for guarded in (result, future):
+        assert guarded.filled == []
+        assert guarded.rejected == [{"key": "bildirim_tarihi", "reason": "date_rule"}]
+        assert guarded.facts.event_date is None
+        assert "bildirim_tarihi" in critical_unknown(TOPIC, guarded.facts)
+
+
+def test_what_the_guard_does_not_find_stated_is_still_asked() -> None:
+    message = "İşyerimizde 45 işçi çalışıyor. İşe iade davası açılabilir mi?"
+
+    result = _guard(
+        message,
+        stated("isci_sayisi", "gte_30", "45 işçi çalışıyor"),
+        GuardFact(key="sozlesme_turu", status="not_stated"),
+    )
+
+    left = critical_unknown(TOPIC, result.facts)
+    assert "sozlesme_turu" in left and "isci_sayisi" not in left
+    clarification = clarification_for(TOPIC, result.facts, {})
+    assert clarification is not None
+    assert "isci_sayisi" not in {q.fact_key for q in clarification.questions}

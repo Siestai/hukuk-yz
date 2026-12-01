@@ -187,9 +187,10 @@ async def test_the_questions_of_a_follow_up_round_count_with_the_first_ones() ->
     llm = EvalLlm(Models(model, model))
     graph = build_eval_graph(llm, FixtureKb())
     # The answer "bordro_gecersiz" to `fiil` opens the branch of its own facts: a second round.
+    # The question names no act (its aliases would pick the branch, task 26c).
     case = {
         "id": "SB-900",
-        "question": "Bordro geçersiz sayıldı, idari para cezası indirimi uygulanır mı?",
+        "question": "SGK idari para cezası verdi, indirim uygulanır mı?",
         "facts": {"fiil": "bordro_gecersiz"},
         "expected": {
             "topic": "idari_para_cezasi",

@@ -318,6 +318,10 @@ class Script:
     holding_retry: dict[str, Any] | None = None
     drafts: list[dict[str, Any]] = field(default_factory=lambda: [draft()])
     rewrite: dict[str, Any] | None = None
+    # What the ask guard (task 26c) reads in the message; by default nothing is stated in it.
+    ask_guard: dict[str, Any] = field(default_factory=lambda: {"answers": []})
+    # Raised by the ask guard's call instead of an answer (a model error, a timeout).
+    ask_guard_error: Exception | None = None
     calls: list[tuple[str, str]] = field(default_factory=list)
 
     def of(self, kind: str) -> list[str]:
@@ -340,6 +344,17 @@ def scripted(script: Script) -> FunctionModel:
         drafts_made = len(script.of("draft"))
         if "topic" in properties:
             kind, out = "intake", script.intake
+        elif "answers" in properties:
+            script.calls.append(("ask_guard", prompt))
+            if script.ask_guard_error is not None:
+                raise script.ask_guard_error
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        info.output_tools[0].name, json.dumps(script.ask_guard, ensure_ascii=False)
+                    )
+                ]
+            )
         elif "rows" in properties:
             retry = script.holding_retry if script.of("holding") else None
             kind, out = "holding", retry or script.holding

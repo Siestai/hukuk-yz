@@ -5,6 +5,9 @@
 # Karar tablosu boş olduğundan Yargıtay künyesi dayanak yapılmadı.
 # Görev 19 B2: dayanışma aidatı olguları yalnız sendika_uyeligi = dayanisma_aidati iken, ödenmeyen
 # alacak olguları (tis_maddesi, odenmeyen_donem) diğer hâllerde sorulur (asked_when).
+# Görev 26c: kapsamdaki 6356 m.34 (medium), m.37 ve m.38 (high) okunur (26a denetimi). Dal kuralı:
+# sendika_uyeligi dal olgusudur; kaynakların ve sorguların hepsi ortaktır (yararlanma, yürürlük,
+# sona erme ve arabuluculuk her üyelik durumunda okunur); dal yalnız sorulan olguları değiştirir.
 id: tis_sendikal
 domain: is_hukuku
 title: Toplu iş sözleşmesi ve sendika üyeliği
@@ -117,20 +120,22 @@ facts:
       basis:
         - {ref: "6356 m.39/4", category: statute}
 must_read:
-  - {ref: "6356 m.33", category: statute}
-  - {ref: "6356 m.35", category: statute}
-  - {ref: "6356 m.36", category: statute}
-  - {ref: "6356 m.39", category: statute}
-  - {ref: "7036 m.3", category: statute}
-  - {ref: "4857 m.24", category: statute}
-not_read:
-  - {ref: "6356 m.34", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
-  - {ref: "6356 m.37", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
-  - {ref: "6356 m.38", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
+  - {ref: "6356 m.33", category: statute, common: true}
+  - {ref: "6356 m.34", category: statute, common: true}
+  - {ref: "6356 m.35", category: statute, common: true}
+  - {ref: "6356 m.36", category: statute, common: true}
+  - {ref: "6356 m.37", category: statute, common: true}
+  - {ref: "6356 m.38", category: statute, common: true}
+  - {ref: "6356 m.39", category: statute, common: true}
+  - {ref: "7036 m.3", category: statute, common: true}
+  - {ref: "4857 m.24", category: statute, common: true}
 queries:
-  - toplu iş sözleşmesinden yararlanma taraf sendika üyeliği dayanışma aidatı talep tarihi
-  - sona eren toplu iş sözleşmesinin hükümleri iş sözleşmesi hükmü olarak devam eder
-  - toplu iş sözleşmesine dayanan işçi alacağı arabulucuya başvuru dava şartı
+  - text: toplu iş sözleşmesinden yararlanma taraf sendika üyeliği dayanışma aidatı talep tarihi
+    common: true
+  - text: sona eren toplu iş sözleşmesinin hükümleri iş sözleşmesi hükmü olarak devam eder
+    common: true
+  - text: toplu iş sözleşmesine dayanan işçi alacağı arabulucuya başvuru dava şartı
+    common: true
 traps:
   - Cevap TİS'in kendi metnine bağlıdır; TİS metni olmadan kesin tutar, ödeme günü ve hak ediş söylenmez.
   - Üye olarak yararlanma (6356 m.39/2) ile dayanışma aidatıyla yararlanma (6356 m.39/4, talep tarihinden) ayrıdır.

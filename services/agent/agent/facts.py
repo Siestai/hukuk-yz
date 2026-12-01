@@ -8,10 +8,11 @@ its question completes.
 import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
-from agent.llm_schemas import IntakeFact, IntakeOutput
-from agent.topics import UNKNOWN, Option, Topic, TopicFact, parse_date
+from agent.llm_schemas import GuardFact, IntakeFact, IntakeOutput
+from agent.topics import UNKNOWN, Option, Topic, TopicFact, alias_form, parse_date
 from hukuk_models.chat import (
     CaseFacts,
     CitationRef,
@@ -286,6 +287,127 @@ def critical_unknown(topic: Topic, facts: CaseFacts) -> list[str]:
         and fact.status == "unknown"
         and holds(topic, facts, tf.asked_when)
     ]
+
+
+def _alias_in(alias: str, text: str) -> bool:
+    """`alias` starts a word of `text` (both in `alias_form`); as a stem it takes Turkish
+    suffixes ("emekli" in "emekliliğim"), as `_BEGINNING` does, but never sits inside a word."""
+    return re.search(rf"(?<!\w){re.escape(alias_form(alias))}", text) is not None
+
+
+def alias_picks(topic: Topic, facts: CaseFacts, message: str) -> list[IntakeFact]:
+    """The branch facts still unknown in `facts` that the aliases of exactly one of their options
+    name in `message` (task 26c), as intake facts that pick that option. Two options named: the
+    message does not decide the branch, and the fact stays unknown."""
+    text = alias_form(message)
+    by_key = {f.key: f for f in facts.facts}
+    branches = topic.branch_facts
+    picks = []
+    for tf in topic.facts:
+        fact = by_key.get(tf.key)
+        if tf.key not in branches or fact is None or fact.status != "unknown":
+            continue
+        named = [o for o in tf.choices if any(_alias_in(a, text) for a in o.aliases)]
+        if len(named) == 1:
+            option = named[0]
+            status = "assumed_never" if option.assumed_never else "known"
+            picks.append(
+                IntakeFact(key=tf.key, value=option.label, option=option.value, status=status)
+            )
+    return picks
+
+
+def with_facts(extracted: IntakeOutput, added: Sequence[IntakeFact]) -> IntakeOutput:
+    """`extracted` with `added` in place of what it said of the same facts."""
+    keys = {f.key for f in added}
+    return extracted.model_copy(
+        update={"facts": [f for f in extracted.facts if f.key not in keys] + list(added)}
+    )
+
+
+class GuardResult(NamedTuple):
+    """The facts after the ask guard, and what it filled and refused, for the trace."""
+
+    extracted: IntakeOutput
+    facts: CaseFacts
+    filled: list[dict[str, str]]
+    rejected: list[dict[str, str]]
+
+
+def _guard_fact(tf: TopicFact, value: str) -> tuple[IntakeFact | None, str]:
+    """The intake fact `value` makes of `tf`, or the reason it fits no value of the fact."""
+    assert tf.question is not None
+    kind = tf.question.kind
+    option = _matching_option(tf, value)
+    if kind == "choice" and option is None:
+        return None, "not_an_option"
+    if kind == "date" and option is None:
+        day = parse_date(value)
+        if day is None:
+            return None, "not_a_date"
+        value = day.isoformat()
+    if option is not None:
+        status = "assumed_never" if option.assumed_never else "known"
+        return IntakeFact(key=tf.key, value=option.label, option=option.value, status=status), ""
+    return IntakeFact(key=tf.key, value=value, status="known"), ""
+
+
+def guard_fill(
+    topic: Topic,
+    extracted: IntakeOutput,
+    facts: CaseFacts,
+    previous: CaseFacts | None,
+    answers: Sequence[GuardFact],
+    asked: Sequence[str],
+    *,
+    question: str,
+    today: date,
+) -> GuardResult:
+    """The facts of `asked` the ask guard found stated in `question` (task 26c), filled only when
+    its quote is in the message word for word (case and spacing aside) and its value fits the
+    fact: an option of a choice, a date (or a no-date option) of a date fact. The facts are then
+    built again by `build_facts`, whose date rules hold unchanged: a date not written in the
+    message, a future date, or an event date that is a start date stays unknown. `facts`: the
+    facts built from `extracted` and `previous`, returned as they are when nothing is filled."""
+    text = _norm(question)
+    candidates: list[tuple[IntakeFact, str]] = []
+    rejected = []
+    for answer in answers:
+        if answer.status != "stated":
+            continue
+        tf = topic.fact(answer.key)
+        value = (answer.value or "").strip()
+        quote = _norm(answer.quote or "")
+        reason = ""
+        if answer.key not in asked or tf is None or tf.question is None:
+            reason = "not_asked"
+        elif not value:
+            reason = "no_value"
+        elif not quote:
+            reason = "no_quote"
+        elif quote not in text:
+            reason = "quote_not_in_message"
+        if reason:
+            rejected.append({"key": answer.key, "reason": reason})
+            continue
+        assert tf is not None
+        fact, reason = _guard_fact(tf, value)
+        if fact is None:
+            rejected.append({"key": answer.key, "reason": reason})
+            continue
+        candidates.append((fact, answer.quote or ""))
+    if not candidates:
+        return GuardResult(extracted, facts, [], rejected)
+    guarded = with_facts(extracted, [f for f, _ in candidates])
+    facts = build_facts(topic, guarded, previous, question=question, today=today)
+    by_key = {f.key: f for f in facts.facts}
+    filled = []
+    for fact, quote in candidates:
+        if by_key[fact.key].status == "unknown":
+            rejected.append({"key": fact.key, "reason": "date_rule"})
+        else:
+            filled.append({"key": fact.key, "value": by_key[fact.key].value or "", "quote": quote})
+    return GuardResult(guarded, facts, filled, rejected)
 
 
 def today_tr(now: datetime | None = None) -> date:

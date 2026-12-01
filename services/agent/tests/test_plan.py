@@ -1,12 +1,15 @@
-"""The plan: what the topic requires to be read, and how a free search is asked (task 25c)."""
+"""The plan: what the topic requires to be read, and how a free search is asked (task 25c): the
+queries in their order, the branch of the template, the field's statutes first (task 26c)."""
 
 from datetime import date
 
 import pytest
+from agent_fakes import hit
 
-from agent.plan import make_plan
-from agent.topics import get_topic
-from hukuk_models.chat import CaseFacts, QuestionType
+from agent.kb import KbHit
+from agent.plan import make_plan, statute_first
+from agent.topics import Topic, get_topic
+from hukuk_models.chat import CaseFacts, Fact, QuestionType
 from hukuk_models.law_domain import LawDomain
 
 TODAY = date(2026, 11, 29)
@@ -54,3 +57,157 @@ def test_the_death_and_old_age_template_reads_5510_m28() -> None:
     plan = make_plan(get_topic("olum_yaslilik_aylik"), "soru", EMPTY, TODAY)
 
     assert "5510 m.28" in [r.ref for r in plan.must_read]
+
+
+def _facts(topic_id: str, **options: str) -> CaseFacts:
+    """The facts of the template with the branch facts in `options` known as that option."""
+    topic = get_topic(topic_id)
+    facts = []
+    for tf in topic.facts:
+        option = next((o for o in tf.choices if o.value == options.get(tf.key)), None)
+        facts.append(
+            Fact(key=tf.key, label=tf.label, value=option.label, status="known")
+            if option
+            else Fact(key=tf.key, label=tf.label, status="unknown")
+        )
+    return CaseFacts(title="Soru", facts=facts)
+
+
+def test_the_queries_are_the_question_then_the_model_s_then_the_template_s_each_once() -> None:
+    topic = get_topic("ise_iade")
+    template = [q.text for q in topic.queries]
+
+    plan = make_plan(
+        topic,
+        "İşe iade davası açabilir miyim?",
+        EMPTY,
+        TODAY,
+        search_queries=[
+            "iş güvencesi kapsamı otuz işçi altı aylık kıdem",
+            # The question again, in another case and spacing: no extra search.
+            "İŞE İADE  davası açabilir miyim?",
+            # A template query: searched once, as the model's.
+            f"  {template[0]} ",
+        ],
+    )
+
+    assert plan.queries == [
+        "İşe iade davası açabilir miyim?",
+        "iş güvencesi kapsamı otuz işçi altı aylık kıdem",
+        f"  {template[0]} ",
+        *template[1:],
+    ]
+    assert plan.model_queries == [
+        "iş güvencesi kapsamı otuz işçi altı aylık kıdem",
+        f"  {template[0]} ",
+    ]
+
+
+def test_without_model_queries_the_plan_searches_as_before() -> None:
+    topic = get_topic("ise_iade")
+    plan = make_plan(topic, "soru", EMPTY, TODAY)
+    assert plan.queries == ["soru", *(q.text for q in topic.queries)]
+    assert plan.model_queries == []
+
+
+def test_the_template_queries_and_sources_of_another_branch_are_not_searched_or_read() -> None:
+    topic = get_topic("kidem_ihbar")
+
+    ihbar = make_plan(topic, "soru", _facts("kidem_ihbar", soru_konusu="ihbar"), TODAY)
+    unknown = make_plan(topic, "soru", _facts("kidem_ihbar"), TODAY)
+
+    assert [r.ref for r in ihbar.must_read] == ["4857 m.17", "4857 m.24", "4857 m.25"]
+    assert ihbar.queries == [
+        "soru",
+        "bildirim süresine ilişkin ücret tutarında tazminat bildirim şartına uymayan taraf",
+    ]
+    # Nothing known of the branch: every branch is read and searched, as before task 26c.
+    assert {r.ref for r in unknown.must_read} == {r.ref for r in topic.must_read}
+    assert unknown.queries == ["soru", *(q.text for q in topic.queries)]
+
+
+def test_the_seniority_branch_reads_the_just_cause_articles_and_the_retirement_chain() -> None:
+    topic = get_topic("kidem_ihbar")
+    kidem = make_plan(topic, "soru", _facts("kidem_ihbar", soru_konusu="kidem_hakki"), TODAY)
+    dismissed = make_plan(
+        topic,
+        "soru",
+        _facts("kidem_ihbar", soru_konusu="kidem_hakki", fesih_nedeni="isveren"),
+        TODAY,
+    )
+
+    assert {"1475 m.14", "4857 m.24", "4857 m.25", "5510 m.28", "5510 m.104"} <= {
+        r.ref for r in kidem.must_read
+    }
+    assert "4857 m.17" not in {r.ref for r in kidem.must_read}
+    # Terminated by the employer: no retirement chain, no military service source.
+    assert {r.ref for r in dismissed.must_read} == {"1475 m.14", "4857 m.24", "4857 m.25"}
+
+
+def test_the_old_age_branch_reads_the_status_sources_and_no_death_source() -> None:
+    topic = get_topic("olum_yaslilik_aylik")
+    plan = make_plan(
+        topic, "soru", _facts("olum_yaslilik_aylik", talep_turu="yaslilik_ayligi"), TODAY
+    )
+    refs = {r.ref for r in plan.must_read}
+
+    assert {"5510 m.Geçici 2", "2018/38 m.K3-2", "2018/38 m.K3-2.3", "5510 m.28"} <= refs
+    death = {"5510 m.32", "5510 m.34", "5510 m.36", "2018/38 m.K4-B6-1.2"}
+    assert refs & death == set()
+    assert not any("ölüm" in q or "ana ve baba" in q for q in plan.queries)
+
+    widow = make_plan(topic, "soru", _facts("olum_yaslilik_aylik", talep_turu="olum_ayligi"), TODAY)
+    assert death - {"2018/38 m.K4-B6-1.2"} <= {r.ref for r in widow.must_read}
+    assert "2018/38 m.K3-2" not in {r.ref for r in widow.must_read}
+
+
+def test_a_plain_string_query_is_still_valid_and_searched_in_every_branch() -> None:
+    topic = Topic.model_validate(
+        {
+            "id": "t",
+            "title": "T",
+            "description": "T.",
+            "facts": [],
+            "queries": ["düz sorgu", {"text": "nesne sorgu"}],
+        }
+    )
+    assert make_plan(topic, "soru", EMPTY, TODAY).queries == ["soru", "düz sorgu", "nesne sorgu"]
+
+
+@pytest.mark.parametrize(
+    ("topic", "statutes"),
+    [("ise_iade", 6), ("olum_yaslilik_aylik", 6), ("ucret_turu", 3), ("genel", 3)],
+)
+def test_a_field_asks_the_search_for_twice_the_statutes_it_reads(topic: str, statutes: int) -> None:
+    plan = make_plan(get_topic(topic), "soru", EMPTY, TODAY)
+    assert plan.quotas["statute"] == 3
+    assert plan.search_quotas()["statute"] == statutes
+    assert plan.search_quotas()["admin_act"] == plan.quotas["admin_act"]
+
+
+def _statutes(*refs: str) -> list[KbHit]:
+    return [hit(f"s:{r}", r, r, "metin") for r in refs]
+
+
+def test_the_statutes_of_the_question_s_field_are_read_first_and_the_others_fill() -> None:
+    hits = [
+        *_statutes("5510 m.80", "6098 m.1", "4857 m.17", "5510 m.102", "1475 m.14", "4857 m.25"),
+        hit("a:1", "2020/8 m.3.1", "2020/8 m.3.1", "metin", category="admin_act"),
+    ]
+
+    labour = statute_first(hits, "is_hukuku", 3)
+    social = statute_first(hits, "sosyal_guvenlik", 3)
+    none = statute_first(hits, None, 3)
+
+    assert [h.ref for h in labour] == ["4857 m.17", "1475 m.14", "4857 m.25", "2020/8 m.3.1"]
+    # Two of its own laws, then the best of the rest (a law the mapping has not is "other").
+    assert [h.ref for h in social] == ["5510 m.80", "5510 m.102", "6098 m.1", "2020/8 m.3.1"]
+    assert [h.ref for h in none] == ["5510 m.80", "6098 m.1", "4857 m.17", "2020/8 m.3.1"]
+
+
+def test_a_statute_already_read_costs_nothing_of_the_read_quota() -> None:
+    hits = _statutes("4857 m.17", "4857 m.18", "4857 m.19", "4857 m.20")
+
+    kept = statute_first(hits, "is_hukuku", 2, have={"s:4857 m.17"})
+
+    assert [h.ref for h in kept] == ["4857 m.17", "4857 m.18", "4857 m.19"]

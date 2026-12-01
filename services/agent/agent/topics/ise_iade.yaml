@@ -3,6 +3,8 @@
 # - bildirim_tarihi: dayanak "9. HD E.2016/28920 K.2017/17860" yerine 4857 m.18 ve m.17 oldu;
 #   karar decision tablosunda yok ve E/K karararama'da teyit edilmedi (must_read'de kalır).
 # - kisaltma: künyesiz cümleydi; dayanak 4857 m.18 eklendi, metin m.18'in söylediğiyle sınırlandı.
+# Görev 26c: kapsamdaki 4857 m.19 (fesih bildirimi, high) ve tuzakta m.18/2'nin yolladığı m.66
+# (high) okunur (26a denetimi). Şablonda dal olgusu yoktur; okuma listesi her soruda aynıdır.
 id: ise_iade
 domain: is_hukuku
 title: İşe iade
@@ -103,9 +105,8 @@ must_read:
   - {ref: "1475 m.14", category: statute}
   - {ref: "9. HD E.2016/28920 K.2017/17860", category: decision}
   - {ref: "7. HD E.2014/12921 K.2014/18766", category: decision}
-not_read:
-  - {ref: "4857 m.19", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
-  - {ref: "4857 m.66", reason: "Şablon metninde liste devamı olarak geçer (yalın m.N, kanun numarası cümledeki önceki künyeden), zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
+  - {ref: "4857 m.19", category: statute}
+  - {ref: "4857 m.66", category: statute}
 queries:
   - işe iade altı aylık kıdem şartı otuz işçi belirsiz süreli iş sözleşmesi
   - fesih bildiriminin ulaştığı tarihte altı ay kıdem bildirim önelleri

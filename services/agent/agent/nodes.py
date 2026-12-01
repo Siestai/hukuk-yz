@@ -2,26 +2,31 @@
 pure module (facts, plan, holding, gate) or a model, asks the knowledge base, and writes the
 result back. The legal rules live in those modules, not here."""
 
+import asyncio
+import logging
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Protocol, TypedDict
+from typing import Any, NamedTuple, Protocol, TypedDict
 
 from langgraph.config import get_stream_writer
 from langgraph.types import interrupt
 from pydantic import BaseModel
-from pydantic_ai.exceptions import UnexpectedModelBehavior
+from pydantic_ai.exceptions import AgentRunError, UnexpectedModelBehavior
 
 from agent import prompts
 from agent.classify import classify
 from agent.facts import (
+    alias_picks,
     apply_answers,
     build_facts,
     clarification_for,
     critical_unknown,
     follow_up,
+    guard_fill,
     today_tr,
+    with_facts,
 )
 from agent.gate import (
     SCHEMA_FAILED,
@@ -48,8 +53,14 @@ from agent.insufficient import source_gap
 from agent.kb import KbClient, Unreadable
 from agent.kunye import admin_act_section, mapped, parent_section
 from agent.llm import Llm
-from agent.llm_schemas import HoldingDraft, IntakeOutput, RuleMapDraft, draft_output_type
-from agent.plan import Plan, make_plan
+from agent.llm_schemas import (
+    AskGuardOutput,
+    HoldingDraft,
+    IntakeOutput,
+    RuleMapDraft,
+    draft_output_type,
+)
+from agent.plan import Plan, make_plan, statute_first
 from agent.sources import (
     MAX_NAMED_SOURCE_CHARS,
     MAX_SOURCE_CHARS,
@@ -76,6 +87,8 @@ from hukuk_models.chat import (
     StepEvent,
 )
 from hukuk_models.law_domain import LawDomain
+
+logger = logging.getLogger(__name__)
 
 # The draft is made once more when it fails the gate (docs/tasks/17-agent-v1.md); the last one
 # loses its "-iyor" sentences instead (task 19). A holding map with rows the model can mend (a key
@@ -104,6 +117,10 @@ WHOLE_ACT_SECTIONS = 6
 # The parent sections read in one retrieval, whatever the number of hits: a parent is context, not a
 # source the template required, so it does not grow the read budget.
 PARENT_READS = WHOLE_ACT_SECTIONS
+# The ask guard's model call (task 26c) waits this long; then the questions are asked as they were.
+ASK_GUARD_SECONDS = 20.0
+# The characters of a guard quote the trace keeps.
+TRACE_QUOTE_CHARS = 120
 
 STEP_LABELS = {
     # Neutral: the step is shown before the question's type is known (task 26b).
@@ -139,6 +156,8 @@ class State(TypedDict, total=False):
     # is a map of rules and its answer is `general`; `olay` is the case flow.
     question_type: QuestionType
     domain: LawDomain | None
+    # The intake's legal-language search queries of this question (task 26c).
+    search_queries: list[str]
     gate: dict[str, Any]
     # The dropped rows as the model wrote them; only with `Deps.keep_dropped_text`.
     dropped_text: list[dict[str, str]]
@@ -342,6 +361,21 @@ async def _question_sources(
     return found
 
 
+class Guarded(NamedTuple):
+    """The facts after the ask guard, and its trace: `checked`, `filled` (key, value, quote),
+    `rejected` (key, reason), or the `error` that left the questions as they were."""
+
+    facts: CaseFacts
+    trace: dict[str, Any]
+
+
+def _query_origin(number: int, query: str, plan: Plan) -> str:
+    """Who wrote the free search query, for the trace (the text itself is not traced)."""
+    if query in plan.model_queries:
+        return f"model:{plan.model_queries.index(query) + 1}"
+    return "question" if number == 0 else f"template:{number - len(plan.model_queries)}"
+
+
 def make_nodes(deps: Deps) -> dict[str, Node]:
     trace = current_trace
 
@@ -362,6 +396,10 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             # What the user gave in earlier turns stays given, in this topic or, by key, in the
             # one they were moved to (a correction changes the fact it corrects, nothing else).
             facts = build_facts(topic, out, earlier, question=question, today=deps.today())
+            # A branch the model left unknown that the message names by one option's aliases.
+            if picks := alias_picks(topic, facts, question):
+                out = with_facts(out, picks)
+                facts = build_facts(topic, out, earlier, question=question, today=deps.today())
             # The facts of the earlier turns are judged by the template they were given in.
             kind = classify(
                 question,
@@ -375,6 +413,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 general=topic.id == GENERAL,
             )
             rule = kind.question_type == "bilgi"
+            guard = None
+            if not rule and (asked := critical_unknown(topic, facts)):
+                # Before a question is asked: is its fact written in the message after all?
+                guard = await _ask_guard(topic, out, facts, earlier, asked, question)
+                facts = guard.facts
             # A bilgi question is answered with the rule, not with questions about a case it has
             # not.
             sources = (
@@ -398,7 +441,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "decided_by": kind.decided_by,
                 "unknown_critical": critical_unknown(topic, facts),
                 "event_date": facts.event_date,
+                "search_queries": out.search_queries,
+                "alias_filled": [p.key for p in picks],
             }
+            if guard is not None:
+                rec.output["ask_guard"] = guard.trace
             return {
                 "topic": topic.id,
                 "facts": facts.model_dump(mode="json"),
@@ -414,7 +461,40 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "followed_up": False,
                 "question_type": kind.question_type,
                 "domain": kind.domain,
+                "search_queries": out.search_queries,
             }
+
+    async def _ask_guard(
+        topic: Topic,
+        out: IntakeOutput,
+        facts: CaseFacts,
+        earlier: CaseFacts | None,
+        asked: list[str],
+        question: str,
+    ) -> Guarded:
+        """The ask guard (task 26c): one fast-model call reads whether the facts about to be
+        asked are written in the message; `facts.guard_fill` keeps only what it can verify. A
+        failed or slow call changes nothing: the questions are asked as they were."""
+        trace_out: dict[str, Any] = {"checked": asked}
+        try:
+            found = await asyncio.wait_for(
+                deps.llm.run(
+                    "fast",
+                    AskGuardOutput,
+                    prompts.ASK_GUARD_INSTRUCTIONS,
+                    prompts.ask_guard_prompt(question, topic, asked),
+                ),
+                ASK_GUARD_SECONDS,
+            )
+        except (AgentRunError, TimeoutError) as exc:
+            # A model or provider error, an invalid answer, the wait: fail open to asking.
+            logger.warning("ask guard failed: %s", type(exc).__name__)
+            return Guarded(facts, {**trace_out, "error": type(exc).__name__})
+        result = guard_fill(
+            topic, out, facts, earlier, found.answers, asked, question=question, today=deps.today()
+        )
+        filled = [{**f, "quote": f["quote"][:TRACE_QUOTE_CHARS]} for f in result.filled]
+        return Guarded(result.facts, {**trace_out, "filled": filled, "rejected": result.rejected})
 
     async def clarify(state: State) -> dict[str, Any]:
         async with trace().node("clarify", {"pending": bool(state.get("clarification"))}) as rec:
@@ -470,8 +550,14 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 deps.today(),
                 question_type=state.get("question_type", "olay"),
                 domain=state.get("domain"),
+                search_queries=state.get("search_queries", []),
             )
-            rec.output = {"as_of": made.as_of, "must_read": [r.ref for r in made.must_read]}
+            rec.output = {
+                "as_of": made.as_of,
+                "must_read": [r.ref for r in made.must_read],
+                "queries": len(made.queries),
+                "model_queries": len(made.model_queries),
+            }
             return {"plan": made.model_dump(mode="json")}
 
     async def retrieve(state: State) -> dict[str, Any]:
@@ -483,9 +569,12 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             missing: list[Missing] = []
             named: set[str] = set()
             tried_parents: set[str] = set()
+            # The sections of a whole genelge are found with the question and the template's
+            # queries, as before task 26c: the model's queries add only their own free search.
+            section_queries = [q for q in made.queries if q not in made.model_queries]
             for ref in made.must_read:
                 sources, not_read = await _read_ref(
-                    deps.kb, ref, made.as_of, made.queries, tried_parents
+                    deps.kb, ref, made.as_of, section_queries, tried_parents
                 )
                 if not sources:
                     unread.append(ref.ref)
@@ -494,11 +583,25 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 missing += [m for m in not_read if m not in missing]
                 read = merge(read, sources)
             free: dict[str, ReadSource] = {}
-            for query in made.queries:
+            per_query = []
+            for number, query in enumerate(made.queries):
                 hits = await deps.kb.search_grouped(
-                    query, quotas=made.quotas, as_of=made.as_of, domain=made.domain
+                    query, quotas=made.search_quotas(), as_of=made.as_of, domain=made.domain
+                )
+                # What the search returned, per type in its ranking, before the statute cut.
+                per_query.append(
+                    {
+                        "query": _query_origin(number, query, made),
+                        **{
+                            c: [h.ref for h in hits if h.category == c]
+                            for c in ("statute", "admin_act", "decision")
+                        },
+                    }
                 )
                 have = {s.source_id for s in read}
+                hits = statute_first(
+                    hits, made.domain, made.quotas.get("statute", 0), have | free.keys()
+                )
                 found = []
                 for source in (as_read_source(h) for h in hits):
                     if source is None:
@@ -540,6 +643,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             rec.output = {
                 "read": [s.ref for s in read],
                 "free_search": dict(Counter(s.category for s in free.values())),
+                "queries": per_query,
                 "free_search_cap": FREE_SEARCH_SOURCES,
                 "read_cap": TOTAL_READ_CAP,
                 "read_by_category": dict(Counter(s.category for s in read)),

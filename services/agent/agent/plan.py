@@ -1,17 +1,18 @@
 """The plan (no model): what the topic requires to be read in the branch of the facts, and the
 date whose law applies."""
 
+from collections.abc import Collection, Sequence
 from datetime import date
 from typing import get_args
 
 from pydantic import BaseModel, Field
 
 from agent.facts import holds
-from agent.kb import Domain
-from agent.kunye import named_in_question
-from agent.topics import SourceRef, Topic
+from agent.kb import Domain, KbHit
+from agent.kunye import named_in_question, statute_article
+from agent.topics import SourceRef, Topic, alias_form
 from hukuk_models.chat import CaseFacts, CitationCategory, QuestionType
-from hukuk_models.law_domain import LawDomain
+from hukuk_models.law_domain import LawDomain, statutes_domain
 
 # Records of each source type a free search brings per query (task 25c, spec §25c): statutes,
 # genelge sections, decisions. The knowledge base ranks each type alone (md. 28), so a type
@@ -34,11 +35,66 @@ class Plan(BaseModel):
     as_of: date
     as_of_assumed: bool
     must_read: list[SourceRef]
+    # The free searches, in this order (task 26c): the question, the intake's legal-language
+    # queries, the template's queries of the branch; each once.
     queries: list[str]
-    # The quotas of a free search per query, and the field of law the decisions are limited to
-    # (none for `karma` or an unknown field: decisions of every field are searched).
+    # Those of `queries` the intake model wrote: the turn's extra searches (at most two).
+    model_queries: list[str] = []
+    # The records of each source type a free search reads per query, and the field of law of the
+    # question (none for `karma` or an unknown field). The field limits the decisions searched
+    # and puts the statutes of its own laws first (`statute_first`).
     quotas: dict[CitationCategory, int] = Field(default_factory=lambda: dict(DEFAULT_QUOTAS))
     domain: Domain | None = None
+
+    def search_quotas(self) -> dict[CitationCategory, int]:
+        """The quotas a free search asks for: with a field, twice the statutes it reads, so that
+        the field's own articles further down the ranking can come first."""
+        if self.domain is None:
+            return dict(self.quotas)
+        return {**self.quotas, "statute": 2 * self.quotas.get("statute", 0)}
+
+
+def _key(query: str) -> str:
+    """A query as it is compared: Turkish case folding, single spaces."""
+    return alias_form(query)
+
+
+def _unique(queries: Sequence[str]) -> list[str]:
+    seen: set[str] = set()
+    kept = []
+    for query in queries:
+        if (key := _key(query)) and key not in seen:
+            seen.add(key)
+            kept.append(query)
+    return kept
+
+
+def statute_first(
+    hits: Sequence[KbHit], domain: Domain | None, read: int, have: Collection[str] = ()
+) -> list[KbHit]:
+    """The hits of one free search in the order they are read: the statutes cut to `read` new
+    ones, those of the laws of `domain` first (`hukuk_models.law_domain`; a law it does not map
+    counts as another field's), each group in the search's order; the other types as they came.
+    A statute already read (`have`, by source id) costs nothing of `read`. A soft priority: the
+    other statutes fill the slots the field's own leave. No field: the search's order."""
+
+    def own(hit: KbHit) -> bool:
+        found = statute_article(hit.ref)
+        return found is not None and statutes_domain([int(found.number)]) == domain
+
+    statutes = [h for h in hits if h.category == "statute"]
+    if domain is not None:
+        statutes = sorted(statutes, key=lambda h: not own(h))
+    kept = []
+    new = 0
+    for hit in statutes:
+        if hit.source_id in have:
+            kept.append(hit)
+        elif new < read:
+            kept.append(hit)
+            new += 1
+    # The grouped search answers statutes first (`kb.GROUP_CATEGORIES`): so they stay first.
+    return [*kept, *(h for h in hits if h.category != "statute")]
 
 
 def _with_named(must_read: list[SourceRef], question: str) -> list[SourceRef]:
@@ -58,10 +114,16 @@ def make_plan(
     *,
     question_type: QuestionType = "olay",
     domain: LawDomain | None = None,
+    search_queries: Sequence[str] = (),
 ) -> Plan:
-    """`domain`: the question's field (`agent.classify`); None: the template's."""
+    """`domain`: the question's field (`agent.classify`); None: the template's.
+    `search_queries`: the intake's legal-language rewrites of the question (task 26c)."""
     domain = domain or topic.domain
     narrow = question_type == "bilgi" or domain == "sosyal_guvenlik"
+    template = [q.text for q in topic.queries if holds(topic, facts, q.when)]
+    queries = _unique([question, *search_queries, *template])
+    # A model query the question already is, or a template query repeats, is no extra search.
+    model = {_key(q) for q in search_queries} - {_key(question)}
     return Plan(
         as_of=facts.event_date or today,
         as_of_assumed=facts.event_date is None,
@@ -74,7 +136,8 @@ def make_plan(
             ],
             question,
         ),
-        queries=[question, *topic.queries],
+        queries=queries,
+        model_queries=[q for q in queries if _key(q) in model],
         quotas={**DEFAULT_QUOTAS, "decision": NARROW_DECISION_QUOTA if narrow else DECISION_QUOTA},
         domain=domain if domain in get_args(Domain) else None,
     )

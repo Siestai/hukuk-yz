@@ -12,6 +12,19 @@
 # yemek kartı) bu şablona değil genel şablona düşüyordu.
 # Görev 19 B6 tur 2: description'a muvazzaf askerlik nedeniyle işten ayrılma eklendi; tur 2'de
 # SB-008 ("askere gidecek işçi ne kadar süre önce işten ayrılmalıdır") genel şablona düşüyordu.
+# Görev 26c (dallar, S6 ve 26a denetimi): soru_konusu dört dala ayrıldı: kıdem tazminatına hak
+# kazanma, ihbar (bildirim süresi ve ihbar tazminatı), tazminata esas ücret, muvazzaf askerlik.
+# Olgu sorulmaz (giriş adımı ya da seçeneğin takma adı seçer); bilinmiyorsa bütün dallar okunur.
+# - 4857 m.25 (high; işverenin haklı feshinde kıdem ve ihbar doğmaz) kıdem ve ihbar dallarında
+#   zorunlu; m.24 de bu iki dalda. 1475 m.14 ihbar dalında okunmaz; 4857 m.17 kıdem hakkı ve
+#   askerlik dallarında okunmaz.
+# - Emeklilik zinciri (tuzak 4: 1475 m.14/1-5 → 5510 m.104/1 → 5510 m.28) kıdem dalında ve fesih
+#   nedeni emeklilik ya da bilinmiyorken okunur: 5510 m.28 (approved), m.104 (medium).
+# - Askerlik kaynağı ve sorgusu (4857 m.31 ayrımı, 1475 m.14 askerlik bendi) askerlik ve kıdem
+#   dallarında, fesih nedeni askerlik ya da bilinmiyorken.
+# - Giydirilmiş ücret kaynakları (m.32, m.50, m.57) esas ücret dalında.
+# - yardim_niteligi ihbar dalında da sorulur: ihbar tazminatının tutarı giydirilmiş ücrete
+#   dayanır (4857 m.17 son fıkra; eval IB-007 must_ask).
 id: kidem_ihbar
 domain: is_hukuku
 title: Kıdem ve ihbar tazminatı
@@ -25,12 +38,22 @@ facts:
   - key: soru_konusu
     label: Sorunun konusu
     options:
-      - {value: hak, label: Tazminat hakkının doğumu veya bildirim süresi}
-      - {value: esas_ucret, label: Tazminata esas ücret}
+      - value: kidem_hakki
+        label: Kıdem tazminatına hak kazanma
+        aliases: [kıdem tazminat]
+      - value: ihbar
+        label: İhbar tazminatı ve bildirim süresi
+        aliases: [ihbar, bildirim süre, bildirim önel]
+      - value: esas_ucret
+        label: Tazminata esas ücret
+        aliases: [giydirilmiş, esas ücret]
+      - value: askerlik
+        label: Muvazzaf askerlik nedeniyle ayrılma
+        aliases: [askerlik, askere, muvazzaf]
   - key: fesih_tarihi
     label: Fesih tarihi
     critical: true
-    asked_when: {soru_konusu: [hak, unknown]}
+    asked_when: {soru_konusu: [kidem_hakki, ihbar, askerlik, unknown]}
     question:
       text: İş sözleşmesi hangi tarihte sona erdi?
       why: >-
@@ -42,7 +65,7 @@ facts:
   - key: fesih_nedeni
     label: Fesih nedeni
     critical: true
-    asked_when: {soru_konusu: [hak, unknown]}
+    asked_when: {soru_konusu: [kidem_hakki, ihbar, askerlik, unknown]}
     question:
       text: İş sözleşmesi nasıl sona erdi?
       why: >-
@@ -64,7 +87,7 @@ facts:
   - key: hizmet_suresi
     label: Çalışma süresi
     critical: true
-    asked_when: {soru_konusu: [hak, unknown]}
+    asked_when: {soru_konusu: [kidem_hakki, ihbar, askerlik, unknown]}
     question:
       text: İşçi aynı işverende toplam ne kadar süre çalıştı?
       why: >-
@@ -79,7 +102,7 @@ facts:
   - key: yardim_niteligi
     label: Ücret dışı yardımlar
     critical: true
-    asked_when: {soru_konusu: [esas_ucret, unknown]}
+    asked_when: {soru_konusu: [esas_ucret, ihbar, unknown]}
     question:
       text: >-
         İşçiye ücret dışında yemek, yol, yemek kartı gibi bir yardım sağlanmakta mıdır; sağlanmaktaysa
@@ -162,24 +185,39 @@ facts:
         - {ref: "4857 m.109", category: statute}
 event_date_fact: fesih_tarihi
 must_read:
-  - {ref: "1475 m.14", category: statute}
-  - {ref: "4857 m.17", category: statute}
-  - {ref: "4857 m.24", category: statute}
-  - {ref: "4857 m.31", category: statute}
-  - {ref: "4857 m.32", category: statute}
-  - {ref: "4857 m.50", category: statute}
-  - {ref: "4857 m.57", category: statute}
+  - {ref: "1475 m.14", category: statute, when: {soru_konusu: [kidem_hakki, esas_ucret, askerlik, unknown]}}
+  - {ref: "4857 m.17", category: statute, when: {soru_konusu: [ihbar, esas_ucret, unknown]}}
+  - {ref: "4857 m.24", category: statute, when: {soru_konusu: [kidem_hakki, ihbar, unknown]}}
+  - {ref: "4857 m.25", category: statute, when: {soru_konusu: [kidem_hakki, ihbar, unknown]}}
+  - ref: "5510 m.28"
+    category: statute
+    when: {soru_konusu: [kidem_hakki, unknown], fesih_nedeni: [isci_emeklilik, unknown]}
+  - ref: "5510 m.104"
+    category: statute
+    when: {soru_konusu: [kidem_hakki, unknown], fesih_nedeni: [isci_emeklilik, unknown]}
+  - ref: "4857 m.31"
+    category: statute
+    when: {soru_konusu: [askerlik, kidem_hakki, unknown], fesih_nedeni: [askerlik, unknown]}
+  - {ref: "4857 m.32", category: statute, when: {soru_konusu: [esas_ucret, unknown]}}
+  - {ref: "4857 m.50", category: statute, when: {soru_konusu: [esas_ucret, unknown]}}
+  - {ref: "4857 m.57", category: statute, when: {soru_konusu: [esas_ucret, unknown]}}
 not_read:
   - {ref: "506 m.60/A", reason: "KB'de yok (506 sayılı Kanun yüklü değil)."}
-  - {ref: "5510 m.104", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
-  - {ref: "5510 m.28", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
-  - {ref: "5510 m.80", reason: "Şablon metninde geçer, zorunlu okuma listesinde yoktur; eklenmesi 26c'de değerlendirilir (26a denetimi)."}
+  - ref: "5510 m.80"
+    reason: >-
+      26c: tuzak notu prime esas kazanç istisnalarını kıdem tazminatına esas ücretten ayırmak
+      için anar; okunması cevabı prime esas kazanca kaydırır, okunmaz.
 queries:
-  - kıdem tazminatı her geçen tam yıl için otuz günlük ücret
-  - bildirim süresine ilişkin ücret tutarında tazminat bildirim şartına uymayan taraf
-  - emeklilik için yaş dışındaki şartları tamamlayan işçinin kıdem tazminatı
-  - ücrete ilaveten işçiye sağlanmış olan para ve para ile ölçülmesi mümkün akdi ve kanundan doğan menfaatler
-  - muvazzaf askerlik hizmeti dolayısıyla hizmet akdinin feshi kıdem tazminatı
+  - text: kıdem tazminatı her geçen tam yıl için otuz günlük ücret
+    when: {soru_konusu: [kidem_hakki, askerlik, unknown]}
+  - text: bildirim süresine ilişkin ücret tutarında tazminat bildirim şartına uymayan taraf
+    when: {soru_konusu: [ihbar, unknown]}
+  - text: emeklilik için yaş dışındaki şartları tamamlayan işçinin kıdem tazminatı
+    when: {soru_konusu: [kidem_hakki, unknown], fesih_nedeni: [isci_emeklilik, unknown]}
+  - text: ücrete ilaveten işçiye sağlanmış olan para ve para ile ölçülmesi mümkün akdi ve kanundan doğan menfaatler
+    when: {soru_konusu: [esas_ucret, unknown]}
+  - text: muvazzaf askerlik hizmeti dolayısıyla hizmet akdinin feshi kıdem tazminatı
+    when: {soru_konusu: [askerlik, kidem_hakki, unknown], fesih_nedeni: [askerlik, unknown]}
 traps:
   - Kıdem tazminatı ücret şeklinden bağımsız olarak son ücret üzerinden hesaplanır; ücretin günlük veya aylık belirlenmesi hak doğumunu değiştirmez.
   - Kıdem hesabında çıplak ücrete ek para ve para ile ölçülebilir menfaatler de girer; ihbar tazminatında da giydirilmiş ücret esastır (4857 m.17 son).

@@ -10,6 +10,10 @@
 # 5510 m.86 high, 4857 m.13 medium). 5510 m.80'in güncel sürümü low bantta olduğundan (K1)
 # dayanak ve must_read olarak kullanılmamıştır. SSİY, 2013/11 ve 2020/20 Genelgeleri KB'de
 # yoktur; vaka dosyalarında missing_in_kb altında listelenmiştir.
+# Görev 26c: 5510 m.80 2026-11-30 manifestinde approved bantta; eksik gün dalında okunur
+# (m.80/1-h kısmi süreli çalışmada prim ödeme gün sayısı; SB-012 must_cite). Eski "low bant"
+# tuzağı buna göre düzeltildi. Dal kuralı: m.8 ve işe giriş sorguları işe giriş dalında; m.86,
+# m.80 ve eksik gün sorgusu eksik gün dalında; 4857 m.13 ve kısmi süreli sorgu 06 / 07 kodunda.
 id: sgk_bildirim_prim
 domain: sosyal_guvenlik
 title: SGK bildirimleri, eksik gün ve prim ödeme gün sayısı
@@ -23,8 +27,12 @@ facts:
   - key: bildirim_konusu
     label: Sorulan bildirim
     options:
-      - {value: ise_giris, label: Sigortalı işe giriş bildirgesinin süresi}
-      - {value: eksik_gun, label: Aylık prim ve hizmet belgesinde eksik gün}
+      - value: ise_giris
+        label: Sigortalı işe giriş bildirgesinin süresi
+        aliases: [işe giriş bildirge, sigortalı işe giriş]
+      - value: eksik_gun
+        label: Aylık prim ve hizmet belgesinde eksik gün
+        aliases: [eksik gün]
   - key: tescil_ve_calistirma_tarihi
     label: İşyerinin ilk bildirimi ve ilk sigortalı çalıştırma tarihi
     critical: true
@@ -102,25 +110,27 @@ facts:
         - {ref: "5510 m.86/4", category: statute}
         - {ref: "5510 m.86/5", category: statute}
 must_read:
-  - {ref: "5510 m.8", category: statute}
-  - {ref: "5510 m.86", category: statute}
-  - {ref: "4857 m.13", category: statute}
-not_read:
-  - ref: "5510 m.80"
-    reason: >-
-      Şablon okumaz. Tuzak metni güncel sürümü low bantta yazar; 2026-11-30 manifestinde
-      approved görünür. Okunması 26c'de değerlendirilir (26a denetimi).
+  - {ref: "5510 m.8", category: statute, when: {bildirim_konusu: [ise_giris, unknown]}}
+  - {ref: "5510 m.86", category: statute, when: {bildirim_konusu: [eksik_gun, unknown]}}
+  - {ref: "5510 m.80", category: statute, when: {bildirim_konusu: [eksik_gun, unknown]}}
+  - ref: "4857 m.13"
+    category: statute
+    when: {bildirim_konusu: [eksik_gun, unknown], eksik_gun_kodu: ["06", "07", unknown]}
 queries:
-  - Kuruma ilk defa işyeri bildirgesi verilecek işyerlerinde ilk defa sigortalı çalıştırmaya başlanılan tarihten itibaren bir ay
-  - inşaat balıkçılık ve tarım işyerlerinde en geç çalışmaya başlatıldığı gün işe giriş bildirgesi
-  - eksik gün nedeni ve eksik gün sayısı aylık prim ve hizmet belgesinde beyan edilir
-  - kısmi süreli iş sözleşmesi normal haftalık çalışma süresi tam süreli emsal işçiye göre önemli ölçüde daha az
+  - text: Kuruma ilk defa işyeri bildirgesi verilecek işyerlerinde ilk defa sigortalı çalıştırmaya başlanılan tarihten itibaren bir ay
+    when: {bildirim_konusu: [ise_giris, unknown]}
+  - text: inşaat balıkçılık ve tarım işyerlerinde en geç çalışmaya başlatıldığı gün işe giriş bildirgesi
+    when: {bildirim_konusu: [ise_giris, unknown]}
+  - text: eksik gün nedeni ve eksik gün sayısı aylık prim ve hizmet belgesinde beyan edilir
+    when: {bildirim_konusu: [eksik_gun, unknown]}
+  - text: kısmi süreli iş sözleşmesi normal haftalık çalışma süresi tam süreli emsal işçiye göre önemli ölçüde daha az
+    when: {bildirim_konusu: [eksik_gun, unknown], eksik_gun_kodu: ["06", "07", unknown]}
 traps:
   - Yeni işyerindeki bir aylık süre her sigortalının başlama gününden değil, işyerinde ilk defa sigortalı çalıştırmaya başlanılan tarihten işler ve tek bir tarihte kapanır (5510 m.8/1-b).
   - İnşaat, balıkçılık ve tarım işyerlerinde işe giriş bildirgesi en geç çalışmaya başlatıldığı gün verilir (5510 m.8/1-a); bu işyerleri için bir aylık süre kendiliğinden uygulanmaz.
   - İşyeri bildirgesinin süresi ile sigortalı işe giriş bildirgesinin süresi ayrı hükümlerdir; biri ötekinin yerine kullanılmaz.
   - 06 (kısmi istihdam) ile 07 (puantaj kayıtları) ayrı rejimlerdir. Kısmi süreli çalışmada prim ödeme gün sayısı yazılı kısmi süreli sözleşmeye ve toplam çalışma saatine dayanır; puantajda saat toplanıp güne çevrilmez. Kod verilmişse o rejimin kuralı uygulanır, verilmemişse kod ve sözleşmenin yazılı olup olmadığı sorulur.
-  - 5510 m.80/1-h'nin güncel metni KB'de düşük güven bandındadır; okunamayan metne dayanarak kesin gün sayısı kurulmaz.
+  - Kısmi süreli çalışmada prim ödeme gün sayısı 5510 m.80/1-h'ye göre yazılı kısmi süreli sözleşme kaydıyla bulunur; okunan metin dışında bir bölen veya gün sayısı kurulmaz.
   - Tek bir sabit "en fazla gün" sayısı kaynaksız verilmez; sonuç ayın çalışılabilecek gün sayısına ve sözleşmedeki çalışma süresine bağlıdır. Hesap tutarı ve gün sayısı hesabı hesap motorunun işidir.
 calculations:
   - title: Kısmi süreli çalışmada prim ödeme gün sayısı

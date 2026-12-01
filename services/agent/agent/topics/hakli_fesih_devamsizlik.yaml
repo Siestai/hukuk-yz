@@ -9,6 +9,10 @@
 # Atıf notu: KB'deki 4857 ve 1475 metinlerinde "(1)" biçiminde fıkra numarası yoktur ve harfli
 # bentler (II-g, II-e) künyede taşınamaz (agent/sources.py checked_sub); basis madde düzeyindedir,
 # bent metinde ve "why" içinde adıyla anılır.
+# Görev 26c (dal kuralı): m.25, m.19 ve devamsızlık sorgusu devamsızlık dalında; m.24, m.57,
+# m.34 ve ücret sorguları ücretin ödenmemesi dalında; "başka bir haklı neden" dalında m.24, m.25
+# ve m.19 (iki tarafın da haklı feshi olabilir). m.26 (hak düşürücü süre), m.17, m.109, 1475 m.14,
+# 5510 m.9 ve süre sorgusu ortaktır (fesih bildirimi ve sonuçları iki tarafta da).
 id: hakli_fesih_devamsizlik
 domain: is_hukuku
 title: Haklı nedenle fesih ve devamsızlık
@@ -21,8 +25,12 @@ facts:
   - key: fesih_sebebi
     label: Feshin dayandığı sebep
     options:
-      - {value: devamsizlik, label: İşverenin işçinin devamsızlığı nedeniyle feshi}
-      - {value: ucret_odenmemesi, label: İşçinin ücretin veya yıllık izin ücretinin ödenmemesi nedeniyle feshi}
+      - value: devamsizlik
+        label: İşverenin işçinin devamsızlığı nedeniyle feshi
+        aliases: [devamsızlık, işe gelme, işe devam etme]
+      - value: ucret_odenmemesi
+        label: İşçinin ücretin veya yıllık izin ücretinin ödenmemesi nedeniyle feshi
+        aliases: [ücret ödenme, ücretin ödenme, maaş ödenme, maaşın ödenme, izin ücreti ödenme]
       - {value: diger, label: Başka bir haklı neden}
   - key: olay_tarihi
     label: Fesih sebebinin öğrenildiği tarih
@@ -181,21 +189,25 @@ facts:
         - {ref: "4857 m.26", category: statute}
 event_date_fact: olay_tarihi
 must_read:
-  - {ref: "4857 m.24", category: statute}
-  - {ref: "4857 m.25", category: statute}
-  - {ref: "4857 m.26", category: statute}
-  - {ref: "4857 m.19", category: statute}
-  - {ref: "4857 m.17", category: statute}
-  - {ref: "4857 m.57", category: statute}
-  - {ref: "4857 m.34", category: statute}
-  - {ref: "4857 m.109", category: statute}
-  - {ref: "1475 m.14", category: statute}
-  - {ref: "5510 m.9", category: statute}
+  - {ref: "4857 m.24", category: statute, when: {fesih_sebebi: [ucret_odenmemesi, diger, unknown]}}
+  - {ref: "4857 m.25", category: statute, when: {fesih_sebebi: [devamsizlik, diger, unknown]}}
+  - {ref: "4857 m.26", category: statute, common: true}
+  - {ref: "4857 m.19", category: statute, when: {fesih_sebebi: [devamsizlik, diger, unknown]}}
+  - {ref: "4857 m.17", category: statute, common: true}
+  - {ref: "4857 m.57", category: statute, when: {fesih_sebebi: [ucret_odenmemesi, unknown]}}
+  - {ref: "4857 m.34", category: statute, when: {fesih_sebebi: [ucret_odenmemesi, unknown]}}
+  - {ref: "4857 m.109", category: statute, common: true}
+  - {ref: "1475 m.14", category: statute, common: true}
+  - {ref: "5510 m.9", category: statute, common: true}
 queries:
-  - işçinin işverenden izin almaksızın ardı ardına iki işgünü işine devam etmemesi
-  - ahlak ve iyiniyet kurallarına uymayan hallere dayanarak fesih yetkisi altı iş günü
-  - işçinin ücreti kanun hükümleri veya sözleşme şartlarına uygun olarak ödenmezse
-  - yıllık izin ücretini izine başlamasından önce peşin olarak ödemek
+  - text: işçinin işverenden izin almaksızın ardı ardına iki işgünü işine devam etmemesi
+    when: {fesih_sebebi: [devamsizlik, unknown]}
+  - text: ahlak ve iyiniyet kurallarına uymayan hallere dayanarak fesih yetkisi altı iş günü
+    common: true
+  - text: işçinin ücreti kanun hükümleri veya sözleşme şartlarına uygun olarak ödenmezse
+    when: {fesih_sebebi: [ucret_odenmemesi, unknown]}
+  - text: yıllık izin ücretini izine başlamasından önce peşin olarak ödemek
+    when: {fesih_sebebi: [ucret_odenmemesi, unknown]}
 traps:
   - 4857 m.25/II-g'deki eşikler iş günüyle ölçülür; takvim günü sayısı iş günü sayısı yerine konmaz.
   - 4857 m.19 savunma şartını koyar ve m.25/II'ye uygun fesih hakkını saklı tutar; devamsızlığın izinsiz ve haklı sebepsiz olduğu belirlenmeden "savunma gerekmez" gibi kesin cümle kurulmaz.

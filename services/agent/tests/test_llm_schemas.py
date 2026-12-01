@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from agent.llm_schemas import DraftOutput, draft_output_type
+from agent.llm_schemas import DraftOutput, IntakeOutput, draft_output_type
 from agent.topics import Topic, TopicFact, get_topic
 from hukuk_models.chat import CaseFacts, Fact
 
@@ -257,3 +257,21 @@ def test_a_case_draft_cannot_be_general() -> None:
 
     with pytest.raises(ValidationError):
         contract.model_validate(payload() | {"status": "general"})
+
+
+def _intake(search_queries: Any) -> IntakeOutput:
+    return IntakeOutput.model_validate(
+        {"topic": "genel", "title": "Soru", "facts": [], "search_queries": search_queries}
+    )
+
+
+def test_the_intake_s_search_queries_are_cut_to_two_of_25_words_never_refused() -> None:
+    long = " ".join(f"kelime{i}" for i in range(40))
+
+    queries = _intake(["  bildirim  süresi ", "", long, "üçüncü"]).search_queries
+
+    assert queries == ["bildirim süresi", " ".join(f"kelime{i}" for i in range(25))]
+    assert _intake(None).search_queries == []
+    assert IntakeOutput(topic="genel", title="Soru", facts=[]).search_queries == []
+    schema = IntakeOutput.model_json_schema()["properties"]["search_queries"]
+    assert schema["maxItems"] == 2
