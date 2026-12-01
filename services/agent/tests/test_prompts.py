@@ -315,6 +315,14 @@ def test_the_status_order_and_the_required_citations_are_told_when_given() -> No
     assert "önce hangi hükmün" in STATUS_ORDER and "iki dalı ayrı" in STATUS_ORDER
 
 
+def test_the_alternatives_of_a_citation_group_are_told_as_one_or_the_other() -> None:
+    groups = {"4857 m.24": "g", "4857 m.25": "g"}
+
+    prompt = _draft_prompt(must_cite=["4857 m.17", "4857 m.24", "4857 m.25"], cite_groups=groups)
+
+    assert "(okunmuştur): 4857 m.17, 4857 m.24 veya 4857 m.25." in prompt
+
+
 def test_the_row_aspects_are_defined_generally_in_both_map_instructions() -> None:
     assert ASPECT_RULE in HOLDING_INSTRUCTIONS and ASPECT_RULE in RULE_MAP_INSTRUCTIONS
     for word in ('"kosul"', '"usul"', '"tutar"', '"sure"', '"yaptirim"', "sevk", "başvuru"):

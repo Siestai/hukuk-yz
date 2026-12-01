@@ -20,7 +20,7 @@ names it (`uncited_required`).
 """
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -163,10 +163,33 @@ def usul_only(citations: Sequence[CitationRef], rows: Sequence[HoldingRow]) -> b
     return True
 
 
-def uncited_required(must_cite: Sequence[str], citations: Iterable[CitationRef]) -> list[str]:
-    """The künyes of `must_cite` that no citation is of (or of a part of)."""
-    refs = [c.ref for c in citations]
-    return [ref for ref in must_cite if not any(covers(r, ref) for r in refs)]
+def cite_sets(must_cite: Sequence[str], groups: Mapping[str, str]) -> list[list[str]]:
+    """`must_cite` as what must be cited: each künye alone, the künyes of a group (`groups`: künye
+    to group, task 26e) together, one of them being enough; in the order of `must_cite`."""
+    sets: dict[str, list[str]] = {}
+    for ref in must_cite:
+        sets.setdefault(groups.get(ref) or f"ref:{ref}", []).append(ref)
+    return list(sets.values())
+
+
+def cite_list(must_cite: Sequence[str], groups: Mapping[str, str]) -> str:
+    """`must_cite` as the models read it: a group's künyes joined by "veya"."""
+    return ", ".join(" veya ".join(refs) for refs in cite_sets(must_cite, groups))
+
+
+def uncited_required(
+    must_cite: Sequence[str],
+    citations: Iterable[CitationRef],
+    groups: Mapping[str, str] | None = None,
+) -> list[str]:
+    """The künyes of `must_cite` that no citation is of (or of a part of); of a group, all its
+    künyes when none of them is cited."""
+    cited = [c.ref for c in citations]
+    uncited: list[str] = []
+    for refs in cite_sets(must_cite, groups or {}):
+        if not any(covers(c, ref) for c in cited for ref in refs):
+            uncited += refs
+    return uncited
 
 
 def holding_issue(rows: Sequence[HoldingRow]) -> tuple[str, str] | None:
@@ -371,6 +394,7 @@ def check_draft(
     question_type: QuestionType = "olay",
     asked_aspects: Sequence[str] = (),
     must_cite: Sequence[str] = (),
+    cite_groups: Mapping[str, str] | None = None,
 ) -> GateResult:
     """The answer of `draft`, or why there is none. `final`: the draft is the last one, made after
     the gate asked for a correction. Its points and branches with a sentence in the "-iyor" form
@@ -385,7 +409,8 @@ def check_draft(
     (no citation of a source not read, the quote check) is as for a case.
 
     `asked_aspects`: what the question asks (task 26d), for the condition/procedure rule;
-    `must_cite`: the künyes the answer must cite (read, in their branch)."""
+    `must_cite`: the künyes the answer must cite (read, in their branch); `cite_groups`: those of
+    them one of a group is enough of (künye to group, task 26e)."""
     general = question_type == "bilgi"
     sources = {s.source_id: s for s in read}
     drops = GateDrops()
@@ -563,15 +588,15 @@ def check_draft(
             )
     cited_all = [c for p in points for c in p.citations]
     uncited = uncited_required(
-        must_cite, cited_all + [c for m in missing_info for c in m.citations]
+        must_cite, cited_all + [c for m in missing_info for c in m.citations], cite_groups
     )
     if uncited and not final:
         reject(
             "uncited_required",
             "şu kaynaklar okunmuştur ve cevapta atıf yapılması zorunludur: "
-            f"{', '.join(uncited)}. Bu kaynağın soruya ilişkin hükmünü bir noktada veya dalda "
-            "kaynaktan birebir alıntıyla göster.",
-            len(uncited),
+            f"{cite_list(uncited, cite_groups or {})}. Bu kaynağın soruya ilişkin hükmünü bir "
+            "noktada veya dalda kaynaktan birebir alıntıyla göster.",
+            len(cite_sets(uncited, cite_groups or {})),
         )
     if issues and not set(issue_counts) <= SOFT_ISSUES:
         return GateResult(None, issues, drops, issue_counts)

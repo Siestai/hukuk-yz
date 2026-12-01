@@ -4,6 +4,7 @@ The questions of the clarification are chosen from the template of the topic, ne
 the texts, the sources and the reading lists come from the topic cards (docs/tasks/17-agent-v1.md).
 """
 
+import re
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -57,6 +58,19 @@ class MustRead(SourceRef, Branched):
     # source that imposes the obligation a penalty question asks about, or that decides which
     # insurance status governs. A template's data, reviewed by an expert; never a low-band source.
     cite: bool = False
+    # The answer must cite it only in this branch (task 26e): the same shape as `when`, held on
+    # known facts only (an unknown value never demands a citation, so it lists no unknown). None:
+    # in every branch it is read in, as above.
+    cite_when: dict[str, list[str]] | None = None
+    # The required sources of one group are alternatives (task 26e): citing any one of them is
+    # enough ("4857 m.24" or "4857 m.25" as the ground of a justified termination).
+    cite_group: Annotated[str, Field(min_length=1)] | None = None
+
+    @model_validator(mode="after")
+    def _cite_scope(self) -> Self:
+        if (self.cite_when is not None or self.cite_group is not None) and not self.cite:
+            raise ValueError(f"{self.ref}: cite_when and cite_group are for a cite: true source")
+        return self
 
 
 class TemplateQuery(Branched):
@@ -205,6 +219,8 @@ class Topic(TopicModel):
             self._check_condition(fact.key, "asked_when", fact.asked_when)
         for source in self.must_read:
             self._check_condition(source.ref, "when", source.when)
+            if source.cite_when is not None:
+                self._check_cite_when(source.ref, source.cite_when)
         for query in self.queries:
             self._check_condition(query.text, "when", query.when)
         if read := {r.ref for r in self.not_read} & {r.ref for r in self.must_read}:
@@ -323,6 +339,16 @@ class Topic(TopicModel):
                     f"conditional), so the condition lists {UNKNOWN}"
                 )
 
+    def _check_cite_when(self, owner: str, condition: dict[str, list[str]]) -> None:
+        """`cite_when` holds on known facts only: the rules of `when`, but it never lists the
+        unknown state (it could not demand a citation) and needs not, as no source drops."""
+        if not condition:
+            raise ValueError(f"{owner}: cite_when names no fact")
+        for key, states in condition.items():
+            if not states or UNKNOWN in states:
+                raise ValueError(f"{owner}: cite_when {key} lists known values, never {UNKNOWN}")
+            self._check_condition(owner, "cite_when", {key: [*states, UNKNOWN]})
+
     def fact(self, key: str) -> TopicFact | None:
         return next((f for f in self.facts if f.key == key), None)
 
@@ -352,12 +378,37 @@ def get_topic(topic_id: str | None) -> Topic:
     return topics.get(topic_id or GENERAL, topics[GENERAL])
 
 
-def parse_date(value: str) -> date | None:
-    """An ISO date, or dd.mm.yyyy as the user writes it."""
+MONTHS = "ocak şubat mart nisan mayıs haziran temmuz ağustos eylül ekim kasım aralık".split()
+
+# A date as Turkish users write it, day first in the numeric forms: "1.2.2008", "01/02/2008",
+# "1-2-2008", "2008-02-01" (ISO) and "1 Şubat 2008" (in `alias_form`).
+_DATE = re.compile(
+    r"(?<!\d)(?:(?P<d>\d{1,2})\s*[./-]\s*(?P<m>\d{1,2})\s*[./-]\s*(?P<y>\d{4})"
+    r"|(?P<iy>\d{4})-(?P<im>\d{1,2})-(?P<id>\d{1,2})"
+    rf"|(?P<td>\d{{1,2}})\s+(?P<tm>{'|'.join(MONTHS)})\s+(?P<ty>\d{{4}}))(?!\d)"
+)
+
+
+def _date_of(match: re.Match[str]) -> date | None:
+    if match["tm"]:
+        day, month, year = int(match["td"]), MONTHS.index(match["tm"]) + 1, int(match["ty"])
+    elif match["iy"]:
+        day, month, year = int(match["id"]), int(match["im"]), int(match["iy"])
+    else:
+        day, month, year = int(match["d"]), int(match["m"]), int(match["y"])
     try:
-        if "." in value:
-            day, month, year = value.strip().split(".")
-            return date(int(year), int(month), int(day))
-        return date.fromisoformat(value.strip())
+        return date(year, month, day)
     except ValueError:
         return None
+
+
+def parse_date(value: str) -> date | None:
+    """`value` as one date: ISO, or as the user writes it (`_DATE`); None for anything else."""
+    match = _DATE.fullmatch(alias_form(value))
+    return _date_of(match) if match else None
+
+
+def dates_in(text: str) -> list[date]:
+    """The distinct valid dates written in `text` (`_DATE`), in order."""
+    found = (_date_of(m) for m in _DATE.finditer(alias_form(text)))
+    return list(dict.fromkeys(d for d in found if d is not None))

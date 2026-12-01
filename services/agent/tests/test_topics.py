@@ -19,6 +19,7 @@ from agent.topics import (
     TOPICS_DIR,
     StatusRole,
     Topic,
+    dates_in,
     get_topic,
     load_topics,
     parse_date,
@@ -373,6 +374,30 @@ def test_parse_date_reads_iso_and_turkish_dates() -> None:
     assert parse_date("2026-10-03") == parse_date("03.10.2026")
     assert parse_date("dün") is None
     assert parse_date("31.02.2026") is None
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "1.2.2008",
+        "01.02.2008",
+        "1/2/2008",
+        "1-2-2008",
+        "2008-02-01",
+        "1 Şubat 2008",
+        "01 şubat 2008",
+    ],
+)
+def test_parse_date_reads_the_spellings_turkish_users_write_day_first(written: str) -> None:
+    assert parse_date(written) == date(2008, 2, 1)
+    assert dates_in(f"İlk sigorta girişim {written} tarihinde oldu.") == [date(2008, 2, 1)]
+
+
+def test_dates_in_finds_each_distinct_valid_date() -> None:
+    text = "1.2.2008 ile 01/02/2008 aynı gün; 3 Mart 2010 ve 32.1.2009 değil, 2011-4-5 de var."
+
+    assert dates_in(text) == [date(2008, 2, 1), date(2010, 3, 3), date(2011, 4, 5)]
+    assert dates_in("45 işçi çalışıyor") == []
 
 
 def test_a_question_basis_names_a_section_of_a_genelge_not_the_whole_act() -> None:
@@ -784,6 +809,7 @@ def test_the_pay_of_the_worker_names_no_change_of_pay(message: str, picked: dict
 # (PR description); a change to it is a change of this table.
 CITED = {
     "idari_para_cezasi": {"5510 m.102", "5510 m.11"},
+    "kidem_ihbar": {"4857 m.24", "4857 m.25"},
     "olum_yaslilik_aylik": {"5510 m.Geçici 2", "2018/38 m.K3-2"},
 }
 
@@ -838,6 +864,57 @@ def test_cite_is_a_field_of_must_read_only() -> None:
         }
     )
     assert topic.must_read[0].cite
+
+
+# Task 26e: a required citation scoped to a branch (`cite_when`), alternatives (`cite_group`).
+
+
+def _cite_topic(**source: Any) -> Topic:
+    return Topic.model_validate(
+        {
+            "id": "t",
+            "title": "T",
+            "description": "T.",
+            "facts": [BRANCH],
+            "must_read": [{"ref": "4857 m.24", "category": "statute", "common": True, **source}],
+        }
+    )
+
+
+def test_cite_when_and_cite_group_parse_on_a_cited_source() -> None:
+    source = _cite_topic(cite=True, cite_when={"dal": ["a"]}, cite_group="g").must_read[0]
+
+    assert (source.cite_when, source.cite_group) == ({"dal": ["a"]}, "g")
+    assert _cite_topic(cite=True).must_read[0].cite_when is None
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        {"cite_when": {"dal": ["a"]}},
+        {"cite_group": "g"},
+        {"cite": True, "cite_when": {"yok": ["a"]}},
+        {"cite": True, "cite_when": {"dal": ["c"]}},
+        {"cite": True, "cite_when": {"dal": []}},
+        {"cite": True, "cite_when": {}},
+        # Unknown never demands a citation: it is not listed.
+        {"cite": True, "cite_when": {"dal": ["a", "unknown"]}},
+        {"cite": True, "cite_group": ""},
+    ],
+)
+def test_cite_when_and_cite_group_need_cite_and_a_valid_condition(source: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        _cite_topic(**source)
+
+
+def test_kidem_ihbar_cites_m24_or_m25_in_the_ihbar_branch_only() -> None:
+    by_ref = {r.ref: r for r in get_topic("kidem_ihbar").must_read}
+
+    for ref in ("4857 m.24", "4857 m.25"):
+        assert by_ref[ref].cite
+        assert by_ref[ref].cite_when == {"soru_konusu": ["ihbar"]}
+        assert by_ref[ref].cite_group == "fesih_hakli_neden"
+    assert [r.ref for r in by_ref.values() if r.cite] == ["4857 m.24", "4857 m.25"]
 
 
 STATUSES = [{"value": "a", "label": "4/a"}, {"value": "c", "label": "4/c"}]
