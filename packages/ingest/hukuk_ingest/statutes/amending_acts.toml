@@ -102,6 +102,41 @@ yururluk = 2008-05-08
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4857.pdf"
 note = "yürürlük tablosu: 4857 (md. 32, 102) ve 5510 (çok sayıda madde) aynı tarih 8/5/2008"
 
+[[act.exception]]
+statute = "4447"
+article = "46"
+scope = ""
+yururluk = 2008-10-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "48"
+scope = ""
+yururluk = 2008-10-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "49"
+scope = ""
+yururluk = 2008-10-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "53"
+scope = ""
+yururluk = 2008-10-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "3713"
+article = "21"
+scope = "tablo satırı '5510 (5754 sayılı Kanun ile değişik)'; dipnot 5754 ile değişik 5510 md. 106"
+yururluk = 2008-10-01
+source = "yürürlük tablosu: 3713 güncel metin"
+
 [[act]]
 law = "5763"
 kabul_tarihi = 2008-05-15
@@ -139,6 +174,20 @@ scope = ""
 yururluk = 2008-10-01
 source = "yürürlük tablosu: 5510 güncel metin"
 
+[[act.exception]]
+statute = "4447"
+article = "Geçici 7"
+scope = ""
+yururluk = 2008-07-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "50"
+scope = "26/5/2008 tarihini izleyen ikinci ayın sonunda (31/7/2008)"
+yururluk = 2008-07-31
+source = "yürürlük tablosu: 4447 güncel metin"
+
 [[act]]
 law = "5797"
 kabul_tarihi = 2008-07-31
@@ -168,6 +217,13 @@ article = "80"
 scope = ""
 yururluk = 2008-10-15
 source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 7"
+scope = "geriye etkili; yayım 2008-08-19"
+yururluk = 2008-07-01
+source = "yürürlük tablosu: 4447 güncel metin"
 
 [[act]]
 law = "5838"
@@ -206,6 +262,13 @@ scope = ""
 yururluk = 2009-08-01
 source = "yürürlük tablosu: 5510 güncel metin"
 
+[[act.exception]]
+statute = "4447"
+article = "Geçici 7"
+scope = "28/2/2009 tarihini izleyen aybaşı (hesaplanmış)"
+yururluk = 2009-03-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
 [[act]]
 law = "5917"
 kabul_tarihi = 2009-06-25
@@ -223,6 +286,13 @@ rg_sayisi = "27323"
 yururluk = 2009-08-18
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5510.pdf"
 note = "yürürlük tablosu (5510 güncel metin): Ek 2"
+
+[[act.exception]]
+statute = "4447"
+article = "50"
+scope = ""
+yururluk = 2009-10-01
+source = "yürürlük tablosu: 4447 güncel metin"
 
 [[act]]
 law = "5947"
@@ -248,6 +318,13 @@ rg_sayisi = "27484"
 yururluk = 2010-01-01
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5510.pdf"
 note = "yürürlük tablosu (5510 güncel metin): Geçici 26; geriye etkili 1/1/2010; yayım 5/2/2010"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 8"
+scope = ""
+yururluk = 2010-02-05
+source = "yürürlük tablosu: 4447 güncel metin"
 
 [[act]]
 law = "5997"
@@ -508,6 +585,20 @@ article = "Geçici 32"
 scope = ""
 yururluk = 2011-03-01
 source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 10"
+scope = ""
+yururluk = 2011-03-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "6098"
+article = "15"
+scope = ""
+yururluk = 2012-07-01
+source = "yürürlük tablosu: 6098 güncel metin"
 
 [[act]]
 law = "KHK-665"
@@ -1088,6 +1179,13 @@ scope = ""
 yururluk = 2018-01-01
 source = "yürürlük tablosu: 5510 güncel metin"
 
+[[act.exception]]
+statute = "4447"
+article = "Ek 6"
+scope = ""
+yururluk = 2018-01-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
 [[act]]
 law = "KHK-690"
 kabul_tarihi = 2017-04-17
@@ -1386,6 +1484,27 @@ scope = "yayım tarihini izleyen aybaşı"
 yururluk = 2018-04-01
 source = "yürürlük tablosu: 5510 güncel metin"
 
+[[act.exception]]
+statute = "4447"
+article = "Geçici 19"
+scope = "geriye etkili; yayım 2018-03-27"
+yururluk = 2018-01-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 20"
+scope = "geriye etkili; yayım 2018-03-27"
+yururluk = 2018-01-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 21"
+scope = "geriye etkili; yayım 2018-03-27"
+yururluk = 2018-01-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
 [[act]]
 law = "7143"
 kabul_tarihi = 2018-05-11
@@ -1463,6 +1582,13 @@ scope = "yayımını izleyen aybaşından itibaren uygulanmak üzere yayımı ta
 yururluk = 2019-02-01
 source = "yürürlük tablosu: 5510 güncel metin"
 
+[[act.exception]]
+statute = "6098"
+article = "344"
+scope = "1/1/2019 tarihinden geçerli olmak üzere; geriye etkili; yayım 2019-01-18"
+yururluk = 2019-01-01
+source = "yürürlük tablosu: 6098 güncel metin"
+
 [[act]]
 law = "7162"
 kabul_tarihi = 2019-01-18
@@ -1485,6 +1611,13 @@ yururluk = 2019-10-15
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4857.pdf"
 note = "yürürlük tablosu (4857 güncel metin): E.:2019/42, K.:2019/73 -> md.112, Geçici 9"
 
+[[act.exception]]
+statute = "5953"
+article = "Ek 1"
+scope = "başka karar: E.:2019/48; K.:2019/74 (aynı gün)"
+yururluk = 2019-11-19
+source = "yürürlük tablosu: 5953 güncel metin"
+
 [[act]]
 law = "7194"
 kabul_tarihi = 2019-12-05
@@ -1505,6 +1638,13 @@ kabul_tarihi = 2019-12-25
 yururluk = 2020-11-14
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5510.pdf"
 note = "yürürlük tablosu (5510 güncel metin): E.:2019/62, K.:2019/98 -> md.40; tabloda açık tarih yok: 'yayımı tarihi olan 14/2/2020 tarihinden başlayarak dokuz ay sonra' -> hesaplanan 14/11/2020 (7256 ile md.40 13/11/2020'den itibaren uygulanır)"
+
+[[act.exception]]
+statute = "5953"
+article = "14"
+scope = "başka karar: E.: 2019/108, K.: 2019/101 (aynı gün)"
+yururluk = 2020-02-14
+source = "yürürlük tablosu: 5953 güncel metin"
 
 [[act]]
 law = "AYM"
@@ -1534,6 +1674,27 @@ scope = "1/1/2020 tarihinden itibaren uygulanmak üzere; yayım 2020-03-26"
 yururluk = 2020-01-01
 source = "yürürlük tablosu: 5510 güncel metin"
 
+[[act.exception]]
+statute = "4447"
+article = "Ek 3"
+scope = "31/12/2019 tarihinden itibaren uygulanmak üzere; geriye etkili; yayım 2020-03-26"
+yururluk = 2019-12-31
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 22"
+scope = "31/12/2019 tarihinden itibaren uygulanmak üzere; geriye etkili; yayım 2020-03-26"
+yururluk = 2019-12-31
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 23"
+scope = "29/2/2020 tarihinden itibaren uygulanmak üzere; geriye etkili; yayım 2020-03-26"
+yururluk = 2020-02-29
+source = "yürürlük tablosu: 4447 güncel metin"
+
 [[act]]
 law = "7244"
 kabul_tarihi = 2020-04-16
@@ -1541,12 +1702,33 @@ yururluk = 2020-04-17
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4857.pdf"
 note = "yürürlük tablosu (4857 güncel metin): Geçici 10"
 
+[[act.exception]]
+statute = "4447"
+article = "Geçici 25"
+scope = "29/2/2020 tarihinden itibaren uygulanmak üzere; geriye etkili; yayım 2020-04-17"
+yururluk = 2020-02-29
+source = "yürürlük tablosu: 4447 güncel metin"
+
 [[act]]
 law = "7252"
 kabul_tarihi = 2020-07-23
 yururluk = 2020-07-28
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4857.pdf"
 note = "yürürlük tablosu (4857 güncel metin): Geçici 10, Geçici 11"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 26"
+scope = "yayımı tarihini (28/7/2020) takip eden ayın başı (hesaplanmış)"
+yururluk = 2020-08-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "6331"
+article = "38"
+scope = "1/7/2020 tarihinden geçerli olmak üzere; geriye etkili; yayım 2020-07-28"
+yururluk = 2020-07-01
+source = "yürürlük tablosu: 6331 güncel metin"
 
 [[act]]
 law = "7256"
@@ -1563,6 +1745,20 @@ scope = "13/11/2020 tarihinden itibaren uygulanmak üzere; geriye etkili; yayım
 yururluk = 2020-11-13
 source = "yürürlük tablosu: 5510 güncel metin"
 
+[[act.exception]]
+statute = "4447"
+article = "Geçici 27"
+scope = "yayımı tarihini (17/11/2020) takip eden ayın başı (hesaplanmış)"
+yururluk = 2020-12-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 28"
+scope = "yayımı tarihini (17/11/2020) takip eden ayın başı (hesaplanmış)"
+yururluk = 2020-12-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
 [[act]]
 law = "7316"
 kabul_tarihi = 2021-04-15
@@ -1576,6 +1772,13 @@ article = "Ek 17"
 scope = "yayımı tarihini takip eden ayın başı"
 yururluk = 2021-05-01
 source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 30"
+scope = "geriye etkili; yayım 2021-04-22"
+yururluk = 2021-04-01
+source = "yürürlük tablosu: 4447 güncel metin"
 
 [[act]]
 law = "7326"
@@ -1591,6 +1794,13 @@ rg_tarihi = 2021-07-28
 yururluk = 2021-01-01
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5510.pdf"
 note = "yürürlük tablosu (5510 güncel metin): Geçici 85; geriye etkili; yayım 28/7/2021"
+
+[[act.exception]]
+statute = "3713"
+article = "Geçici 19"
+scope = ""
+yururluk = 2021-07-28
+source = "yürürlük tablosu: 3713 güncel metin"
 
 [[act]]
 law = "7346"
@@ -1741,6 +1951,27 @@ article = "Geçici 101"
 scope = "1/1/2024 tarihinden itibaren uygulanmak üzere yayımı tarihinde; yayım 2024-02-03"
 yururluk = 2024-01-01
 source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 10"
+scope = "1/1/2024 tarihinden itibaren uygulanmak üzere; geriye etkili; yayım 2024-02-03"
+yururluk = 2024-01-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Ek 2"
+scope = ""
+yururluk = 2024-03-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 34"
+scope = ""
+yururluk = 2024-03-01
+source = "yürürlük tablosu: 4447 güncel metin"
 
 [[act]]
 law = "7517"
@@ -2078,6 +2309,13 @@ kabul_tarihi = 2023-03-28
 yururluk = 2023-09-01
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.7036.pdf"
 note = "yürürlük listesi (7036 güncel metin): md. 3"
+
+[[act.exception]]
+statute = "3713"
+article = "Ek 1"
+scope = ""
+yururluk = 2023-04-05
+source = "yürürlük tablosu: 3713 güncel metin"
 
 [[act]]
 law = "7531"
@@ -2522,3 +2760,552 @@ rg_sayisi = "29800"
 yururluk = 2016-08-13
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6735.pdf"
 note = "md. 28: yayımı tarihinde"
+
+# Görev 27d: 4447, 6331, 5953, 854, 2829, 6098, 3713 ve 6735'in güncel metinlerinin sonundaki yürürlük
+# tablolarından gelen değiştirici kanun / KHK / AYM kararı satırları. Kabul tarihi metindeki değişiklik notundan
+# (tabloda yok); RG alanları metinde olmadığından yazılmadı. Daha önce kayıtlı kanunlara bu kanunların maddeleri için
+# eklenen istisnalar o kanunların kaydında (kaynak: 'yürürlük tablosu: <kanun> güncel metin').
+
+[[act]]
+law = "4505"
+kabul_tarihi = 2000-01-27
+yururluk = 2000-02-12
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.2829.pdf"
+note = "yürürlük tablosu (2829 güncel metin): md. 8, Geçici 5"
+
+[[act]]
+law = "KHK-592"
+kabul_tarihi = 2000-01-21
+yururluk = 2000-02-25
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): md. 60, Geçici 5"
+
+[[act]]
+law = "4571"
+kabul_tarihi = 2000-05-31
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): md. 46, 49, 59 '1/4/2000 tarihinden geçerli olmak üzere 31/5/2000'; genel yürürlük tarihi yazılmadı (notu 506 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+
+[[act.exception]]
+statute = "4447"
+article = "46"
+scope = "1/4/2000 tarihinden geçerli olmak üzere; geriye etkili; yayım 2000-05-31"
+yururluk = 2000-04-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "49"
+scope = "1/4/2000 tarihinden geçerli olmak üzere; geriye etkili; yayım 2000-05-31"
+yururluk = 2000-04-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "4447"
+article = "59"
+scope = "1/4/2000 tarihinden geçerli olmak üzere; geriye etkili; yayım 2000-05-31"
+yururluk = 2000-04-01
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act]]
+law = "KHK-617"
+kabul_tarihi = 2000-08-24
+yururluk = 2000-10-04
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): md. 51"
+
+[[act]]
+law = "4904"
+kabul_tarihi = 2003-06-25
+yururluk = 2003-06-25
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): md. 46, 50, 51, 52, 53, 54"
+
+[[act]]
+law = "4958"
+kabul_tarihi = 2003-07-29
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): md. 59; genel yürürlük tarihi yazılmadı (notu 506 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna). 2829 tablosu 4958 için '6/8/2000' yazıyor (kabul tarihinden önce): 2829 md. 5 girilmedi"
+
+[[act.exception]]
+statute = "4447"
+article = "59"
+scope = ""
+yururluk = 2003-08-06
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act]]
+law = "5335"
+kabul_tarihi = 2005-04-21
+yururluk = 2005-04-27
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): md. 61"
+
+[[act]]
+law = "6456"
+kabul_tarihi = 2013-04-03
+yururluk = 2013-04-18
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): md. 49, Geçici 11"
+
+[[act]]
+law = "6462"
+kabul_tarihi = 2013-04-25
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): 4447 md. 60; aynı tarih 3/5/2013: 854 (md. 13, 14, 50), 6331 (md. 3), 3713 (md. 21) tabloları; genel yürürlük tarihi yazılmadı (notu 4857 ve 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+
+[[act.exception]]
+statute = "4447"
+article = "60"
+scope = ""
+yururluk = 2013-05-03
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "854"
+article = "13"
+scope = ""
+yururluk = 2013-05-03
+source = "yürürlük tablosu: 854 güncel metin"
+
+[[act.exception]]
+statute = "854"
+article = "14"
+scope = ""
+yururluk = 2013-05-03
+source = "yürürlük tablosu: 854 güncel metin"
+
+[[act.exception]]
+statute = "854"
+article = "50"
+scope = ""
+yururluk = 2013-05-03
+source = "yürürlük tablosu: 854 güncel metin"
+
+[[act.exception]]
+statute = "6331"
+article = "3"
+scope = ""
+yururluk = 2013-05-03
+source = "yürürlük tablosu: 6331 güncel metin"
+
+[[act.exception]]
+statute = "3713"
+article = "21"
+scope = ""
+yururluk = 2013-05-03
+source = "yürürlük tablosu: 3713 güncel metin"
+
+[[act]]
+law = "6545"
+kabul_tarihi = 2014-06-18
+yururluk = 2014-06-28
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): Geçici 12"
+
+[[act]]
+law = "KHK-687"
+kabul_tarihi = 2017-01-02
+yururluk = 2017-02-09
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): Geçici 17, Geçici 18"
+
+[[act]]
+law = "7319"
+kabul_tarihi = 2021-05-20
+yururluk = 2021-05-25
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): Geçici 31"
+
+[[act]]
+law = "7447"
+kabul_tarihi = 2023-03-30
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): Geçici 33; genel yürürlük tarihi yazılmadı (notu 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 33"
+scope = ""
+yururluk = 2023-04-05
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act]]
+law = "AYM"
+kabul_tarihi = 2023-06-01
+yururluk = 2023-10-18
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): E.:2021/5; K.:2023/109 -> Geçici 27, Geçici 29"
+
+[[act]]
+law = "7566"
+kabul_tarihi = 2025-12-04
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): Geçici 35; genel yürürlük tarihi yazılmadı (notu 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 35"
+scope = ""
+yururluk = 2025-12-19
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act]]
+law = "7577"
+kabul_tarihi = 2026-04-02
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+note = "yürürlük tablosu (4447 güncel metin): md. 49; genel yürürlük tarihi yazılmadı (notu 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+
+[[act.exception]]
+statute = "4447"
+article = "49"
+scope = ""
+yururluk = 2026-04-17
+source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act]]
+law = "6253"
+kabul_tarihi = 1954-02-12
+yururluk = 1954-02-19
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5953.pdf"
+note = "yürürlük tablosu (5953 güncel metin): madde sütunu boş"
+
+[[act]]
+law = "212"
+kabul_tarihi = 1961-01-04
+yururluk = 1961-01-10
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5953.pdf"
+note = "yürürlük tablosu (5953 güncel metin): madde sütunu boş"
+
+[[act]]
+law = "274"
+kabul_tarihi = 1963-07-15
+yururluk = 1963-07-24
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5953.pdf"
+note = "yürürlük tablosu (5953 güncel metin): madde sütunu boş"
+
+[[act]]
+law = "4854"
+kabul_tarihi = 2003-04-24
+yururluk = 2003-05-06
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5953.pdf"
+note = "yürürlük tablosu (5953 güncel metin): madde sütunu boş; 854 tablosu da 6/5/2003 (854 md. 51, 52, 53; metindeki notlar md. 50, Ek 1, Geçici 1'de)"
+
+[[act]]
+law = "7418"
+kabul_tarihi = 2022-10-13
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5953.pdf"
+note = "yürürlük tablosu (5953 güncel metin): md. 1; genel yürürlük tarihi yazılmadı (notu 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+
+[[act.exception]]
+statute = "5953"
+article = "1"
+scope = ""
+yururluk = 2022-10-18
+source = "yürürlük tablosu: 5953 güncel metin"
+
+[[act]]
+law = "AYM"
+kabul_tarihi = 2023-05-04
+yururluk = 2023-06-14
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5953.pdf"
+note = "yürürlük tablosu (5953 güncel metin): E: 2021/62, K: 2023/89 -> md. 6"
+
+[[act]]
+law = "6455"
+kabul_tarihi = 2013-03-28
+yururluk = 2013-04-11
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6098.pdf"
+note = "yürürlük tablosu (6098 güncel metin): md. 584"
+
+[[act]]
+law = "7409"
+kabul_tarihi = 2022-06-08
+yururluk = 2022-06-11
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6098.pdf"
+note = "yürürlük tablosu (6098 güncel metin): Geçici 1"
+
+[[act]]
+law = "2319"
+kabul_tarihi = 1980-10-17
+yururluk = 1980-10-23
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.854.pdf"
+note = "yürürlük tablosu (854 güncel metin): md. 51 -> 23/10/1980; md. 20 -> 12/9/1980 (kabulden önce, geriye etkili; istisna)"
+
+[[act.exception]]
+statute = "854"
+article = "20"
+scope = "geriye etkili; tablodaki tarih 12/9/1980"
+yururluk = 1980-09-12
+source = "yürürlük tablosu: 854 güncel metin"
+
+[[act]]
+law = "KHK-336"
+kabul_tarihi = 1988-07-04
+yururluk = 1988-08-05
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.854.pdf"
+note = "yürürlük tablosu (854 güncel metin): md. 35"
+
+[[act]]
+law = "KHK-698"
+kabul_tarihi = 2018-07-02
+yururluk = 2018-07-09
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.854.pdf"
+note = "yürürlük tablosu (854 güncel metin): md. 1, 13, 36, 50, 52, 55; tablo tarihi sözle veriyor ('Cumhurbaşkanının andiçerek göreve başladığı tarihte'); aynı ifade 6331, 6735, 6098, 4447, 3713 tablolarında (9/7/2018) olarak yazılı"
+
+[[act]]
+law = "AYM"
+kabul_tarihi = 2024-02-01
+yururluk = 2024-09-14
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.854.pdf"
+note = "yürürlük tablosu (854 güncel metin): E: 2022/154, K: 2024/33 -> md. 40; RG'de yayımlanmasından başlayarak altı ay sonra (14/9/2024)"
+
+[[act]]
+law = "7033"
+kabul_tarihi = 2017-06-18
+yururluk = 2017-07-01
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf"
+note = "yürürlük tablosu (6331 güncel metin): md. 6, 15, 30, 38"
+
+[[act]]
+law = "AYM"
+kabul_tarihi = 2023-12-07
+yururluk = 2025-06-05
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf"
+note = "yürürlük tablosu (6331 güncel metin): E: 2021/125, K: 2023/213 -> Ek 1; RG'de yayımlanmasından başlayarak oniki ay sonra (5/6/2025)"
+
+[[act]]
+law = "AYM"
+kabul_tarihi = 2025-07-22
+yururluk = 2025-12-09
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf"
+note = "yürürlük tablosu (6331 güncel metin): E.: 2024/54, K.: 2025/163 -> md. 38"
+
+[[act]]
+law = "3842"
+kabul_tarihi = 1992-11-18
+yururluk = 1992-12-01
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 11, 15"
+
+[[act]]
+law = "4082"
+kabul_tarihi = 1995-02-28
+yururluk = 1995-03-08
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 21"
+
+[[act]]
+law = "4131"
+kabul_tarihi = 1995-11-13
+yururluk = 1995-11-16
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 21, Ek 1 -> 16/11/1995; md. 22 -> 12/4/1991 (geriye etkili; istisna)"
+
+[[act.exception]]
+statute = "3713"
+article = "22"
+scope = "geriye etkili; tablodaki tarih 12/4/1991"
+yururluk = 1991-04-12
+source = "yürürlük tablosu: 3713 güncel metin"
+
+[[act]]
+law = "4928"
+kabul_tarihi = 2003-07-15
+yururluk = 2003-07-19
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 1, 8, Geçici 10"
+
+[[act]]
+law = "5532"
+kabul_tarihi = 2006-06-29
+yururluk = 2006-07-18
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 1, 3-10, 8/A, 8/B, 12, 13, 15-21, Ek 2"
+
+[[act]]
+law = "5739"
+kabul_tarihi = 2008-02-26
+yururluk = 2008-03-01
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 13"
+
+[[act]]
+law = "6008"
+kabul_tarihi = 2010-07-22
+yururluk = 2010-07-25
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 5, 9, 13"
+
+[[act]]
+law = "6352"
+kabul_tarihi = 2012-07-02
+yururluk = 2012-07-05
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 2, 6, 9, 10, 13"
+
+[[act]]
+law = "6415"
+kabul_tarihi = 2013-02-07
+yururluk = 2013-02-16
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 8"
+
+[[act]]
+law = "6459"
+kabul_tarihi = 2013-04-11
+yururluk = 2013-04-30
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 6, 7"
+
+[[act]]
+law = "6519"
+kabul_tarihi = 2014-02-11
+yururluk = 2014-02-22
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 20"
+
+[[act]]
+law = "6526"
+kabul_tarihi = 2014-02-21
+yururluk = 2014-03-06
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 10, Geçici 14"
+
+[[act]]
+law = "6638"
+kabul_tarihi = 2015-03-27
+yururluk = 2015-04-04
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 7"
+
+[[act]]
+law = "6722"
+kabul_tarihi = 2016-06-23
+yururluk = 2016-07-14
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 15"
+
+[[act]]
+law = "KHK-668"
+kabul_tarihi = 2016-07-25
+yururluk = 2016-07-27
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): Ek 1, Geçici 15"
+
+[[act]]
+law = "KHK-674"
+kabul_tarihi = 2016-07-15
+yururluk = 2016-09-01
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): Ek 1; kabul tarihi Ek 1 dipnotundaki yazım ('15/7/2016 tarihli ve 674 sayılı KHK'), doğrulanmadı"
+
+[[act]]
+law = "KHK-671"
+kabul_tarihi = 2016-08-15
+yururluk = 2016-08-17
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 20/A"
+
+[[act]]
+law = "KHK-676"
+kabul_tarihi = 2016-10-03
+yururluk = 2016-10-29
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 20/A, 21, Geçici 16"
+
+[[act]]
+law = "6755"
+kabul_tarihi = 2016-11-08
+yururluk = 2016-11-24
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): Ek 1, Geçici 15"
+
+[[act]]
+law = "6758"
+kabul_tarihi = 2016-11-10
+yururluk = 2016-11-24
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): Ek 1"
+
+[[act]]
+law = "KHK-684"
+kabul_tarihi = 2017-01-02
+yururluk = 2017-01-23
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): Ek 3, Geçici 17"
+
+[[act]]
+law = "KHK-691"
+kabul_tarihi = 2017-06-05
+yururluk = 2017-06-22
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 20/A"
+
+[[act]]
+law = "7069"
+kabul_tarihi = 2018-01-31
+yururluk = 2018-03-08
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 20/A"
+
+[[act]]
+law = "7145"
+kabul_tarihi = 2018-07-25
+yururluk = 2018-07-31
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): Ek 4, Geçici 19"
+
+[[act]]
+law = "7148"
+kabul_tarihi = 2018-10-18
+yururluk = 2018-10-26
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 19"
+
+[[act]]
+law = "7179"
+kabul_tarihi = 2019-06-25
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 21; genel yürürlük tarihi yazılmadı (notu 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+
+[[act.exception]]
+statute = "3713"
+article = "21"
+scope = ""
+yururluk = 2019-06-26
+source = "yürürlük tablosu: 3713 güncel metin"
+
+[[act]]
+law = "7188"
+kabul_tarihi = 2019-10-17
+yururluk = 2019-10-24
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 7"
+
+[[act]]
+law = "7242"
+kabul_tarihi = 2020-04-14
+yururluk = 2020-04-15
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 17"
+
+[[act]]
+law = "AYM"
+kabul_tarihi = 2022-06-30
+yururluk = 2023-01-12
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): E.: 2018/137, K.: 2022/86 -> Ek 4, Geçici 19"
+
+[[act]]
+law = "7499"
+kabul_tarihi = 2024-03-02
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "yürürlük tablosu (3713 güncel metin): md. 7; genel yürürlük tarihi yazılmadı (notu 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+
+[[act.exception]]
+statute = "3713"
+article = "7"
+scope = ""
+yururluk = 2024-03-12
+source = "yürürlük tablosu: 3713 güncel metin"
