@@ -1108,7 +1108,9 @@
               "collective_agreement",
               "case_document",
               "doctrine",
-              "calc"
+              "calc",
+              "regulation",
+              "general_letter"
             ],
             "title": "Category",
             "type": "string"
@@ -1137,9 +1139,44 @@
             ],
             "title": "Char Start"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yonetmelik",
+                  "teblig",
+                  "genel_yazi",
+                  "genelge",
+                  "ic_emri",
+                  "talimat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "legal_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yururlukte",
+                  "mulga",
+                  "bilinmiyor"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Status"
           },
           "quote": {
             "anyOf": [
@@ -4270,6 +4307,25 @@
             ],
             "title": "File Sha256"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yonetmelik",
+                  "teblig",
+                  "genel_yazi",
+                  "genelge",
+                  "ic_emri",
+                  "talimat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
           "legal_status": {
             "default": "bilinmiyor",
             "enum": [
@@ -4663,7 +4719,7 @@
       },
       "ReadSources": {
         "additionalProperties": false,
-        "description": "\"Okunanlar\", written by the harness from its trace, never by the model. The counts are\nthose of the distinct sources in `items`.",
+        "description": "\"Okunanlar\", written by the harness from its trace, never by the model. The counts are\nthose of the distinct sources in `items`; the parts of one document unit count once.",
         "properties": {
           "admin_acts": {
             "minimum": 0.0,
@@ -4675,12 +4731,24 @@
             "title": "Decisions",
             "type": "integer"
           },
+          "general_letters": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "General Letters",
+            "type": "integer"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CitationRef"
             },
             "title": "Items",
             "type": "array"
+          },
+          "regulations": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Regulations",
+            "type": "integer"
           },
           "statute_articles": {
             "minimum": 0.0,
@@ -10953,6 +11021,20 @@
             }
           },
           {
+            "description": "Quota of yönetmelik and tebliğ units; only with `group_by_category=true`.",
+            "in": "query",
+            "name": "limit_regulation",
+            "required": false,
+            "schema": {
+              "default": 2,
+              "description": "Quota of yönetmelik and tebliğ units; only with `group_by_category=true`.",
+              "maximum": 50,
+              "minimum": 0,
+              "title": "Limit Regulation",
+              "type": "integer"
+            }
+          },
+          {
             "description": "Quota of genelge sections; only with `group_by_category=true`.",
             "in": "query",
             "name": "limit_admin_act",
@@ -10963,6 +11045,20 @@
               "maximum": 50,
               "minimum": 0,
               "title": "Limit Admin Act",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Quota of genel yazı units; only with `group_by_category=true`.",
+            "in": "query",
+            "name": "limit_general_letter",
+            "required": false,
+            "schema": {
+              "default": 2,
+              "description": "Quota of genel yazı units; only with `group_by_category=true`.",
+              "maximum": 50,
+              "minimum": 0,
+              "title": "Limit General Letter",
               "type": "integer"
             }
           },

@@ -36,7 +36,11 @@ READYZ_TIMEOUT_SECONDS = 3
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings.log_level)
-    app.state.engine = make_engine(settings.database_url)
+    app.state.engine = make_engine(
+        settings.database_url,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+    )
     app.state.chat_store = open_store(settings)
     logger.info("app started (env=%s)", settings.env)
     # uvicorn reads this variable itself; here it is only checked.

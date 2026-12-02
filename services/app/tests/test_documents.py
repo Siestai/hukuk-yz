@@ -100,6 +100,33 @@ async def test_an_exact_unit_wins_over_its_alias(
     assert (await _get(client, REG_KEY, "m.4", "2024-01-01")).json()["unit"] == "m.4"
 
 
+async def test_a_part_of_a_long_unit_is_read_by_its_slash_kunye(
+    client: httpx.AsyncClient, kb_factory: Factory, allow: Allow
+) -> None:
+    """Task 27c: the unit is a path, so a part ("m.4/2") reaches the route."""
+    record = regulation()
+    unit = next(u for u in record["units"] if u["unit"] == "m.4")
+    record["units"] = [u for u in record["units"] if u["unit"] != "m.4"] + [
+        {**unit, "unit": "m.4/1", "ordinal": 90},
+        {**unit, "unit": "m.4/2", "ordinal": 91, "text": "(2) İkinci parça."},
+    ]
+    await load(kb_factory, record)
+    allow("high", "medium")
+
+    body = (await _get(client, REG_KEY, "m.4/2", "2024-01-01")).json()
+
+    assert (body["status"], body["unit"], body["citation"]) == (
+        "found",
+        "m.4/2",
+        f"{REG_KEY} m.4/2",
+    )
+    assert body["text"] == "(2) İkinci parça."
+    whole = (await _get(client, REG_KEY, "m.4", "2024-01-01")).json()
+    assert whole["status"] == "unknown_unit"
+    listed = (await client.get(f"/documents/{REG_KEY}/units")).json()["units"]
+    assert {"m.4/1", "m.4/2"} <= {u["unit"] for u in listed}
+
+
 async def test_a_day_before_the_document_is_not_in_force(
     client: httpx.AsyncClient, kb_factory: Factory, allow: Allow
 ) -> None:

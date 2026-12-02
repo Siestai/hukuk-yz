@@ -106,9 +106,14 @@ async def test_a_grouped_search_without_a_domain_sends_none() -> None:
         "q",
         "group_by_category",
         "limit_statute",
+        "limit_regulation",
         "limit_admin_act",
+        "limit_general_letter",
         "limit_decision",
     }
+    # A type not in the quotas is asked for none (task 27c: every type its own quota).
+    assert seen[0].url.params["limit_regulation"] == "0"
+    assert seen[0].url.params["limit_statute"] == "2"
 
 
 @pytest.mark.parametrize(
@@ -305,3 +310,135 @@ async def test_a_section_read_that_fails_is_kb_unavailable() -> None:
 
     with pytest.raises(KbUnavailable):
         await kb.read_section("2020/8 m.2.6.2.5", date(2026, 10, 3))
+
+
+# Task 27c: a unit of a yönetmelik, tebliğ or genel yazı, read through the document endpoint.
+
+DOC_KEY = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+
+
+def unit_body(unit: str, text: str = "Yıllık izin hakkı", **extra: Any) -> dict[str, Any]:
+    return {
+        "status": "found",
+        "key": DOC_KEY,
+        "unit": unit,
+        "citation": f"{DOC_KEY} {unit}",
+        "label": f"Yıllık Ücretli İzin Yönetmeliği {unit}",
+        "title": "Yıllık Ücretli İzin Yönetmeliği",
+        "kind": "yonetmelik",
+        "category": "regulation",
+        "legal_status": "mulga",
+        "doc_date": "2003-08-03",
+        "heading": "Hak",
+        "text": text,
+        "review_status": "analyzed",
+        "band": "high",
+        "file_sha256": "ab" * 32,
+        "source_id": "src-1",
+        "extraction_id": f"ext-{unit}",
+        **extra,
+    }
+
+
+async def test_a_document_unit_is_read_whole_with_its_kind_and_legal_status() -> None:
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=unit_body("m.4"))
+
+    read = await client(httpx.MockTransport(handle)).read_unit(f"{DOC_KEY} m.4", date(2026, 10, 3))
+
+    assert seen[0].url.path == f"/documents/{DOC_KEY}/units/m.4"
+    assert seen[0].url.params["as_of"] == "2026-10-03"
+    assert isinstance(read, list) and len(read) == 1
+    hit = read[0]
+    assert (hit.source_id, hit.category, hit.ref, hit.title) == (
+        "ext-m.4",
+        "regulation",
+        f"{DOC_KEY} m.4",
+        "Yıllık Ücretli İzin Yönetmeliği m.4",
+    )
+    assert (hit.kind, hit.legal_status, hit.review_status, hit.band) == (
+        "yonetmelik",
+        "mulga",
+        "analyzed",
+        "high",
+    )
+    assert hit.complete and hit.valid_from == date(2003, 8, 3)
+
+
+async def test_a_unit_the_document_holds_split_is_read_part_by_part() -> None:
+    seen: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        path = request.url.path
+        if path.endswith("/units"):
+            units = ["m.3", "m.4/1", "m.4/2", "m.40"]
+            return httpx.Response(200, json={"units": [{"unit": u} for u in units]})
+        unit = path.split("/units/")[1]
+        if unit == "m.4":
+            return httpx.Response(200, json={"status": "unknown_unit", "reason": "not_published"})
+        return httpx.Response(200, json=unit_body(unit, f"parça {unit}"))
+
+    read = await client(httpx.MockTransport(handle)).read_unit(f"{DOC_KEY} m.4", date(2026, 1, 1))
+
+    assert isinstance(read, list)
+    assert [h.ref for h in read] == [f"{DOC_KEY} m.4/1", f"{DOC_KEY} m.4/2"]
+    # A part keeps its slash in the path (the route takes the unit as a path).
+    assert f"/documents/{DOC_KEY}/units/m.4/2" in seen
+
+
+@pytest.mark.parametrize(
+    ("response", "reason"),
+    [
+        (httpx.Response(404, json={"code": "not_found"}), "not_found"),
+        (httpx.Response(200, json={**unit_body("m.4"), "status": "not_in_force"}), "not_in_force"),
+    ],
+)
+async def test_a_document_unit_that_cannot_be_read_says_why(
+    response: httpx.Response, reason: UnreadableReason
+) -> None:
+    kb = client(httpx.MockTransport(lambda request: response))
+
+    assert await kb.read_unit(f"{DOC_KEY} m.4", date(2001, 1, 1)) == Unreadable(reason)
+    assert await kb.read_unit("4857 m.18", date(2001, 1, 1)) == Unreadable("not_found")
+
+
+async def test_a_unit_neither_whole_nor_split_is_not_found_and_a_failure_is_unavailable() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/units"):
+            return httpx.Response(200, json={"units": [{"unit": "m.3"}]})
+        return httpx.Response(200, json={"status": "unknown_unit", "reason": "not_published"})
+
+    assert await client(httpx.MockTransport(handle)).read_unit(
+        f"{DOC_KEY} m.4", date(2026, 1, 1)
+    ) == Unreadable("not_found")
+    with pytest.raises(KbUnavailable):
+        await client(httpx.MockTransport(lambda r: httpx.Response(503))).read_unit(
+            f"{DOC_KEY} m.4", date(2026, 1, 1)
+        )
+
+
+async def test_a_search_hit_carries_the_kind_and_the_legal_status() -> None:
+    body = {
+        "results": [
+            {
+                **BODY["results"][0],
+                "category": "general_letter",
+                "ref": "genel-yazi-2024-11-19-106354419 b.1",
+                "kind": "genel_yazi",
+                "legal_status": "bilinmiyor",
+            }
+        ]
+    }
+    kb = client(httpx.MockTransport(lambda request: httpx.Response(200, json=body)))
+
+    hits = await kb.search_grouped("q", quotas={"general_letter": 2})
+
+    assert (hits[0].category, hits[0].kind, hits[0].legal_status) == (
+        "general_letter",
+        "genel_yazi",
+        "bilinmiyor",
+    )

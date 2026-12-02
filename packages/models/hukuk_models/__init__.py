@@ -12,6 +12,8 @@ from pydantic import (
     model_validator,
 )
 
+from hukuk_models.document_kunye import DocumentKind
+
 
 class HealthResponse(BaseModel):
     status: str
@@ -602,6 +604,19 @@ KbCategory = Literal[
     "regulation",
     "general_letter",
 ]
+# The categories of a grouped search, each its own list with its own quota (md. 28; task 27c: a
+# document type is its own list, a new type never enters another type's list), in K10 order:
+# kanun, yönetmelik / tebliğ, genelge, genel yazı; the decisions apart, last.
+KB_GROUP_CATEGORIES: tuple[str, ...] = (
+    "statute",
+    "regulation",
+    "admin_act",
+    "general_letter",
+    "decision",
+)
+# The kind of a unit of a document or genelge (task 27c): yönetmelik and tebliğ are `regulation`,
+# genel yazı `general_letter`, genelge, iç emri and talimat `admin_act`.
+SourceKind = Literal["yonetmelik", "teblig", "genel_yazi", "genelge", "ic_emri", "talimat"]
 # Whether a whole document is in force (task 27b): only from an explicit statement in the file.
 LegalStatus = Literal["yururlukte", "mulga", "bilinmiyor"]
 KbCourtLevel = Literal["aym", "ibk", "hgk_iddk", "daire", "bam_bim", "ilk_derece", "international"]
@@ -646,6 +661,9 @@ class KbSearchResult(BaseModel):
     legal_status: LegalStatus = "bilinmiyor"
     file_sha256: str | None = None
     unit: str | None = None
+    # Task 27c: the kind of a document unit or genelge section (`SourceKind`); null for a statute
+    # or a decision, whose category is their kind.
+    kind: SourceKind | None = None
     score: float
     matches: list[KbSearchMatch]
 
@@ -658,7 +676,8 @@ class KbSearchResponse(BaseModel):
     results: list[KbSearchResult]
     # Only with `group_by_category=true` (task 25b): the records of each searched category, best
     # first, one per künye, within that category's quota. `results` is then these lists one
-    # after the other (statute, admin_act, decision), so a reader of `results` keeps working.
+    # after the other (statute, regulation, admin_act, general_letter, decision; task 27c), so a
+    # reader of `results` keeps working.
     groups: dict[str, list[KbSearchResult]] | None = None
 
 
@@ -735,8 +754,6 @@ class AdminActSections(BaseModel):
 
 
 # --- yönetmelik, tebliğ, genel yazı units (task 27b) ----------------------------------------------
-
-DocumentKind = Literal["yonetmelik", "teblig", "genel_yazi"]
 
 
 class DocumentUnitAsOf(BaseModel):

@@ -67,7 +67,46 @@ def test_the_cap_keeps_must_read_then_named_then_parents_then_free_by_type() -> 
 
     assert refs(kept) == [r.ref for r in read if r.ref in refs(kept)]  # read order kept
     assert set(refs(kept)) == {"4857 m.18", "2020/8 m.2.5.1", "2020/8 m.2.5", "4857 m.99"}
-    assert [(c.ref, t) for c, t in cut] == [("2020/8 m.9.9", 4), ("9. HD E.1/1 K.1/1", 6)]
+    assert [(c.ref, t) for c, t in cut] == [("2020/8 m.9.9", 5), ("9. HD E.1/1 K.1/1", 8)]
+
+
+def test_the_free_sources_are_cut_in_k10_order_with_all_five_types() -> None:
+    """Task 27c: within the free sources, statute, regulation, genelge (then the parents of free
+    sections), general letter, decision; within a type the read order."""
+    read = [
+        src("9. HD E.1/1 K.1/1", "decision"),
+        src("genel-yazi-2024-11-19-1 b.1", "general_letter"),
+        src("2020/8 m.2.5", "admin_act"),  # a parent a free section brought in
+        src("2020/8 m.9.9", "admin_act"),
+        src("yonetmelik-yillik-ucretli-izin-yonetmeligi m.4", "regulation"),
+        src("4857 m.99"),
+        src("4857 m.98"),
+    ]
+    free = {s.source_id for s in read if s.ref != "2020/8 m.2.5"}
+
+    tiers = {c.ref: t for c, t in cap_sources(read, [], set(), free, cap=0)[1]}
+    kept, cut = cap_sources(read, [], set(), free, cap=3)
+
+    assert tiers == {
+        "4857 m.99": 3,
+        "4857 m.98": 3,
+        "yonetmelik-yillik-ucretli-izin-yonetmeligi m.4": 4,
+        "2020/8 m.9.9": 5,
+        "2020/8 m.2.5": 6,
+        "genel-yazi-2024-11-19-1 b.1": 7,
+        "9. HD E.1/1 K.1/1": 8,
+    }
+    assert refs(kept) == [
+        "yonetmelik-yillik-ucretli-izin-yonetmeligi m.4",
+        "4857 m.99",
+        "4857 m.98",
+    ]
+    assert [c.ref for c, _ in cut] == [
+        "2020/8 m.9.9",
+        "2020/8 m.2.5",
+        "genel-yazi-2024-11-19-1 b.1",
+        "9. HD E.1/1 K.1/1",
+    ]
 
 
 def test_many_must_reads_never_exceed_the_cap_and_the_rest_are_cut_in_order() -> None:
@@ -93,6 +132,22 @@ def test_a_parent_read_twice_counts_once() -> None:
     kept, cut = cap_sources(read, must, set(), set(), cap=3)
 
     assert len(kept) == 3 and cut == []
+
+
+def test_the_parts_of_one_unit_count_as_one_source_against_the_cap() -> None:
+    key = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+    parts = [src(f"{key} m.4/{n}", "regulation") for n in (1, 2, 3)]
+    statutes = [src("4857 m.17"), src("4857 m.18")]
+    must = [SourceRef(ref=f"{key} m.4", category="regulation")]
+
+    kept, cut = cap_sources([*parts, *statutes], must, set(), set(), cap=2)
+
+    # The unit (three parts) and one free statute: two sources.
+    assert refs(kept) == [*refs(parts), "4857 m.17"]
+    assert [(c.ref, t) for c, t in cut] == [("4857 m.18", 3)]
+    # A free unit is cut whole, never part of it.
+    kept, cut = cap_sources([*statutes, *parts], [], set(), set(), cap=2)
+    assert refs(kept) == ["4857 m.17", "4857 m.18"] and refs([c for c, _ in cut]) == refs(parts)
 
 
 def holdings(*results: str) -> dict:  # type: ignore[type-arg]

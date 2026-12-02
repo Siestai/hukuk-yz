@@ -115,6 +115,52 @@ def test_read_source_counts_come_from_items() -> None:
         Answer.model_validate(raw)
 
 
+def test_regulations_and_general_letters_are_counted_apart_and_old_answers_stay_valid() -> None:
+    """Task 27c: an answer stored before the new types has no count of them and stays valid; a
+    regulation or general letter read is counted in its own field and carries its kind and legal
+    status."""
+    raw = _fixture_answer()
+    assert "regulations" not in raw["read_sources"]
+    assert Answer.model_validate(raw).read_sources.regulations == 0
+
+    item = {
+        **raw["read_sources"]["items"][0],
+        "source_id": "ext-reg",
+        "category": "regulation",
+        "kind": "yonetmelik",
+        "legal_status": "mulga",
+        "label": "Yıllık Ücretli İzin Yönetmeliği m.4 (mülga)",
+        "ref": "yonetmelik-yillik-ucretli-izin-yonetmeligi m.4",
+    }
+    letter = {**item, "source_id": "ext-gy", "category": "general_letter", "kind": "genel_yazi"}
+    raw["read_sources"]["items"] += [item, letter]
+    with pytest.raises(ValidationError, match="counts"):
+        Answer.model_validate(raw)
+    raw["read_sources"].update(regulations=1, general_letters=1)
+    read = Answer.model_validate(raw).read_sources
+    assert (read.regulations, read.general_letters) == (1, 1)
+    assert read.items[-2].legal_status == "mulga"
+
+
+def test_the_parts_of_one_document_unit_count_as_one_regulation() -> None:
+    raw = _fixture_answer()
+    base = {
+        **raw["read_sources"]["items"][0],
+        "category": "regulation",
+        "kind": "yonetmelik",
+        "label": "Yıllık Ücretli İzin Yönetmeliği m.4",
+    }
+    key = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+    raw["read_sources"]["items"] += [
+        {**base, "source_id": f"ext-{n}", "ref": f"{key} m.4/{n}"} for n in (1, 2)
+    ]
+    raw["read_sources"]["regulations"] = 2
+    with pytest.raises(ValidationError, match="counts"):
+        Answer.model_validate(raw)
+    raw["read_sources"]["regulations"] = 1
+    assert Answer.model_validate(raw).read_sources.regulations == 1
+
+
 def test_disclaimer_is_fixed() -> None:
     raw = _fixture_answer()
     raw["disclaimer"] = "Hukuki görüştür."

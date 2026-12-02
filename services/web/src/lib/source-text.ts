@@ -21,6 +21,8 @@ const canonicalArticle = (article: string) =>
         /^(ek)/iu.test(prefix) ? "Ek " : "Geçici ",
     );
 const STATUTE_ID = /^statute:(\d+):m(.+)$/;
+// The künye of a unit of a yönetmelik, tebliğ or genel yazı: "<key> <unit>" (`hukuk_models.document_kunye`).
+const DOCUMENT_REF = /^((?:yonetmelik|teblig|genel-yazi)-[a-z0-9]+(?:-[a-z0-9]+)*)\s+(\S+)$/;
 
 /** Where `quote` sits in `text`, ignoring differences in white space; null when it is not there. */
 export function findQuote(text: string, quote: string): { start: number; end: number } | null {
@@ -54,10 +56,35 @@ function highlightOf(text: string, citation: CitationRef): SourceText["highlight
     return quote ? findQuote(text, quote) : null;
 }
 
+/** The full text of a document unit (`GET /documents/{key}/units/{unit}`) if it is the cited record. */
+async function documentUnitText(
+    api: Api,
+    citation: CitationRef,
+    asOf: string,
+): Promise<string | undefined> {
+    const found =
+        citation.category === "regulation" || citation.category === "general_letter"
+            ? DOCUMENT_REF.exec(citation.ref)
+            : null;
+    if (!found) return undefined;
+    const [, key = "", unit = ""] = found;
+    const { data } = await api
+        .GET("/documents/{key}/units/{unit}", {
+            params: { path: { key, unit }, query: { as_of: asOf } },
+        })
+        .catch(() => ({ data: undefined }));
+    const ownsSource =
+        !UUID.test(citation.source_id) ||
+        data?.source_id === citation.source_id ||
+        data?.extraction_id === citation.source_id;
+    return data?.status === "found" && ownsSource ? (data.text ?? undefined) : undefined;
+}
+
 /**
- * The full text of a statute article from the knowledge base (`GET /statutes/{number}/articles`,
- * the text in force on `asOf`); any other source, or an article the knowledge base does not
- * publish (yet), shows the quote the answer carries. Null when there is no text at all.
+ * The full text of a statute article (`GET /statutes/{number}/articles`) or of a unit of a
+ * yönetmelik, tebliğ or genel yazı (`GET /documents/{key}/units/{unit}`) from the knowledge base,
+ * the text in force on `asOf`; any other source, or a text the knowledge base does not publish
+ * (yet), shows the quote the answer carries. Null when there is no text at all.
  */
 export async function loadSourceText(
     api: Api,
@@ -85,6 +112,9 @@ export async function loadSourceText(
         if (text && ownsSource)
             return { text, highlight: highlightOf(text, citation), origin: "kb" };
     }
+    const unitText = await documentUnitText(api, citation, asOf);
+    if (unitText)
+        return { text: unitText, highlight: highlightOf(unitText, citation), origin: "kb" };
     if (!citation.quote) return null;
     return {
         text: citation.quote,

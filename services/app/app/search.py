@@ -17,9 +17,11 @@ and source rank, and grouped into records: a record scores as its best chunk. Wh
 
 - `domain` (task 25b) keeps the decisions of that field of law, plus those of unknown or mixed
   domain; it does not touch other categories;
-- `group_by_category`: statutes, genelge sections and decisions are searched each with its own
-  filter and ranked apart (weighted RRF, full text : vector = 1 : 3, 200 candidates each), one
-  hit per künye, `limit_<category>` of each (md. 28: source types stay apart).
+- `group_by_category`: statutes, regulations (yönetmelik, tebliğ), genelge sections, general
+  letters (genel yazı) and decisions are searched each with its own filter and ranked apart
+  (weighted RRF, full text : vector = 1 : 3, 200 candidates each), one hit per künye,
+  `limit_<category>` of each (md. 28: source types stay apart). A document type is its own list
+  with its own quota; a new type never enters another type's list (task 27c).
 
 A chunk with license `internal_only` (the journal's editorial summary) is matched but never
 returned: the record's own text is shown instead.
@@ -55,6 +57,7 @@ from app.settings import Settings, TestBand, get_settings
 from hukuk_ingest.admin_acts.citation import section_label
 from hukuk_ingest.index.rrf import Scored, authority_weight, group_by_record, rrf
 from hukuk_models import (
+    KB_GROUP_CATEGORIES,
     KbCategory,
     KbCourtLevel,
     KbDomain,
@@ -77,10 +80,16 @@ _TOKEN_RE = re.compile(r"\w+")
 _MAX_TOKENS = 16
 # `group_by_category` (analysis 2026-11-29, §3): the vector ranking counts three times the full
 # text one (a long question finds few exact words), 200 candidates per category, quotas below.
-GROUP_CATEGORIES = ("statute", "admin_act", "decision")
+GROUP_CATEGORIES = KB_GROUP_CATEGORIES
 GROUP_RRF_WEIGHTS = (1.0, 3.0)
 GROUP_CANDIDATES = 200
-DEFAULT_LIMITS = {"statute": 4, "admin_act": 3, "decision": 3}
+DEFAULT_LIMITS = {
+    "statute": 4,
+    "regulation": 2,
+    "admin_act": 3,
+    "general_letter": 2,
+    "decision": 3,
+}
 # Question and function words of a Turkish legal question that say nothing about the passage
 # wanted (already case-folded: no "İ", "I"). Dropped from the full-text query; a plain list on
 # purpose, so a change to it is a visible diff. Numbers are never dropped ("5510 102"), nor is
@@ -104,6 +113,11 @@ _BAND = Extraction.confidence["band"].as_string()
 FILE_SHA256 = Extraction.fields["file_sha256"].as_string()
 UNIT = func.coalesce(
     Extraction.fields["unit"].as_string(), Extraction.fields["section_no"].as_string()
+)
+# The kind of a document unit (yonetmelik, teblig, genel_yazi) or genelge section (genelge,
+# ic_emri, talimat; task 27c).
+KIND = func.coalesce(
+    Extraction.fields["document"]["kind"].as_string(), Extraction.fields["act"]["kind"].as_string()
 )
 
 
@@ -316,6 +330,7 @@ async def _records(
                 Source.legal_status,
                 FILE_SHA256,
                 UNIT,
+                KIND,
             )
             .join(Source, Source.id == Chunk.source_id)
             .outerjoin(
@@ -351,7 +366,7 @@ async def _records(
         ]
         if not shown:
             bodyless.append(_record_key(best))
-        _, verification, band, legal_status, file_sha256, unit = extras[chunk_ids[0]]
+        _, verification, band, legal_status, file_sha256, unit, kind = extras[chunk_ids[0]]
         results.append(
             KbSearchResult(
                 source_id=best.source_id,
@@ -369,6 +384,7 @@ async def _records(
                 legal_status=legal_status.value,
                 file_sha256=file_sha256 if best.category in UNIT_CATEGORIES else None,
                 unit=unit_label(best.category, unit),
+                kind=kind_of(best.category, kind),
                 score=score,
                 matches=[_match(c) for c in shown],
             )
@@ -464,6 +480,14 @@ def unit_label(category: SourceCategory, unit: str | None) -> str | None:
     return section_label(unit) if category is SourceCategory.admin_act else unit
 
 
+def kind_of(category: SourceCategory, kind: str | None) -> str | None:
+    """The kind a hit of `category` carries: that of its document or genelge, "genelge" for a
+    genelge section loaded before kinds were recorded; none for a statute or a decision."""
+    if category not in UNIT_CATEGORIES:
+        return None
+    return kind or ("genelge" if category is SourceCategory.admin_act else None)
+
+
 def _match(chunk: Chunk) -> KbSearchMatch:
     return KbSearchMatch(
         chunk_id=chunk.id, text=chunk.text, char_start=chunk.char_start, char_end=chunk.char_end
@@ -515,6 +539,14 @@ async def kb_search(
         int,
         Query(ge=0, le=50, description="Quota of statutes; only with `group_by_category=true`."),
     ] = DEFAULT_LIMITS["statute"],
+    limit_regulation: Annotated[
+        int,
+        Query(
+            ge=0,
+            le=50,
+            description="Quota of yönetmelik and tebliğ units; only with `group_by_category=true`.",
+        ),
+    ] = DEFAULT_LIMITS["regulation"],
     limit_admin_act: Annotated[
         int,
         Query(
@@ -523,6 +555,14 @@ async def kb_search(
             description="Quota of genelge sections; only with `group_by_category=true`.",
         ),
     ] = DEFAULT_LIMITS["admin_act"],
+    limit_general_letter: Annotated[
+        int,
+        Query(
+            ge=0,
+            le=50,
+            description="Quota of genel yazı units; only with `group_by_category=true`.",
+        ),
+    ] = DEFAULT_LIMITS["general_letter"],
     limit_decision: Annotated[
         int,
         Query(ge=0, le=50, description="Quota of decisions; only with `group_by_category=true`."),
@@ -543,7 +583,9 @@ async def kb_search(
         group_by_category=group_by_category,
         limits={
             "statute": limit_statute,
+            "regulation": limit_regulation,
             "admin_act": limit_admin_act,
+            "general_letter": limit_general_letter,
             "decision": limit_decision,
         },
     )

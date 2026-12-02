@@ -51,8 +51,15 @@ from agent.holding import (
     verify_rows,
 )
 from agent.insufficient import source_gap
-from agent.kb import KbClient, Unreadable
-from agent.kunye import admin_act_section, mapped, parent_section
+from agent.kb import GROUP_CATEGORIES, KbClient, KbHit, Unreadable
+from agent.kunye import (
+    admin_act_section,
+    document_keys,
+    document_match,
+    mapped,
+    named_document,
+    parent_section,
+)
 from agent.llm import Llm, StopRun
 from agent.llm_schemas import (
     AskGuardOutput,
@@ -72,6 +79,7 @@ from agent.sources import (
     merge,
     shown,
     split_ref,
+    unit_of,
     valid_on,
 )
 from agent.topics import GENERAL, SourceRef, Topic, get_topic, load_topics
@@ -88,6 +96,7 @@ from hukuk_models.chat import (
     QuestionType,
     StepEvent,
 )
+from hukuk_models.document_kunye import document_kunye
 from hukuk_models.law_domain import LawDomain
 
 logger = logging.getLogger(__name__)
@@ -105,15 +114,26 @@ SEARCH_LIMIT = 8
 # IB-001 read 40 of them and the holding map got 53 sources). What the template requires
 # (`must_read`) and what the question names by künye are read first and do not count; a free hit
 # on a source already read costs nothing either. The per-type quotas of one query are in `plan.py`.
-# The cap is split per source type, so the raw-question query (the first, and the one that finds
-# most) cannot starve the topic queries after it; within a type the read order is kept.
+# The cap is split per source type (`kb.GROUP_CATEGORIES`, task 27c: each type its own), so the
+# raw-question query (the first, and the one that finds most) cannot starve the topic queries
+# after it; within a type the read order is kept.
 FREE_PER_CATEGORY = 5
-FREE_SEARCH_SOURCES = 3 * FREE_PER_CATEGORY
+FREE_SEARCH_SOURCES = len(GROUP_CATEGORIES) * FREE_PER_CATEGORY
 # The sources that reach the holding map in one turn, whatever brought them in (task 25d; after
 # 25c, IB-001 still read 34: must_read, named sources and their parent sections are outside the free
-# cap). Kept in this order: must_read, named (künye) not must_read, parents of those, free statute,
-# free admin_act, free decision. A must_read that does not fit goes to `missing` as `truncated`.
+# cap). Kept in this order: must_read, named (künye) not must_read, parents of those, then the free
+# sources in K10 order (task 27c): statute, regulation, admin_act (and the parents of free
+# sections), general_letter, decision. A must_read that does not fit goes to `missing` as
+# `truncated`. A document unit read in parts ("m.4/1", "m.4/2") is one source here
+# (`sources.unit_of`); its parts stay within the holding map's character budget (`holding_input`).
 TOTAL_READ_CAP = 30
+# The tiers of `cap_sources` after the first three (must_read 0, named 1, their parents 2): one per
+# type in the order of the grouped search, the parents of free genelge sections right after them.
+_FREE_TIERS = {
+    c: 3 + n + (n > GROUP_CATEGORIES.index("admin_act")) for n, c in enumerate(GROUP_CATEGORIES)
+}
+_FREE_PARENT_TIER = _FREE_TIERS["admin_act"] + 1
+_LAST_TIER = max(_FREE_TIERS.values())
 # The sections of a genelge named as a whole ("2020/8") that are read, of those the search finds.
 WHOLE_ACT_SECTIONS = 6
 # The parent sections read in one retrieval, whatever the number of hits: a parent is context, not a
@@ -232,37 +252,118 @@ async def _read_parents(
     return parents
 
 
-async def _read_sections(
-    kb: KbClient, ref: str, as_of: date, queries: Sequence[str], tried: set[str]
+# The categories read unit by unit (a genelge section, a unit of a yönetmelik, tebliğ or genel
+# yazı), not by a search for their künye.
+_UNIT_CATEGORIES = ("admin_act", "regulation", "general_letter")
+
+
+def _whole(ref: SourceRef) -> str | None:
+    """The genelge ("2020/8") or document (its key) a künye names whole; None for a künye of one
+    section or unit, or not of these categories."""
+    if ref.category == "admin_act":
+        act = admin_act_section(ref.ref)
+        return act.act if act is not None and act.section is None else None
+    doc = document_kunye(ref.ref)
+    return doc.key if doc is not None and doc.unit is None else None
+
+
+# The document units read in one node run, by künye and date (`_resolve` reads a unit to find its
+# key; the read after it takes the same result instead of reading it again).
+UnitReads = dict[tuple[str, date], list[KbHit] | Unreadable]
+
+
+async def _document_unit(
+    kb: KbClient, ref: str, as_of: date, reads: UnitReads | None
+) -> list[KbHit] | Unreadable:
+    """`kb.read_unit`, once per künye and date within `reads`."""
+    if reads is not None and (ref, as_of) in reads:
+        return reads[(ref, as_of)]
+    read = await kb.read_unit(ref, as_of)
+    if reads is not None:
+        reads[(ref, as_of)] = read
+    return read
+
+
+async def _read_unit(
+    kb: KbClient, ref: str, category: str, as_of: date, reads: UnitReads | None = None
+) -> list[KbHit] | Unreadable:
+    """A genelge section (`read_section`) or a document unit (`read_unit`: the unit, or its
+    parts), whole."""
+    if category == "admin_act":
+        read = await kb.read_section(ref, as_of)
+        return read if isinstance(read, Unreadable) else [read]
+    return await _document_unit(kb, ref, as_of, reads)
+
+
+async def _read_units(
+    kb: KbClient,
+    ref: SourceRef,
+    as_of: date,
+    queries: Sequence[str],
+    tried: set[str],
+    reads: UnitReads | None = None,
 ) -> tuple[list[ReadSource], list[Missing]]:
-    """The genelge sections `ref` names, each read whole. A künye of the whole act ("2020/8")
-    names the first `WHOLE_ACT_SECTIONS` sections of it that the search finds for `queries`;
-    every one of them that is not read is missing with its own reason, and the act itself when
-    none is read."""
-    found = admin_act_section(ref)
-    whole_act = found is not None and found.section is None
-    wanted = [] if found is None or whole_act else [ref]
-    if found is not None and whole_act:
+    """The genelge sections or document units `ref` names, each read whole. A künye of the whole
+    act ("2020/8") or document (its key) names the first `WHOLE_ACT_SECTIONS` units of it that
+    the search finds for `queries`; every one of them that is not read is missing with its own
+    reason, and the act itself when none is read."""
+    whole = _whole(ref)
+    wanted = [] if whole is not None else [ref.ref]
+    if whole is not None:
         for query in queries:
-            hits = await kb.search(query, categories=["admin_act"], as_of=as_of, limit=SEARCH_LIMIT)
-            wanted += [h.ref for h in hits if covers(h.ref, found.act) and h.ref not in wanted]
+            hits = await kb.search(
+                query, categories=[ref.category], as_of=as_of, limit=SEARCH_LIMIT
+            )
+            wanted += [h.ref for h in hits if covers(h.ref, whole) and h.ref not in wanted]
         wanted = wanted[:WHOLE_ACT_SECTIONS]
     sources = []
     missing = []
-    for section in wanted:
-        read = await kb.read_section(section, as_of)
+    for unit in wanted:
+        read = await _read_unit(kb, unit, ref.category, as_of, reads)
         if isinstance(read, Unreadable):
-            missing.append(_missing(section, read.reason))
-        elif (source := as_read_source(read)) is None:
-            missing.append(_missing(section, "not_found"))
-        elif not valid_on(source, as_of):
-            missing.append(_missing(section, "not_in_force"))
+            missing.append(_missing(unit, read.reason))
+            continue
+        # A unit read in parts is read only if every part is.
+        found = [s for h in read if (s := as_read_source(h)) is not None]
+        if not found or len(found) < len(read):
+            missing.append(_missing(unit, "not_found"))
+        elif not all(valid_on(s, as_of) for s in found):
+            missing.append(_missing(unit, "not_in_force"))
         else:
-            sources.append(source)
-    if whole_act and not sources:
-        missing.insert(0, _missing(ref, "not_found"))
+            sources += found
+    if whole is not None and not sources:
+        missing.insert(0, _missing(ref.ref, "not_found"))
     sources += await _read_parents(kb, sources, as_of, tried)
     return sources, missing
+
+
+async def _resolve(
+    kb: KbClient, ref: SourceRef, as_of: date, reads: UnitReads | None = None
+) -> SourceRef:
+    """A regulation named as a person writes it ("Yıllık Ücretli İzin Yönetmeliği m.4") as the
+    künye of the knowledge base: the first key it may be (`kunye.document_keys`) that has a
+    document, else the document a search for the name finds whose key the name means
+    (`kunye.document_match`: the longest word suffix of the name, so "İş Kanunu ve Yıllık Ücretli
+    İzin Yönetmeliği" finds the izin yönetmeliği). Any other künye, and a name neither finds, as
+    it is (`unresolved`). The units read on the way are kept in `reads` for the read after."""
+    named = named_document(ref.ref) if ref.category == "regulation" else None
+    if named is None:
+        return ref
+    for key in document_keys(named):
+        read = await _document_unit(kb, f"{key} {named.unit}", as_of, reads)
+        if not (isinstance(read, Unreadable) and read.reason == "not_found"):
+            return ref.model_copy(update={"ref": f"{key} {named.unit}"})
+    name = " ".join([*named.words, named.head])
+    hits = await kb.search(name, categories=["regulation"], as_of=as_of, limit=SEARCH_LIMIT)
+    found = [doc.key for h in hits if (doc := document_kunye(h.ref)) is not None]
+    if (match := document_match(named, found)) is not None:
+        return ref.model_copy(update={"ref": f"{match} {named.unit}"})
+    return ref
+
+
+def unresolved(ref: SourceRef) -> bool:
+    """`ref` is still a regulation's name after `_resolve`: no document of the knowledge base."""
+    return ref.category == "regulation" and named_document(ref.ref) is not None
 
 
 async def _read_ref(
@@ -271,14 +372,16 @@ async def _read_ref(
     as_of: date,
     queries: Sequence[str] = (),
     tried: set[str] | None = None,
+    reads: UnitReads | None = None,
 ) -> tuple[list[ReadSource], list[Missing]]:
-    """Reads the source `ref` names, in the version in force on `as_of`: the whole article or
-    genelge section, or the passages of a decision the search returns. The second value names
-    what was not read and why; with no source read, `ref` itself is among them."""
+    """Reads the source `ref` names, in the version in force on `as_of`: the whole article,
+    genelge section or document unit, or the passages of a decision the search returns. The
+    second value names what was not read and why; with no source read, `ref` itself is among
+    them. A regulation named by its name is read once the caller has resolved it (`_resolve`)."""
     if not mapped(ref):
         return [], [_missing(ref.ref, "unmapped")]
-    if ref.category == "admin_act":
-        return await _read_sections(kb, ref.ref, as_of, queries, set() if tried is None else tried)
+    if ref.category in _UNIT_CATEGORIES:
+        return await _read_units(kb, ref, as_of, queries, set() if tried is None else tried, reads)
     # The künye of the article, so that the hit holds its other paragraphs too.
     if ref.category == "statute":
         hits = await kb.read_article(split_ref(ref.ref)[0], as_of)
@@ -307,8 +410,9 @@ def cap_sources(
     """At most `cap` of `read`, in the priority order of `TOTAL_READ_CAP`, each source counted
     once (a parent already read is one source). Returns the kept sources in their read order and
     the cut ones with their tier (0 must_read, 1 named but not must_read, 2 parent of those,
-    3 free statute, 4 free admin_act, 5 free parent, 6 free decision). Within a tier the read order
-    stands: the sources read first are kept, the ones read last are cut."""
+    3 free statute, 4 free regulation, 5 free admin_act, 6 free parent, 7 free general letter,
+    8 free decision: `_FREE_TIERS`). Within a tier the read order stands: the sources read first
+    are kept, the ones read last are cut."""
 
     def is_must(s: ReadSource) -> bool:
         return any(covers(s.ref, r.ref) for r in must_read)
@@ -323,26 +427,30 @@ def cap_sources(
             tier = 1
         elif s.ref in parents:
             tier = 2
-        elif s.category == "statute":
-            tier = 3
-        elif s.category == "admin_act":
-            tier = 4 if s.source_id in free else 5
+        elif s.category == "admin_act" and s.source_id not in free:
+            tier = _FREE_PARENT_TIER
         else:
-            tier = 6
+            tier = _FREE_TIERS.get(s.category, _LAST_TIER)
         tiers[s.source_id] = tier
-    order = sorted(range(len(read)), key=lambda i: (tiers[read[i].source_id], i))
-    keep = set(order[:cap])
+    # The parts of one document unit are one source (`unit_of`): kept or cut together, in the
+    # best tier of any of them and at the place of the first.
+    units: dict[str, list[int]] = {}
+    for i, s in enumerate(read):
+        units.setdefault(unit_of(s), []).append(i)
+    unit_tier = {u: min(tiers[read[i].source_id] for i in idx) for u, idx in units.items()}
+    order = sorted(units, key=lambda u: (unit_tier[u], units[u][0]))
+    keep = {i for u in order[:cap] for i in units[u]}
     kept = [s for i, s in enumerate(read) if i in keep]
-    cut = [(read[i], tiers[read[i].source_id]) for i in order[cap:]]
+    cut = [(read[i], unit_tier[u]) for u in order[cap:] for i in units[u]]
     return kept, cut
 
 
 def _named(ref: SourceRef) -> bool:
-    """`ref` names one statute article or genelge section, not a whole act or a decision."""
+    """`ref` names one statute article, genelge section or document unit, not a whole act or
+    document, nor a decision."""
     if ref.category == "statute":
         return True
-    found = admin_act_section(ref.ref) if ref.category == "admin_act" else None
-    return found is not None and found.section is not None
+    return ref.category in _UNIT_CATEGORIES and mapped(ref) and _whole(ref) is None
 
 
 async def _question_sources(
@@ -356,8 +464,10 @@ async def _question_sources(
         for b in tf.question.basis
     }
     found = {}
+    reads: UnitReads = {}
     for ref, basis in wanted.items():
-        sources, _ = await _read_ref(kb, basis, as_of)
+        resolved = await _resolve(kb, basis, as_of, reads)
+        sources, _ = await _read_ref(kb, resolved, as_of, reads=reads)
         if sources:
             found[ref] = citation(sources[0], sub=split_ref(ref)[1].removeprefix("/") or None)
     return found
@@ -588,12 +698,39 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             missing: list[Missing] = []
             named: set[str] = set()
             tried_parents: set[str] = set()
+            # A regulation named by its name is read, required and cited by its künye from here
+            # on (task 27c): the plan the later nodes read carries the künye. The units read to
+            # find it are not read again (`reads`).
+            reads: UnitReads = {}
+            resolved = {
+                (r.ref, r.category): await _resolve(deps.kb, r, made.as_of, reads)
+                for r in [*made.must_read, *made.must_cite]
+            }
+            # A name the question writes that names no document of the knowledge base is free
+            # text, not a required source: it is traced, not read and not reported unread (a name
+            # the template requires stays required, md. 25).
+            template = {(r.ref, r.category) for r in get_topic(state["topic"]).must_read}
+            not_found = [
+                r.ref
+                for r in made.must_read
+                if unresolved(resolved[(r.ref, r.category)]) and (r.ref, r.category) not in template
+            ]
+            made = made.model_copy(
+                update={
+                    "must_read": [
+                        resolved[(r.ref, r.category)]
+                        for r in made.must_read
+                        if r.ref not in not_found
+                    ],
+                    "must_cite": [resolved[(r.ref, r.category)] for r in made.must_cite],
+                }
+            )
             # The sections of a whole genelge are found with the question and the template's
             # queries, as before task 26c: the model's queries add only their own free search.
             section_queries = [q for q in made.queries if q not in made.model_queries]
             for ref in made.must_read:
                 sources, not_read = await _read_ref(
-                    deps.kb, ref, made.as_of, section_queries, tried_parents
+                    deps.kb, ref, made.as_of, section_queries, tried_parents, reads
                 )
                 if not sources:
                     unread.append(ref.ref)
@@ -608,15 +745,10 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     query, quotas=made.search_quotas(), as_of=made.as_of, domain=made.domain
                 )
                 # What the search returned, per type in its ranking, before the statute cut.
-                per_query.append(
-                    {
-                        "query": _query_origin(number, query, made),
-                        **{
-                            c: [h.ref for h in hits if h.category == c]
-                            for c in ("statute", "admin_act", "decision")
-                        },
-                    }
-                )
+                by_type: dict[str, list[str]] = {
+                    c: [h.ref for h in hits if h.category == c] for c in GROUP_CATEGORIES
+                }
+                per_query.append({"query": _query_origin(number, query, made), **by_type})
                 have = {s.source_id for s in read}
                 hits = statute_first(
                     hits, made.domain, made.quotas.get("statute", 0), have | free.keys()
@@ -665,7 +797,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "queries": per_query,
                 "free_search_cap": FREE_SEARCH_SOURCES,
                 "read_cap": TOTAL_READ_CAP,
-                "read_by_category": dict(Counter(s.category for s in read)),
+                # A unit read in parts counts once, as against the cap.
+                "read_by_category": dict(
+                    Counter(c for c, _ in {(s.category, unit_of(s)) for s in read})
+                ),
+                "unresolved_names": not_found,
                 "over_cap": [
                     {"ref": c.ref, "category": c.category, "tier": t} for c, t in over_cap
                 ],
@@ -674,7 +810,12 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 ],
                 "missing_source": missing,
             }
-            return {"read": _dumps(list(read)), "unread": unread, "missing": list(missing)}
+            return {
+                "read": _dumps(list(read)),
+                "unread": unread,
+                "missing": list(missing),
+                "plan": made.model_dump(mode="json"),
+            }
 
     async def holding_map(state: State) -> dict[str, Any]:
         topic = get_topic(state["topic"])

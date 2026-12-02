@@ -15,7 +15,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
-from hukuk_models import Band, ErrorCode
+from hukuk_models import Band, ErrorCode, LegalStatus, SourceKind
+from hukuk_models.document_kunye import whole_citation
 from hukuk_models.law_domain import LawDomain
 
 DISCLAIMER = "Hukuki görüş değildir."
@@ -31,6 +32,8 @@ CitationCategory = Literal[
     "case_document",
     "doctrine",
     "calc",
+    "regulation",
+    "general_letter",
 ]
 # `analyzed`: no reviewer has approved the record yet. It is read only as a test source
 # (decision K1) and shown as "onaysız (test)".
@@ -92,6 +95,11 @@ class CitationRef(ChatModel):
     # not recorded.
     valid_from: date | None = None
     valid_to: date | None = None
+    # Task 27c: the kind of a document unit or genelge section (yönetmelik, tebliğ, genel yazı,
+    # genelge, iç emri, talimat) and the legal status of the document as a whole. A `mulga`
+    # document is named "mülga" wherever it is cited; `bilinmiyor` shows in the source card only.
+    kind: SourceKind | None = None
+    legal_status: LegalStatus | None = None
     # The part of the source the answer relies on; the offsets are into the source's full text.
     quote: str | None = None
     char_start: Annotated[int, Field(ge=0)] | None = None
@@ -260,22 +268,36 @@ class Calculation(ChatModel):
 
 class ReadSources(ChatModel):
     """ "Okunanlar", written by the harness from its trace, never by the model. The counts are
-    those of the distinct sources in `items`."""
+    those of the distinct sources in `items`; the parts of one document unit count once."""
 
     statute_articles: Annotated[int, Field(ge=0)]
     decisions: Annotated[int, Field(ge=0)]
     admin_acts: Annotated[int, Field(ge=0)]
+    # Task 27c; an answer stored before it has none.
+    regulations: Annotated[int, Field(ge=0)] = 0
+    general_letters: Annotated[int, Field(ge=0)] = 0
     items: list[CitationRef]
 
     @model_validator(mode="after")
     def _counts_match_items(self) -> Self:
         def distinct(category: str) -> int:
-            return len({c.source_id for c in self.items if c.category == category})
+            # The parts of one document unit ("<key> m.4/1", "<key> m.4/2") are one source.
+            return len(
+                {
+                    whole_citation(c.ref) or c.source_id
+                    if category in ("regulation", "general_letter")
+                    else c.source_id
+                    for c in self.items
+                    if c.category == category
+                }
+            )
 
         counts = (
             (self.statute_articles, distinct("statute")),
             (self.decisions, distinct("decision")),
             (self.admin_acts, distinct("admin_act")),
+            (self.regulations, distinct("regulation")),
+            (self.general_letters, distinct("general_letter")),
         )
         if any(stated != actual for stated, actual in counts):
             raise ValueError("counts must match the distinct sources in items")

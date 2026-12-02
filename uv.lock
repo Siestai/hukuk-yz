@@ -822,6 +822,7 @@ name = "hukuk-ingest"
 version = "0.1.0"
 source = { editable = "packages/ingest" }
 dependencies = [
+    { name = "hukuk-models" },
     { name = "olefile" },
     { name = "pypdfium2" },
     { name = "python-docx" },
@@ -829,6 +830,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "hukuk-models", editable = "packages/models" },
     { name = "olefile", specifier = ">=0.47" },
     { name = "pypdfium2", specifier = ">=4.30" },
     { name = "python-docx", specifier = ">=1.1" },

@@ -6,16 +6,26 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { CitationRef } from "@/lib/chat-types";
+import { isDocument, sourceTypeKey } from "@/lib/source-kind";
 import { loadSourceText, type SourceText } from "@/lib/source-text";
+
+// A repealed document is a warning; one whose status the file does not state is only noted.
+const LEGAL_STATUS_VARIANT = {
+    yururlukte: "high",
+    mulga: "low",
+    bilinmiyor: "outline",
+} as const;
 
 type Loaded = { citation: CitationRef; asOf: string; source: SourceText | null };
 
 /**
  * The full text of a source with the part the answer relies on highlighted and scrolled into
- * view; whether it is approved and verified shows above the text.
+ * view; its type, whether it is approved and verified, and a document's legal status show above
+ * the text (task 27c: a yönetmelik, tebliğ or genel yazı is dated by its document).
  */
 export function CitationViewer({ citation, asOf }: { citation: CitationRef; asOf: string }) {
     const t = useTranslations("chat.viewer");
+    const types = useTranslations("chat.sourceType");
     const format = useFormatter();
     const api = useMemo(() => createApiClient(), []);
     const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -46,6 +56,12 @@ export function CitationViewer({ citation, asOf }: { citation: CitationRef; asOf
                 {citation.label}
             </h3>
             <div className="flex flex-wrap gap-2">
+                <Badge variant="outline">{types(sourceTypeKey(citation))}</Badge>
+                {citation.legal_status ? (
+                    <Badge variant={LEGAL_STATUS_VARIANT[citation.legal_status]}>
+                        {t(`legalStatus.${citation.legal_status}`)}
+                    </Badge>
+                ) : null}
                 <Badge variant={citation.review_status === "approved" ? "high" : "medium"}>
                     {t(citation.review_status)}
                 </Badge>
@@ -53,7 +69,9 @@ export function CitationViewer({ citation, asOf }: { citation: CitationRef; asOf
                     {t(citation.verification === "verified" ? "verified" : "unverified")}
                 </Badge>
             </div>
-            {from ? (
+            {from && isDocument(citation) ? (
+                <p className="text-xs text-ink-2">{t("documentDate", { date: date(from) })}</p>
+            ) : from ? (
                 <p className="text-xs text-ink-2">
                     {to
                         ? t("validity", { from: date(from), to: date(to) })

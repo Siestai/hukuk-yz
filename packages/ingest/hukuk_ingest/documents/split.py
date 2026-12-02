@@ -36,6 +36,7 @@ from hukuk_ingest.clean import clean_text
 from hukuk_ingest.documents.normalize import normalize
 from hukuk_ingest.quality import BAD_OCR_RATIO, MIN_TOKENS, stopword_ratio
 from hukuk_ingest.statutes.split import Snapshot, split_statute
+from hukuk_models.document_kunye import DUPLICATE_SEPARATOR, PART_SEPARATOR
 
 ARTICLES, HEADINGS, WINDOWS = "articles", "headings", "windows"
 PATH_ORDER = {
@@ -58,14 +59,12 @@ PART_TARGET_CHARS = 10_000
 # documents) instead of a dot leader: rewritten with a leader so that `split_act` sees it.
 TAB_TOC_MIN_LINES = 5
 WINDOW_PREFIX = "b."
-PART_SEPARATOR = "/"
 
 _NUMBERING = ("number_skipped", "number_out_of_order", "duplicate_article", "unparsed_article_no")
 _TAB_TOC_RE = re.compile(r"^(\S[^\t\n]*?)\t+(\d{1,4})[ \t]*$", re.MULTILINE)
 _SENTENCE_END = ".:;!?"
 # A repeated article number ("4 (2)" from `split_statute`): the unit takes a suffix without a space.
 _REPEAT_RE = re.compile(r"^(.*\S) \((\d+)\)$")
-DUPLICATE_SEPARATOR = "-"
 
 
 @dataclass

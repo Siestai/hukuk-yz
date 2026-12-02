@@ -67,4 +67,46 @@ describe("CitationViewer", () => {
             await screen.findByText("Bu dayanağın metni şu an gösterilemiyor."),
         ).toBeInTheDocument();
     });
+
+    it("shows the type, the date and the legal status of a document unit (task 27c)", async () => {
+        vi.mocked(loadSourceText).mockResolvedValue(null);
+        renderWithIntl(
+            <CitationViewer
+                citation={{
+                    ...citation,
+                    category: "regulation",
+                    kind: "teblig",
+                    legal_status: "mulga",
+                    label: "Kısa Çalışma Tebliği m.2 (mülga)",
+                    valid_from: "2011-04-20",
+                }}
+                asOf="2026-10-01"
+            />,
+        );
+        expect(await screen.findByText("Tebliğ")).toBeInTheDocument();
+        expect(screen.getByText("Mülga")).toBeInTheDocument();
+        expect(screen.getByText(/^Tarih: /)).toBeInTheDocument();
+        expect(screen.queryByText(/^Yürürlük: /)).not.toBeInTheDocument();
+    });
+
+    it("notes a general letter whose legal status is unknown and names a statute a law", async () => {
+        vi.mocked(loadSourceText).mockResolvedValue(null);
+        const { unmount } = renderWithIntl(
+            <CitationViewer
+                citation={{
+                    ...citation,
+                    category: "general_letter",
+                    kind: "genel_yazi",
+                    legal_status: "bilinmiyor",
+                }}
+                asOf="2026-10-01"
+            />,
+        );
+        expect(await screen.findByText("Genel yazı")).toBeInTheDocument();
+        expect(screen.getByText("Yürürlük durumu bilinmiyor")).toBeInTheDocument();
+        unmount();
+        renderWithIntl(<CitationViewer citation={citation} asOf="2026-10-01" />);
+        expect(await screen.findByText("Kanun")).toBeInTheDocument();
+        expect(screen.getByText(/^Yürürlük: /)).toBeInTheDocument();
+    });
 });

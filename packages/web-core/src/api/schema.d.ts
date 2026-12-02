@@ -1099,13 +1099,17 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "statute" | "treaty" | "decision" | "admin_act" | "collective_agreement" | "case_document" | "doctrine" | "calc";
+            category: "statute" | "treaty" | "decision" | "admin_act" | "collective_agreement" | "case_document" | "doctrine" | "calc" | "regulation" | "general_letter";
             /** Char End */
             char_end?: number | null;
             /** Char Start */
             char_start?: number | null;
+            /** Kind */
+            kind?: ("yonetmelik" | "teblig" | "genel_yazi" | "genelge" | "ic_emri" | "talimat") | null;
             /** Label */
             label: string;
+            /** Legal Status */
+            legal_status?: ("yururlukte" | "mulga" | "bilinmiyor") | null;
             /** Quote */
             quote?: string | null;
             /** Ref */
@@ -2153,6 +2157,8 @@ export interface components {
             domain?: ("sosyal_guvenlik" | "is_hukuku" | "karma" | "bilinmiyor") | null;
             /** File Sha256 */
             file_sha256?: string | null;
+            /** Kind */
+            kind?: ("yonetmelik" | "teblig" | "genel_yazi" | "genelge" | "ic_emri" | "talimat") | null;
             /**
              * Legal Status
              * @default bilinmiyor
@@ -2303,15 +2309,25 @@ export interface components {
         /**
          * ReadSources
          * @description "Okunanlar", written by the harness from its trace, never by the model. The counts are
-         *     those of the distinct sources in `items`.
+         *     those of the distinct sources in `items`; the parts of one document unit count once.
          */
         ReadSources: {
             /** Admin Acts */
             admin_acts: number;
             /** Decisions */
             decisions: number;
+            /**
+             * General Letters
+             * @default 0
+             */
+            general_letters: number;
             /** Items */
             items: components["schemas"]["CitationRef"][];
+            /**
+             * Regulations
+             * @default 0
+             */
+            regulations: number;
             /** Statute Articles */
             statute_articles: number;
         };
@@ -6548,8 +6564,12 @@ export interface operations {
                 group_by_category?: boolean;
                 /** @description Quota of statutes; only with `group_by_category=true`. */
                 limit_statute?: number;
+                /** @description Quota of yönetmelik and tebliğ units; only with `group_by_category=true`. */
+                limit_regulation?: number;
                 /** @description Quota of genelge sections; only with `group_by_category=true`. */
                 limit_admin_act?: number;
+                /** @description Quota of genel yazı units; only with `group_by_category=true`. */
+                limit_general_letter?: number;
                 /** @description Quota of decisions; only with `group_by_category=true`. */
                 limit_decision?: number;
             };

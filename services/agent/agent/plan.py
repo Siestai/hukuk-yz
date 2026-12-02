@@ -14,18 +14,23 @@ from agent.topics import SourceRef, Topic, alias_form
 from hukuk_models.chat import CaseFacts, CitationCategory, QuestionType
 from hukuk_models.law_domain import LawDomain, statutes_domain
 
-# Records of each source type a free search brings per query (task 25c, spec §25c): statutes,
-# genelge sections, decisions. The knowledge base ranks each type alone (md. 28), so a type
-# cannot crowd out another.
+# Records of each source type a free search brings per query (task 25c, spec §25c; task 27c the
+# regulations and general letters): statutes, yönetmelik / tebliğ units, genelge sections, genel
+# yazı units, decisions. The knowledge base ranks each type alone (md. 28), so a type cannot
+# crowd out another; a new type comes with its own quota here.
 STATUTE_QUOTA = 3
+REGULATION_QUOTA = 2
 ADMIN_ACT_QUOTA = 3
+GENERAL_LETTER_QUOTA = 1
 DECISION_QUOTA = 2
 # A decision is a search aid, not the rule (md. 15-16, İbrahim 2 Ekim): in a `bilgi` question and in
 # a social security question (whose decisions are filtered by `domain`) one decision is enough.
 NARROW_DECISION_QUOTA = 1
 DEFAULT_QUOTAS: dict[CitationCategory, int] = {
     "statute": STATUTE_QUOTA,
+    "regulation": REGULATION_QUOTA,
     "admin_act": ADMIN_ACT_QUOTA,
+    "general_letter": GENERAL_LETTER_QUOTA,
     "decision": DECISION_QUOTA,
 }
 

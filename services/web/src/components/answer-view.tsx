@@ -42,10 +42,14 @@ export function AnswerView({
     const reads = [
         answer.read_sources.statute_articles > 0 &&
             t("readsStatutes", { count: answer.read_sources.statute_articles }),
-        answer.read_sources.decisions > 0 &&
-            t("readsDecisions", { count: answer.read_sources.decisions }),
+        answer.read_sources.regulations > 0 &&
+            t("readsRegulations", { count: answer.read_sources.regulations }),
         answer.read_sources.admin_acts > 0 &&
             t("readsAdminActs", { count: answer.read_sources.admin_acts }),
+        answer.read_sources.general_letters > 0 &&
+            t("readsGeneralLetters", { count: answer.read_sources.general_letters }),
+        answer.read_sources.decisions > 0 &&
+            t("readsDecisions", { count: answer.read_sources.decisions }),
     ].filter(Boolean);
 
     return (

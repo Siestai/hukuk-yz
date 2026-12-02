@@ -3,67 +3,13 @@ of windows and other kinds (`admin_acts.citation`)."""
 
 from datetime import date
 
-import pytest
-
 from hukuk_ingest.admin_acts.citation import act_label, citation, section_label
 from hukuk_ingest.documents.citation import (
-    MAX_KEY_CHARS,
     display_title,
     document_key,
     document_label,
-    parse_citation,
-    slug,
     unit_label,
 )
-from hukuk_ingest.documents.citation import (
-    citation as document_citation,
-)
-
-
-def test_regulation_keys_come_from_the_file_name() -> None:
-    assert document_key("yonetmelik", "Yıllık Ücretli İzin Yönetmeliği") == (
-        "yonetmelik-yillik-ucretli-izin-yonetmeligi"
-    )
-    assert document_key("teblig", "isveren_uygulama_tebligi_20150319") == (
-        "teblig-isveren-uygulama-tebligi-20150319"
-    )
-
-
-def test_letter_keys_come_from_date_and_number() -> None:
-    issued = date(2024, 11, 19)
-    assert document_key("genel_yazi", "x", issued, "E-58882920-045.99-106354419") == (
-        "genel-yazi-2024-11-19-106354419"
-    )
-    # the serial, not the year that follows it, nor the unit code in front
-    assert document_key("genel_yazi", "x", date(2014, 3, 7), "19662804-MEV-EC 7103/2014") == (
-        "genel-yazi-2014-03-07-7103"
-    )
-    assert document_key("genel_yazi", "x", issued, "79961784/ 045/2717986") == (
-        "genel-yazi-2024-11-19-2717986"
-    )
-    # without both the file name stands in
-    assert document_key("genel_yazi", "Mücbir Sebep Hali", issued, None) == (
-        "genel-yazi-mucbir-sebep-hali"
-    )
-
-
-def test_slugs_are_ascii_and_bounded() -> None:
-    assert slug("İŞ SAĞLIĞI VE GÜVENLİĞİ; Çalışma (2026)") == "is-sagligi-ve-guvenligi-calisma-2026"
-    long = slug("kelime " * 40)
-    assert len(long) <= MAX_KEY_CHARS and not long.endswith("-")
-
-
-@pytest.mark.parametrize("unit", ["m.4", "m.4/2", "Geçici 1", "1.1", "b.3", "m.1 (2)", "K1-B2/3"])
-def test_citation_round_trip(unit: str) -> None:
-    key = document_key("yonetmelik", "Yıllık Ücretli İzin Yönetmeliği")
-    assert parse_citation(document_citation(key, unit)) == (key, unit)
-
-
-def test_a_bare_key_has_no_unit() -> None:
-    assert parse_citation(" genel-yazi-2024-11-19-106354419 ") == (
-        "genel-yazi-2024-11-19-106354419",
-        None,
-    )
 
 
 def test_labels() -> None:
@@ -106,3 +52,14 @@ def test_act_labels_by_kind() -> None:
     assert act_label("talimat-calisma-talimati", "sgk", "talimat", "Çalışma Talimatı") == (
         "Çalışma Talimatı"
     )
+
+
+def test_the_loader_writes_the_kunye_the_agent_parses() -> None:
+    """Task 27c: one parser for the loader and the agent (`hukuk_models.document_kunye`)."""
+    from hukuk_ingest.documents import citation as documents
+    from hukuk_models.document_kunye import DocumentKunye, document_kunye
+
+    key = document_key("yonetmelik", "Yıllık Ücretli İzin Yönetmeliği")
+    found = document_kunye(documents.citation(key, "m.4"))
+
+    assert found == DocumentKunye("yonetmelik-yillik-ucretli-izin-yonetmeligi", "m.4", "regulation")

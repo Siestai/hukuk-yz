@@ -31,12 +31,21 @@ from app.models.common import Extraction, Source
 
 # `_filters` is private to the search: the eval reads with the search's own filters. Task 25b keeps
 # this name; rename it there and here together.
-from app.search import FILE_SHA256, UNIT, UNIT_CATEGORIES, _filters, search, unit_label
+from app.search import (
+    FILE_SHA256,
+    GROUP_CATEGORIES,
+    UNIT,
+    UNIT_CATEGORIES,
+    _filters,
+    search,
+    unit_label,
+)
 from app.settings import TestBand, get_settings
 
 DEFAULT_FILE = Path(__file__).parents[4] / "eval" / "retrieval" / "questions.json"
 KS = (5, 10, 20)
-CATEGORIES = ("statute", "admin_act", "decision")
+# Every type of the grouped search, each measured in its own list (task 27c).
+CATEGORIES = GROUP_CATEGORIES
 READABLE, NOT_READABLE, MISSING = "readable", "not_readable", "missing"
 Status = Mapping[tuple[str, int], str]
 

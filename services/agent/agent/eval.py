@@ -158,6 +158,10 @@ class FixtureKb:
         found = await self.search(ref, categories=["admin_act"], as_of=as_of)
         return next((h for h in found if h.ref == ref), Unreadable("not_found"))
 
+    async def read_unit(self, ref: str, as_of: date) -> list[KbHit] | Unreadable:
+        found = await self.search(ref, categories=["regulation", "general_letter"], as_of=as_of)
+        return [h for h in found if h.ref == ref] or Unreadable("not_found")
+
 
 class BudgetExceeded(StopRun):
     """The spend passed the cap: no further model call."""

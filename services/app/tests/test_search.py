@@ -674,12 +674,13 @@ async def test_document_units_carry_their_status_file_and_unit_and_an_undated_on
     assert (found[0]["legal_status"], found[0]["file_sha256"]) == ("mulga", REG_SHA)
     assert found[0]["unit"].startswith("m.")
     assert found[0]["ref"] == f"{REG_KEY} {found[0]['unit']}"
+    assert found[0]["kind"] == "yonetmelik"  # task 27c
     early = await search(client, headers, q="elle taşıma yük", as_of="1990-01-01")
     assert {r["category"] for r in early} == {"regulation"}
 
     mail = await search(client, headers, q="katma değer vergisi mahsup", as_of="2026-02-01")
-    assert ("general_letter", LETTER_SHA, "b.1", "bilinmiyor") in {
-        (r["category"], r["file_sha256"], r["unit"], r["legal_status"]) for r in mail
+    assert ("general_letter", LETTER_SHA, "b.1", "bilinmiyor", "genel_yazi") in {
+        (r["category"], r["file_sha256"], r["unit"], r["legal_status"], r["kind"]) for r in mail
     }
     before = await search(client, headers, q="katma değer vergisi mahsup", as_of="2025-12-31")
     assert "general_letter" not in {r["category"] for r in before}
