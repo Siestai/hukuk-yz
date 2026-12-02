@@ -1,3 +1,4 @@
+import re
 import tomllib
 from datetime import date
 from pathlib import Path
@@ -166,3 +167,66 @@ def test_an_exception_read_from_a_statutes_text_links_that_text() -> None:
             )
             if exc.source.startswith("https://"):
                 assert exc.source.split()[0].endswith(own), exc.source
+
+
+TABLES = Path(__file__).parent / "fixtures" / "statutes" / "inforce_tables"
+TABLE_LAWS = ("2829", "3713", "4447", "5953", "6098", "6331", "6735", "854")
+# Dates a table gives as a rule or in words, not as a date: (statute, law, date) -> its wording.
+WORDED = {
+    ("854", "KHK-698", date(2018, 7, 9)): "andiçerek göreve başladığı tarihte",
+    ("4447", "5838", date(2009, 3, 1)): "28/2/2009 tarihini izleyen aybaşında",
+    ("4447", "7252", date(2020, 8, 1)): "Geçici Madde 26 ile ilgili değişiklik yayımı tarihini "
+    "takip eden ayın başında",
+    ("4447", "7256", date(2020, 12, 1)): "Geçici Madde 28 yayımı tarihini takip eden ayın başında",
+}
+
+
+def _norm(text: str) -> str:
+    """Whitespace collapsed and a date glued to the next cell (`12/7/20126455`) split from it."""
+    return " ".join(re.sub(r"(\d{1,2}/\d{1,2}/\d{4})", r" \1 ", text).split())
+
+
+def _table(number: str) -> str:
+    """The in-force table printed at the end of a law's consolidated text (mevzuat.gov.tr)."""
+    return _norm((TABLES / f"{number}.txt").read_text(encoding="utf-8"))
+
+
+def _dmy(day: date) -> str:
+    return rf"(?<![\d/]){day.day}/{day.month}/{day.year}(?!\d)"
+
+
+def _table_entries(number: str) -> list[tuple[str, date, date]]:
+    """(law, kabul, in-force date) of every registry entry read from the table of `number`."""
+    found = []
+    for act in load_acts().acts.values():
+        if act.note.startswith(f"yürürlük tablosu ({number} güncel metin)") and act.yururluk:
+            found.append((act.law, act.kabul_tarihi, act.yururluk))
+        found += [
+            (act.law, act.kabul_tarihi, exc.yururluk)
+            for exc in act.exceptions
+            if exc.statute == number
+            and exc.source == f"yürürlük tablosu: {number} güncel metin"
+            and exc.yururluk
+        ]
+    return found
+
+
+@pytest.mark.parametrize("number", TABLE_LAWS)
+def test_dates_read_from_a_law_s_in_force_table_are_in_that_table(number: str) -> None:
+    table = _table(number)
+    for law, kabul, day in _table_entries(number):
+        if law == "AYM":
+            assert "Anayasa Mahkemesi" in table and re.search(_dmy(kabul), table), (law, kabul)
+        else:
+            cell = law.replace("KHK-", "KHK/")
+            assert re.search(rf"(?<!\d){re.escape(cell)}(?!\d)", table), (law, kabul)
+        worded = WORDED.get((number, law, day))
+        if worded:
+            assert _norm(worded) in table, (law, day)
+        else:
+            assert re.search(_dmy(day), table), (law, kabul, day)
+
+
+def test_every_in_force_table_has_entries() -> None:
+    # 6735: its one row (KHK/703, 9/7/2018) matches the date already registered.
+    assert {n for n in TABLE_LAWS if _table_entries(n)} == set(TABLE_LAWS) - {"6735"}
