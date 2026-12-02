@@ -383,3 +383,16 @@ def test_full_read_replaces_search_excerpts_without_duplicate_budget_truncation(
         assert len(result) == 1
         assert result[0].passages == full.passages
         assert shown(result[0]).complete
+
+
+def test_the_parts_of_one_document_unit_are_listed_each_and_counted_once() -> None:
+    def doc(ref: str) -> ReadSource:
+        found = as_read_source(hit(f"x:{ref}", ref, ref, "metin", category="regulation"))
+        assert found is not None
+        return found
+
+    summary = summarize(
+        [doc("yonetmelik-a m.4/1"), doc("yonetmelik-a m.4/2"), doc("yonetmelik-a m.5")]
+    )
+
+    assert summary.regulations == 2 and len(summary.items) == 3

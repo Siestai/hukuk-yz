@@ -16,6 +16,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
 from hukuk_models import Band, ErrorCode, LegalStatus, SourceKind
+from hukuk_models.document_kunye import whole_citation
 from hukuk_models.law_domain import LawDomain
 
 DISCLAIMER = "Hukuki görüş değildir."
@@ -267,7 +268,7 @@ class Calculation(ChatModel):
 
 class ReadSources(ChatModel):
     """ "Okunanlar", written by the harness from its trace, never by the model. The counts are
-    those of the distinct sources in `items`."""
+    those of the distinct sources in `items`; the parts of one document unit count once."""
 
     statute_articles: Annotated[int, Field(ge=0)]
     decisions: Annotated[int, Field(ge=0)]
@@ -280,7 +281,16 @@ class ReadSources(ChatModel):
     @model_validator(mode="after")
     def _counts_match_items(self) -> Self:
         def distinct(category: str) -> int:
-            return len({c.source_id for c in self.items if c.category == category})
+            # The parts of one document unit ("<key> m.4/1", "<key> m.4/2") are one source.
+            return len(
+                {
+                    whole_citation(c.ref) or c.source_id
+                    if category in ("regulation", "general_letter")
+                    else c.source_id
+                    for c in self.items
+                    if c.category == category
+                }
+            )
 
         counts = (
             (self.statute_articles, distinct("statute")),

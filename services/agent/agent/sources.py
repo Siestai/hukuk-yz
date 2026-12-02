@@ -21,6 +21,7 @@ from hukuk_models.chat import (
     ReviewStatus,
     Verification,
 )
+from hukuk_models.document_kunye import whole_citation
 
 # "4857 m.18/1" -> ("4857 m.18", "/1"); a künye without a statute article is its own base.
 _STATUTE_REF = re.compile(r"^(?P<base>\d+ m\.\d+(?:\s?[A-Za-z])?)(?P<sub>/.+)?$")
@@ -336,14 +337,28 @@ def citation(
     )
 
 
+def unit_of(source: ReadSource) -> str:
+    """What counts as one source read: a document unit read in parts ("<key> m.4/1", "<key>
+    m.4/2") is one, its whole unit ("<key> m.4"); any other source is its own record."""
+    if source.category in ("regulation", "general_letter"):
+        return whole_citation(source.ref) or source.source_id
+    return source.source_id
+
+
 def summarize(read: Iterable[ReadSource]) -> ReadSources:
-    """ "Okunanlar": every source read, once, with the counts per category."""
+    """ "Okunanlar": every source read, once, with the counts per category; the parts of one
+    document unit are listed each but counted once (`unit_of`)."""
+    read = list(read)
     items = [citation(s) for s in read]
+
+    def count(category: str) -> int:
+        return len({unit_of(s) for s in read if s.category == category})
+
     return ReadSources(
-        statute_articles=sum(c.category == "statute" for c in items),
-        decisions=sum(c.category == "decision" for c in items),
-        admin_acts=sum(c.category == "admin_act" for c in items),
-        regulations=sum(c.category == "regulation" for c in items),
-        general_letters=sum(c.category == "general_letter" for c in items),
+        statute_articles=count("statute"),
+        decisions=count("decision"),
+        admin_acts=count("admin_act"),
+        regulations=count("regulation"),
+        general_letters=count("general_letter"),
         items=items,
     )

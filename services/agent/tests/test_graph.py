@@ -2725,6 +2725,64 @@ async def test_a_regulation_name_the_keys_miss_is_found_by_its_title_in_the_sear
     assert answer.points[0].citations[0].ref == f"{key} m.4"
 
 
+async def test_a_named_regulation_unit_is_read_once_in_the_turn() -> None:
+    """The read that resolves the name is the read of the unit: it is not read again."""
+    kb = FakeKb([_regulation("m.4", IZIN_M4)])
+    script = _izin_script([_cites(f"extraction:{REG_KEY} m.4", IZIN_M4)])
+
+    await turn(make_graph(script, kb), RunRequest(thread_id=unique_thread(), text=IZIN_QUESTION))
+
+    assert kb.units_read.count(f"{REG_KEY} m.4") == 1
+
+
+async def test_a_regulation_named_after_other_capitalised_words_is_resolved_and_read() -> None:
+    """ "İş Kanunu ve Yıllık Ücretli İzin Yönetmeliği 4. madde": the name the keys miss is found by
+    the search by the longest word suffix of the name; it is read, not reported unread."""
+    key = f"{REG_KEY}-18-08-2021-degisikligi"
+    reg_id = f"extraction:{key} m.4"
+    kb = FakeKb([_regulation("m.4", f"yıllık ücretli izin {IZIN_M4}", key=key)])
+    script = _izin_script([_cites(reg_id, IZIN_M4)], rows=[row(reg_id, IZIN_M4)])
+    graph = make_graph(script, kb)
+    thread = unique_thread()
+    question = "İş Kanunu ve Yıllık Ücretli İzin Yönetmeliği 4. madde yıllık izin için ne der?"
+
+    answer = only(await turn(graph, RunRequest(thread_id=thread, text=question)), AnswerEvent)
+
+    assert answer.answer.points[0].citations[0].ref == f"{key} m.4"
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert {"ref": f"{key} m.4", "category": "regulation"} in state["plan"]["must_read"]
+    assert state["unread"] == [] and state["missing"] == []
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Bu Yönetmelik 4. madde yıllık izin için ne der?",
+        "Olmayan Belge Yönetmeliği 4. madde yıllık izin için ne der?",
+    ],
+)
+async def test_a_name_that_is_no_document_is_not_a_required_unread_source(
+    question: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A demonstrative ("Bu Yönetmelik") names no document; a name the knowledge base does not
+    hold is traced, not reported as a source that could not be read."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    kb = FakeKb([_regulation("m.4", IZIN_M4)])
+    graph = make_graph(_izin_script([_cites(f"extraction:{REG_KEY} m.4", IZIN_M4)]), kb)
+    thread = unique_thread()
+
+    await turn(graph, RunRequest(thread_id=thread, text=question))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert all(r["category"] != "regulation" for r in state["plan"]["must_read"])
+    assert state["unread"] == [] and state["missing"] == []
+    out = _trace_outputs(caplog)["node retrieve"]
+    named = "Olmayan Belge Yönetmeliği m.4"
+    assert out["unresolved_names"] == ([named] if question.startswith("Olmayan") else [])
+
+
 async def test_the_gate_keeps_a_cited_regulation_and_letter_and_drops_one_not_read() -> None:
     """md. 25 unchanged: a regulation and a general letter that were read are cited; a citation of
     a letter that was not read drops its point."""

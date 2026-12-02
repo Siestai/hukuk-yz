@@ -142,6 +142,25 @@ def test_regulations_and_general_letters_are_counted_apart_and_old_answers_stay_
     assert read.items[-2].legal_status == "mulga"
 
 
+def test_the_parts_of_one_document_unit_count_as_one_regulation() -> None:
+    raw = _fixture_answer()
+    base = {
+        **raw["read_sources"]["items"][0],
+        "category": "regulation",
+        "kind": "yonetmelik",
+        "label": "Yıllık Ücretli İzin Yönetmeliği m.4",
+    }
+    key = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+    raw["read_sources"]["items"] += [
+        {**base, "source_id": f"ext-{n}", "ref": f"{key} m.4/{n}"} for n in (1, 2)
+    ]
+    raw["read_sources"]["regulations"] = 2
+    with pytest.raises(ValidationError, match="counts"):
+        Answer.model_validate(raw)
+    raw["read_sources"]["regulations"] = 1
+    assert Answer.model_validate(raw).read_sources.regulations == 1
+
+
 def test_disclaimer_is_fixed() -> None:
     raw = _fixture_answer()
     raw["disclaimer"] = "Hukuki görüştür."

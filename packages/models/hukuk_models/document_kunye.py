@@ -124,3 +124,12 @@ def whole_unit(unit: str) -> str:
     as it is."""
     head, sep, tail = unit.rpartition(PART_SEPARATOR)
     return head if sep and head and tail.isdigit() else unit
+
+
+def whole_citation(text: str) -> str | None:
+    """The künye of the whole unit a document künye names: "<key> m.4/2" -> "<key> m.4" (one
+    source however many parts it is read in, task 27c); None for a bare key or any other text."""
+    found = document_kunye(text)
+    if found is None or found.unit is None:
+        return None
+    return citation(found.key, whole_unit(found.unit))

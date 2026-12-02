@@ -12,6 +12,7 @@ from hukuk_models.document_kunye import (
     document_kunye,
     parse_citation,
     slug,
+    whole_citation,
     whole_unit,
 )
 
@@ -105,3 +106,14 @@ def test_a_bare_key_has_no_unit() -> None:
         "genel-yazi-2024-11-19-106354419",
         None,
     )
+
+
+def test_the_whole_citation_of_a_part_is_its_unit() -> None:
+    key = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+    assert whole_citation(f"{key} m.4/2") == f"{key} m.4"
+    assert whole_citation(f"{key} m.4") == f"{key} m.4"
+    assert whole_citation("genel-yazi-2024-11-19-106354419 b.3/2") == (
+        "genel-yazi-2024-11-19-106354419 b.3"
+    )
+    assert whole_citation(key) is None
+    assert whole_citation("4857 m.18/1") is None

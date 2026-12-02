@@ -10,6 +10,7 @@ from agent.kunye import (
     admin_act_section,
     decision_kunye,
     document_keys,
+    document_match,
     kunyes_in_text,
     manifest_key,
     mapped,
@@ -342,3 +343,85 @@ def test_a_named_regulation_gives_the_keys_it_may_be_most_words_first() -> None:
     hakkinda = named_document("Kadın Çalışanların Gece Postalarında Hakkında Yönetmelik m.5")
     assert hakkinda is not None
     assert document_keys(hakkinda)[0].endswith("-hakkinda-yonetmelik")
+
+
+def test_a_regulation_named_after_other_capitalised_words_keeps_its_whole_name() -> None:
+    question = "İş Kanunu ve Yıllık Ücretli İzin Yönetmeliği 4. madde ne der?"
+    ref = "İş Kanunu ve Yıllık Ücretli İzin Yönetmeliği m.4"
+
+    assert named_in_question(question) == [SourceRef(ref=ref, category="regulation")]
+    named = named_document(ref)
+    assert named is not None
+    # The name after the conjunction is one of the keys tried.
+    assert "yonetmelik-yillik-ucretli-izin-yonetmeligi" in document_keys(named)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Bu Yönetmelik 4. madde ne der?",
+        "Peki Bu Yönetmeliğin 4 üncü maddesi?",
+        "Anılan Yönetmeliğin 5. maddesi",
+        "Söz Konusu Yönetmelik m.4",
+        "İlgili Tebliğ 3. madde",
+        "Aynı Yönetmelik madde 6",
+    ],
+)
+def test_a_demonstrative_before_the_head_word_names_no_regulation(question: str) -> None:
+    assert named_in_question(question) == []
+
+
+def test_a_demonstrative_names_no_document_and_the_words_before_it_are_not_the_name() -> None:
+    assert named_document("Bu Yönetmelik m.4") is None
+    assert not mapped(SourceRef(ref="Bu Yönetmelik m.4", category="regulation"))
+    assert named_in_question("Bu Yıllık Ücretli İzin Yönetmeliği 4. madde") == [
+        SourceRef(ref="Yıllık Ücretli İzin Yönetmeliği m.4", category="regulation")
+    ]
+
+
+def test_a_statute_question_is_not_affected_by_the_regulation_names() -> None:
+    assert named_in_question("4857 sayılı İş Kanunu 17. madde ve Bu Yönetmelik 5. madde") == [
+        SourceRef(ref="4857 m.17", category="statute")
+    ]
+    assert named_in_question("İş Kanunu 25/II ve Yıllık Ücretli İzin Yönetmeliği 4. madde") == [
+        SourceRef(ref="4857 m.25", category="statute"),
+        SourceRef(ref="Yıllık Ücretli İzin Yönetmeliği m.4", category="regulation"),
+    ]
+
+
+REG = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+TEBLIG = "teblig-kisa-calisma-tebligi"
+
+
+@pytest.mark.parametrize(
+    ("ref", "keys", "match"),
+    [
+        # The longest word suffix of the name that is a document's name.
+        ("İş Kanunu ve Yıllık Ücretli İzin Yönetmeliği m.4", ["yonetmelik-is-kanunu", REG], REG),
+        # A key with more after its head word (a file name with a date).
+        ("Yıllık Ücretli İzin Yönetmeliği m.4", [f"{REG}-18-08-2021"], f"{REG}-18-08-2021"),
+        # The name of two words or more is the end of the document's name.
+        ("Peki Ücretli İzin Yönetmeliği m.4", [REG], REG),
+        # The exact name before a longer one, whatever the search's order.
+        (
+            "Ücretli İzin Yönetmeliği m.4",
+            [REG, "yonetmelik-ucretli-izin-yonetmeligi"],
+            "yonetmelik-ucretli-izin-yonetmeligi",
+        ),
+        # One word is too weak to be the end of another name.
+        ("Peki İzin Yönetmeliği m.4", [REG], None),
+        # A tebliğ is not a yönetmelik.
+        ("Yıllık Ücretli İzin Tebliği m.4", [REG], None),
+        (
+            "Kısa Çalışma Tebliği m.3",
+            ["teblig-kisa-calisma-tebligi"],
+            "teblig-kisa-calisma-tebligi",
+        ),
+    ],
+)
+def test_a_named_regulation_matches_the_key_of_the_longest_suffix_of_its_name(
+    ref: str, keys: list[str], match: str | None
+) -> None:
+    named = named_document(ref)
+    assert named is not None
+    assert document_match(named, keys) == match

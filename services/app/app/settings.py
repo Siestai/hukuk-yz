@@ -2,8 +2,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import SecretStr, ValidationInfo, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app.db import DEFAULT_MAX_OVERFLOW, DEFAULT_POOL_SIZE
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MIN_SERVICE_KEY_LENGTH = 16
@@ -18,6 +20,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore", env_ignore_empty=True)
 
     database_url: str
+    # The app's connection pool (`db.make_engine`): a grouped /kb/search uses 5 connections at once.
+    db_pool_size: int = Field(default=DEFAULT_POOL_SIZE, ge=1)
+    db_max_overflow: int = Field(default=DEFAULT_MAX_OVERFLOW, ge=0)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     env: str = "dev"
     session_ttl_hours: int = 12

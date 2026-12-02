@@ -215,3 +215,57 @@ describe("identity of a UUID source", () => {
         expect(result?.origin).toBe("quote");
     });
 });
+
+describe("a unit of a regulation or general letter", () => {
+    const key = "yonetmelik-yillik-ucretli-izin-yonetmeligi";
+    const extractionId = "d5044bdb-ed04-4ccc-9957-a10673fe0648";
+    const regulation = {
+        ...citation,
+        source_id: extractionId,
+        category: "regulation",
+        label: "Yıllık Ücretli İzin Yönetmeliği m.4",
+        ref: `${key} m.4/2`,
+        quote: "en az bir yıl",
+    } as CitationRef;
+    const text = "Yıllık izin hakkı en az bir yıl çalışmış olmakla kazanılır.";
+
+    it("shows the unit's full text from the knowledge base with the quote highlighted", async () => {
+        const GET = vi.fn().mockResolvedValue({
+            data: { status: "found", extraction_id: extractionId, text },
+        });
+        const result = await loadSourceText({ GET } as never, regulation, "2026-10-01");
+        expect(GET).toHaveBeenCalledWith("/documents/{key}/units/{unit}", {
+            params: { path: { key, unit: "m.4/2" }, query: { as_of: "2026-10-01" } },
+        });
+        expect(result?.origin).toBe("kb");
+        const { start, end } = result!.highlight!;
+        expect(text.slice(start, end)).toBe("en az bir yıl");
+    });
+
+    it("reads a general letter's window by its künye", async () => {
+        const GET = vi.fn().mockResolvedValue({
+            data: { status: "found", extraction_id: extractionId, text },
+        });
+        const letter = {
+            ...regulation,
+            category: "general_letter",
+            ref: "genel-yazi-2024-11-19-106354419 b.1",
+        } as CitationRef;
+        expect((await loadSourceText({ GET } as never, letter, "2026-10-01"))?.origin).toBe("kb");
+        expect(GET).toHaveBeenCalledWith("/documents/{key}/units/{unit}", {
+            params: {
+                path: { key: "genel-yazi-2024-11-19-106354419", unit: "b.1" },
+                query: { as_of: "2026-10-01" },
+            },
+        });
+    });
+
+    it.each([
+        ["another record", { status: "found", extraction_id: versionId, text }],
+        ["a unit not in force", { status: "not_in_force" }],
+        ["no answer", undefined],
+    ])("keeps the quote for %s", async (_, data) => {
+        const result = await loadSourceText(apiReturning(data), regulation, "2026-10-01");
+        expect(result).toMatchObject({ text: "en az bir yıl", origin: "quote" });
+    });
+});

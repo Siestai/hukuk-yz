@@ -102,3 +102,37 @@ def test_the_chat_route_backend_needs_no_database_url(monkeypatch: pytest.Monkey
     assert ChatRouteSettings().chat_backend == "none"
     monkeypatch.setenv("CHAT_BACKEND", "fixture")
     assert ChatRouteSettings().chat_backend == "fixture"
+
+
+async def test_the_pool_settings_reach_the_app_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A grouped /kb/search holds 5 sessions at once (task 27c): the pool is set, not SQLAlchemy's
+    default, and `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` reach the engine the app opens."""
+    from fastapi import FastAPI
+
+    from app.db import DEFAULT_MAX_OVERFLOW, DEFAULT_POOL_SIZE
+    from app.main import lifespan
+    from app.settings import get_settings
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused@localhost/unused")
+    monkeypatch.delenv("DB_POOL_SIZE", raising=False)
+    monkeypatch.delenv("DB_MAX_OVERFLOW", raising=False)
+    assert (Settings().db_pool_size, Settings().db_max_overflow) == (10, 20)
+    assert (DEFAULT_POOL_SIZE, DEFAULT_MAX_OVERFLOW) == (10, 20)
+
+    monkeypatch.setenv("DB_POOL_SIZE", "7")
+    monkeypatch.setenv("DB_MAX_OVERFLOW", "3")
+    get_settings.cache_clear()
+    app = FastAPI()
+    try:
+        async with lifespan(app):
+            pool = app.state.engine.pool
+            assert (pool.size(), pool._max_overflow) == (7, 3)
+    finally:
+        get_settings.cache_clear()
+
+
+def test_a_pool_of_no_connection_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused")
+    monkeypatch.setenv("DB_POOL_SIZE", "0")
+    with pytest.raises(ValidationError, match="db_pool_size"):
+        Settings()

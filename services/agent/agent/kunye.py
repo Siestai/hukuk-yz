@@ -12,6 +12,7 @@ text: the reader reports it as a missing source instead (md. 25).
 """
 
 import re
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, NamedTuple
 
 from hukuk_models.document_kunye import KEY_PREFIX, document_kunye, slug, whole_unit
@@ -51,8 +52,38 @@ def admin_act_section(ref: str) -> AdminActSection | None:
 
 
 # The words before a regulation's name that `document_keys` drops (a capitalised first word of the
-# sentence: "Peki", "Sayın"); a name the keys do not find is looked up by the search.
+# sentence: "Peki", "Sayın"); the name may also start after a conjunction ("İş Kanunu ve Yıllık
+# Ücretli İzin Yönetmeliği"). A name the keys do not find is looked up by the search
+# (`document_match`). At most `MAX_DOCUMENT_KEYS` keys are tried, each one a read.
 LEADING_WORDS = 2
+MAX_DOCUMENT_KEYS = 8
+_CONJUNCTIONS = {"ve", "ile", "veya"}
+# Words that point back to a regulation named before ("Bu Yönetmelik", "Söz konusu Yönetmelik",
+# "Anılan Yönetmeliğin"): they name no document, and the words before them are not its name.
+_DEMONSTRATIVES = (
+    ("bu",),
+    ("şu",),
+    ("işbu",),
+    ("söz", "konusu"),
+    ("ilgili",),
+    ("anılan",),
+    ("aynı",),
+)
+# A word suffix of the name that is only the end of a longer document name ("İzin" of "Yıllık
+# Ücretli İzin") is too weak to resolve by: at least this many words.
+MIN_SUFFIX_WORDS = 2
+
+
+def after_demonstrative(words: Sequence[str]) -> tuple[str, ...]:
+    """The words of a name after its last demonstrative ("Bu", "Söz konusu", "İlgili", "Anılan",
+    "Aynı"): `("Peki", "Bu")` -> `()`, a name with none as it is."""
+    folded = [_fold(w) for w in words]
+    cut = 0
+    for i in range(len(folded)):
+        for phrase in _DEMONSTRATIVES:
+            if tuple(folded[i : i + len(phrase)]) == phrase:
+                cut = max(cut, i + len(phrase))
+    return tuple(words[cut:])
 
 
 class NamedDocument(NamedTuple):
@@ -74,33 +105,80 @@ _NAMED_DOCUMENT = re.compile(
 
 
 def named_document(ref: str) -> NamedDocument | None:
-    """The name and unit of a regulation künye written by its name; None for any other text."""
+    """The name and unit of a regulation künye written by its name; None for any other text, and
+    for a name that is only a demonstrative ("Bu Yönetmelik m.4": it names the context, not a
+    document)."""
     found = _NAMED_DOCUMENT.fullmatch(" ".join(ref.split()))
     if found is None:
         return None
-    return NamedDocument(tuple(found["name"].split()), found["head"], found["unit"])
+    words = after_demonstrative(found["name"].split())
+    return NamedDocument(words, found["head"], found["unit"]) if words else None
 
 
 def _teblig(head: str) -> bool:
     return _fold(head).startswith("tebli")
 
 
+def _heads(named: NamedDocument) -> tuple[str, tuple[str, str]]:
+    """The kind of the document and the two slugs its head word may have in a key."""
+    if _teblig(named.head):
+        return "teblig", ("tebligi", "teblig")
+    return "yonetmelik", ("yonetmeligi", "yonetmelik")
+
+
 def document_keys(named: NamedDocument) -> list[str]:
     """The keys of the knowledge base that the name may be (`hukuk_models.document_kunye`: kind
-    and file name), most words first: the name may stand after other words of the sentence
-    ("Peki Yıllık Ücretli İzin Yönetmeliği"), and its head word in any case ending may come from
-    "Yönetmelik" or "Yönetmeliği" ("Yönetmeliğin")."""
-    kind = "teblig" if _teblig(named.head) else "yonetmelik"
-    pair = ("tebligi", "teblig") if kind == "teblig" else ("yonetmeligi", "yonetmelik")
+    and file name), most words first, at most `MAX_DOCUMENT_KEYS`: the name may stand after
+    other words of the sentence ("Peki Yıllık Ücretli İzin Yönetmeliği": up to `LEADING_WORDS`
+    dropped) or after a conjunction ("İş Kanunu ve Yıllık Ücretli İzin Yönetmeliği", two words or
+    more after it), and its head word in any case ending may come from "Yönetmelik" or
+    "Yönetmeliği" ("Yönetmeliğin")."""
+    kind, pair = _heads(named)
     written = slug(named.head)
     heads = sorted(pair, key=lambda h: h != written)  # the head as written first
+    words = named.words
+    starts = set(range(min(len(words), LEADING_WORDS + 1)))
+    starts |= {
+        i + 1
+        for i, w in enumerate(words)
+        if _fold(w) in _CONJUNCTIONS and len(words) - i - 1 >= MIN_SUFFIX_WORDS
+    }
     keys: list[str] = []
-    for start in range(min(len(named.words), LEADING_WORDS + 1)):
-        name = slug(" ".join(named.words[start:]))
+    for start in sorted(starts):
+        name = slug(" ".join(words[start:]))
         for head in heads:
             if name and (key := f"{KEY_PREFIX[kind]}-{name}-{head}") not in keys:
                 keys.append(key)
-    return keys
+    return keys[:MAX_DOCUMENT_KEYS]
+
+
+def document_match(named: NamedDocument, keys: Sequence[str]) -> str | None:
+    """Of the document `keys` (a search's hits, in its order), the one the name means: the longest
+    word suffix of the name that is the key's name (the key without its prefix, up to its head
+    word: "yonetmelik-yillik-ucretli-izin-yonetmeligi-18-08-2021" has "yillik ucretli izin"), or,
+    of `MIN_SUFFIX_WORDS` or more, the end of it. "İş Kanunu ve Yıllık Ücretli İzin" finds
+    "yonetmelik-yillik-ucretli-izin-yonetmeligi". None when no key is of the name's kind or none
+    matches."""
+    kind, heads = _heads(named)
+    prefix = f"{KEY_PREFIX[kind]}-"
+    bodies: list[tuple[str, list[str]]] = []
+    for key in keys:
+        if not key.startswith(prefix):
+            continue
+        words = key.removeprefix(prefix).split("-")
+        at = next((i for i, w in enumerate(words) if w in heads), None)
+        if at:
+            bodies.append((key, words[:at]))
+    name = slug(" ".join(named.words)).split("-")
+    for size in range(len(name), 0, -1):
+        suffix = name[-size:]
+        if exact := next((k for k, body in bodies if body == suffix), None):
+            return exact
+        if size >= MIN_SUFFIX_WORDS and (
+            longer := next((k for k, body in bodies if body[-size:] == suffix), None)
+        ):
+            return longer
+    return None
 
 
 def mapped(ref: "SourceRef") -> bool:
@@ -207,7 +285,8 @@ _SECTION = re.compile(r"(?:(?P<prefix>\S+-)?)(?P<head>\d+\.\d+)(?:\.\d+)+")
 _TITLE_WORD = r"[A-ZÇĞİÖŞÜ][\wçğıöşüÇĞİÖŞÜâîû,'’-]*"
 _SMALL = r"(?:ve|ile|veya|ya|da|de|ilişkin|dair|hakkında|için|bu)"
 _REGULATION_IN_QUESTION = re.compile(
-    rf"(?P<name>{_TITLE_WORD}(?:\s+(?:{_SMALL}\s+)*{_TITLE_WORD})*)\s+(?P<head>{_REGULATION_HEAD})"
+    # The name starts a word: not a clause of a statute article before it ("25/II ve Yıllık ...").
+    rf"(?<![\w/])(?P<name>{_TITLE_WORD}(?:\s+(?:{_SMALL}\s+)*{_TITLE_WORD})*)\s+(?P<head>{_REGULATION_HEAD})"
     rf"(?:['’]\w+)?\s*,?\s*(?:(?:m\.|md\.|madde)\s*(?P<a1>\d{{1,3}})(?!\d)"
     rf"|(?P<a2>\d{{1,3}})\s*(?:['’]?(?:[ıiuü]?nc[ıiuü])|\.)?\s*madde)"
 )
@@ -221,7 +300,8 @@ def _regulation_ref(match: re.Match[str]) -> str:
         written = "Tebliği" if _fold(head).startswith(("tebliği", "tebligi")) else "Tebliğ"
     else:
         written = "Yönetmeliği" if _fold(head).startswith("yönetmeliği") else "Yönetmelik"
-    return f"{' '.join(match['name'].split())} {written} m.{match['a1'] or match['a2']}"
+    name = " ".join(after_demonstrative(match["name"].split()))
+    return f"{name} {written} m.{match['a1'] or match['a2']}"
 
 
 def _statute_ref(law: str, match: re.Match[str]) -> str:
@@ -275,7 +355,9 @@ def named_in_question(question: str) -> list["SourceRef"]:
             ref = f"{match['act']} m.{section}" if section else match["act"]
             found.append((match.start("act"), ref, "admin_act"))
     for match in _REGULATION_IN_QUESTION.finditer(question):
-        found.append((match.start(), _regulation_ref(match), "regulation"))
+        # "Bu Yönetmelik 4. madde" points back to the context: no document künye.
+        if after_demonstrative(match["name"].split()):
+            found.append((match.start(), _regulation_ref(match), "regulation"))
     refs: list[SourceRef] = []
     for _, ref, category in sorted(found):
         if all(r.ref != ref for r in refs):

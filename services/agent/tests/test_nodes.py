@@ -134,6 +134,22 @@ def test_a_parent_read_twice_counts_once() -> None:
     assert len(kept) == 3 and cut == []
 
 
+def test_the_parts_of_one_unit_count_as_one_source_against_the_cap() -> None:
+    key = "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+    parts = [src(f"{key} m.4/{n}", "regulation") for n in (1, 2, 3)]
+    statutes = [src("4857 m.17"), src("4857 m.18")]
+    must = [SourceRef(ref=f"{key} m.4", category="regulation")]
+
+    kept, cut = cap_sources([*parts, *statutes], must, set(), set(), cap=2)
+
+    # The unit (three parts) and one free statute: two sources.
+    assert refs(kept) == [*refs(parts), "4857 m.17"]
+    assert [(c.ref, t) for c, t in cut] == [("4857 m.18", 3)]
+    # A free unit is cut whole, never part of it.
+    kept, cut = cap_sources([*statutes, *parts], [], set(), set(), cap=2)
+    assert refs(kept) == ["4857 m.17", "4857 m.18"] and refs([c for c, _ in cut]) == refs(parts)
+
+
 def holdings(*results: str) -> dict:  # type: ignore[type-arg]
     quotes = [M18_1, M18_4, M18_1 + " ", M18_4 + " "]
     return {"rows": [row("statute:4857:m18", quotes[i], r) for i, r in enumerate(results)]}
