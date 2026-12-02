@@ -4,19 +4,25 @@ import uuid
 from datetime import date
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import ForeignKey, Index
+from sqlalchemy import Computed, ForeignKey, Index, text
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.common import (
     Base,
     ChunkKind,
+    ConfidenceBand,
     CourtLevel,
     DecisionDomain,
     License,
     SourceCategory,
     UuidPkMixin,
 )
+
+# What a chunk is readable by (task 27a): an approved parent, or an extraction that waits for its
+# review (then `band` is set). Mirrored by migration 0023.
+SEARCHABLE = "parent_kind IN ('decision', 'statute_article') OR band IS NOT NULL"
+SEARCHABLE_INDEX_WHERE = "searchable AND embedding IS NOT NULL"
 
 # Fixed here, not in settings: changing it needs a migration (task 02, scope item 8).
 EMBEDDING_DIM = 1024
@@ -31,13 +37,15 @@ class Chunk(UuidPkMixin, Base):
         Index("ix_chunk_version_id", "version_id"),
         Index("ix_chunk_tsv", "tsv", postgresql_using="gin"),
         Index("ix_chunk_source_id", "source_id"),
-        # Added in task 14 (migration 0014): the search orders by cosine distance (`<=>`).
+        # The search orders by cosine distance (`<=>`). Partial (task 27a, migration 0023): only
+        # what a search may return, so the vector query (which repeats the predicate) can use it.
         Index(
-            "ix_chunk_embedding",
+            "ix_chunk_embedding_searchable",
             "embedding",
             postgresql_using="hnsw",
             postgresql_ops={"embedding": "vector_cosine_ops"},
             postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_where=text(SEARCHABLE_INDEX_WHERE),
         ),
     )
 
@@ -73,6 +81,13 @@ class Chunk(UuidPkMixin, Base):
     valid_to: Mapped[date | None]
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
     embedding_model: Mapped[str | None]
+    # The band of the extraction when it is the one waiting for review of its record (newest,
+    # not rejected, not superseded: `app.searchable`), else null; null for an approved parent.
+    # Kept by `app.searchable.refresh_bands` on every write path; checked by
+    # `python -m app.loaders.chunks --check-searchable`.
+    band: Mapped[ConfidenceBand | None] = mapped_column(ConfidenceBand.pg_type("confidence_band"))
+    # Generated: whether a search may return the chunk at all (with a test band in the request).
+    searchable: Mapped[bool] = mapped_column(Computed(SEARCHABLE, persisted=True))
     # Maintained by trigger chunk_tsv_refresh (0002; weighted by 0021: ref and title A, header B,
     # body D).
     tsv: Mapped[str | None] = mapped_column(TSVECTOR)

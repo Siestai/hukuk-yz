@@ -6,6 +6,7 @@ Run it after `app.loaders.confidence` changes (task 10l). It reads each decision
 stored `fields` and `warnings` and writes only the `confidence` column, and only where the
 result differs, so a second run changes nothing. `review` rows, `fields` and the decisions
 already published are not touched: an approved record stays approved, with its band updated.
+The chunks of a changed source get the new band too (`chunk.band`, task 27a).
 It works in keyset batches of 500 and commits per batch; the rewrite is idempotent, so a rerun
 after a mid-run failure is safe. `--dry-run` never writes or commits. It prints the band
 transitions (`low->high: 28`) so the operator sees that nothing else moved.
@@ -21,14 +22,17 @@ from collections.abc import Sequence
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.chunk_index import decision_scope
 from app.db import make_engine, make_session_factory
 from app.loaders.confidence import confidence
+from app.models.chunk import Chunk
 from app.models.common import (
     PARSER_NAME,
     Extraction,
     Source,
     SourceCategory,
 )
+from app.searchable import refresh_bands
 from app.settings import get_settings
 
 BATCH = 500
@@ -43,7 +47,13 @@ async def rescore(
     while True:
         async with factory() as session:
             query = (
-                select(Extraction.id, Extraction.fields, Extraction.warnings, Extraction.confidence)
+                select(
+                    Extraction.id,
+                    Extraction.source_id,
+                    Extraction.fields,
+                    Extraction.warnings,
+                    Extraction.confidence,
+                )
                 .join(Source, Source.id == Extraction.source_id)
                 .where(
                     Extraction.parser_name == PARSER_NAME,
@@ -58,7 +68,8 @@ async def rescore(
             if not rows:
                 return transitions
             last = rows[-1][0]
-            for id_, fields, warnings, stored in rows:
+            changed: list[uuid.UUID] = []
+            for id_, source_id, fields, warnings, stored in rows:
                 fresh = confidence(fields, warnings)
                 if fresh == stored:
                     continue
@@ -67,7 +78,12 @@ async def rescore(
                     await session.execute(
                         update(Extraction).where(Extraction.id == id_).values(confidence=fresh)
                     )
+                    changed.append(source_id)
             if not dry_run:
+                # the chunks carry the band (task 27a); decision_scope() covers every decision
+                # source each batch: wasteful, fine at ~6k.
+                if changed:
+                    await refresh_bands(session, Chunk.source_id.in_(changed), decision_scope())
                 await session.commit()
 
 

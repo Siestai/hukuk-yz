@@ -8,7 +8,9 @@ not at all. A genelge section has no approval path yet, so it is always indexed 
 extraction. The review paths (`app.kb`) and the statute and genelge loaders call these inside
 their transaction; they write text and full-text search only. The
 embedding (a network call) is `embed_pending`, run by `python -m app.loaders.chunks`; a chunk
-whose embedding input and model are unchanged keeps its vector across a rebuild.
+whose embedding input and model are unchanged keeps its vector across a rebuild. Every sync also
+refreshes the review facts the search filters on (`chunk.band`, `chunk.searchable`; task 27a,
+`app.searchable`).
 """
 
 import uuid
@@ -399,6 +401,35 @@ async def admin_act_section_rows(session: AsyncSession, ref: str, section_no: st
     return rows
 
 
+@dataclass(frozen=True)
+class Scope:
+    """Which records a refresh of the review facts covers (`app.searchable.refresh_bands`): the
+    categories in `kinds`, narrowed to one decision source, one statute or one genelge when
+    given. Every chunk the refresh selects must be of these kinds."""
+
+    kinds: frozenset[SourceCategory] = frozenset(
+        {SourceCategory.decision, SourceCategory.statute, SourceCategory.admin_act}
+    )
+    source_id: uuid.UUID | None = None
+    statute: str | None = None
+    act_ref: str | None = None
+
+
+EVERYTHING = Scope()
+
+
+def decision_scope(source_id: uuid.UUID | None = None) -> Scope:
+    return Scope(frozenset({SourceCategory.decision}), source_id=source_id)
+
+
+def statute_scope(number: str | None = None) -> Scope:
+    return Scope(frozenset({SourceCategory.statute}), statute=number)
+
+
+def admin_act_scope(ref: str | None = None) -> Scope:
+    return Scope(frozenset({SourceCategory.admin_act}), act_ref=ref)
+
+
 def review_status(parent_kind: str) -> str:
     """The review status a result carries: "approved", or "analyzed" for a record that no
     reviewer has approved yet (its chunks are built from the extraction)."""
@@ -416,10 +447,23 @@ class SyncResult:
     unembedded: int = 0
 
 
-async def _replace(session: AsyncSession, existing_where: Any, rows: list[Row]) -> SyncResult:
+async def _replace(
+    session: AsyncSession, existing_where: Any, rows: list[Row], scope: Scope
+) -> SyncResult:
     """Make the stored chunks selected by `existing_where` equal `rows`: nothing is touched when
     they already are; otherwise they are deleted and written again, and a chunk keeps the vector
-    of an old one with the same embedding input and model (`text_hash`)."""
+    of an old one with the same embedding input and model (`text_hash`). Either way their review
+    facts (`chunk.band`) are refreshed for `scope` (task 27a): a review or a newer extraction
+    changes them without changing the text."""
+    # At call time: `app.searchable` reads the review queues of `app.kb`, which imports this.
+    from app.searchable import refresh_bands
+
+    result = await _write(session, existing_where, rows)
+    await refresh_bands(session, existing_where, scope)
+    return result
+
+
+async def _write(session: AsyncSession, existing_where: Any, rows: list[Row]) -> SyncResult:
     stored = (await session.execute(select(Chunk).where(existing_where))).scalars().all()
     columns = [f.name for f in fields(Row)]
     if {astuple(r) for r in rows} == {tuple(getattr(c, f) for f in columns) for c in stored}:
@@ -444,7 +488,10 @@ async def _replace(session: AsyncSession, existing_where: Any, rows: list[Row]) 
 async def sync_decision(session: AsyncSession, source_id: uuid.UUID) -> SyncResult:
     """Rebuild the chunks of a decision source; the caller commits."""
     return await _replace(
-        session, Chunk.source_id == source_id, await decision_rows(session, source_id)
+        session,
+        Chunk.source_id == source_id,
+        await decision_rows(session, source_id),
+        decision_scope(source_id),
     )
 
 
@@ -479,7 +526,12 @@ async def sync_statute_article(session: AsyncSession, number: str, article_no: s
         (Chunk.parent_kind == EXTRACTION) & Chunk.parent_id.in_(ids),
         (Chunk.parent_kind == STATUTE_ARTICLE) & Chunk.parent_id.in_(article_ids),
     )
-    return await _replace(session, where, await statute_article_rows(session, number, article_no))
+    return await _replace(
+        session,
+        where,
+        await statute_article_rows(session, number, article_no),
+        statute_scope(number),
+    )
 
 
 async def sync_admin_act_section(session: AsyncSession, ref: str, section_no: str) -> SyncResult:
@@ -494,7 +546,9 @@ async def sync_admin_act_section(session: AsyncSession, ref: str, section_no: st
         .all()
     )
     where = (Chunk.parent_kind == EXTRACTION) & Chunk.parent_id.in_(ids)
-    return await _replace(session, where, await admin_act_section_rows(session, ref, section_no))
+    return await _replace(
+        session, where, await admin_act_section_rows(session, ref, section_no), admin_act_scope(ref)
+    )
 
 
 async def sync_extraction(session: AsyncSession, extraction_id: uuid.UUID) -> None:

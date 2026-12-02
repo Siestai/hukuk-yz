@@ -1,12 +1,14 @@
 """The indexing command (task 14): `app.loaders.chunks.build`. Needs DATABASE_URL (CI sets it)."""
 
+import asyncio
 import json
 
-from sqlalchemy import func, select
+import pytest
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.loaders import statutes as statute_loader
-from app.loaders.chunks import build
+from app.loaders.chunks import build, main
 from app.loaders.statutes_report import StatuteCounts
 from app.models.chunk import Chunk
 from tests.conftest import STATUTES_FIXTURE, FakeEmbedder
@@ -72,3 +74,26 @@ async def test_genelge_sections_are_built_with_the_rest_and_on_their_own(
     assert everything.chunks[("admin_act", "analyzed", "body")] == 4
     assert everything.embedded_chunks == await count(kb_factory)
     assert (second.records, second.unchanged, second.embedded_chunks) == (5, 5, 0)
+
+
+async def test_check_searchable_exits_1_on_a_mismatch_and_fix_repairs_it(
+    kb_factory: Factory, capsys: pytest.CaptureFixture[str]
+) -> None:
+    await load_decision(kb_factory)
+    await build(kb_factory, None, categories=("decision",))
+    assert await asyncio.to_thread(main, ["--check-searchable"]) == 0
+    async with kb_factory() as session:
+        await session.execute(update(Chunk).values(band=None))
+        await session.commit()
+    capsys.readouterr()
+    assert await asyncio.to_thread(main, ["--check-searchable"]) == 1
+    out = capsys.readouterr().out
+    assert "chunks differ from the reference" in out and "decision" in out
+    assert await asyncio.to_thread(main, ["--check-searchable", "--fix"]) == 0
+    assert "fixed:" in capsys.readouterr().out
+    assert await asyncio.to_thread(main, ["--check-searchable"]) == 0
+
+
+def test_fix_needs_check_searchable() -> None:
+    with pytest.raises(SystemExit):
+        main(["--fix"])

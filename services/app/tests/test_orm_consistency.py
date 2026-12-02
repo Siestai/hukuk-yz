@@ -6,6 +6,7 @@ from types import ModuleType
 
 from sqlalchemy import CheckConstraint
 
+from app.models.chunk import SEARCHABLE, SEARCHABLE_INDEX_WHERE
 from app.models.common import ENUM_TYPES, VALID_RANGE, Base
 from app.models.user import USER_ROLE_TYPE, UserRole
 
@@ -22,6 +23,7 @@ GORUS_MIGRATION = VERSIONS / "0011_document_type_gorus.py"
 REVIEW_MIGRATION = VERSIONS / "0012_file_review.py"
 CHUNK_MIGRATION = VERSIONS / "0014_chunk_search_index.py"
 DOMAIN_MIGRATION = VERSIONS / "0022_decision_domain.py"
+SEARCHABLE_MIGRATION = VERSIONS / "0023_chunk_searchable.py"
 # Tables created by later migrations (0004: decision_verification; 0005: users and sessions;
 # 0007: login_attempt).
 LATER_TABLES = {
@@ -61,6 +63,8 @@ def test_enum_labels_match_migration() -> None:
         "review_status": _load_migration(REVIEW_MIGRATION).REVIEW_STATUS,
         # 0022 created decision_domain (task 25b).
         "decision_domain": _load_migration(DOMAIN_MIGRATION).LABELS,
+        # 0023 created confidence_band (task 27a).
+        "confidence_band": _load_migration(SEARCHABLE_MIGRATION).BANDS,
     }
     assert orm == expected
     assert _load_migration(REOPEN_MIGRATION).OLD_LABELS == migration.ENUMS["review_decision"]
@@ -278,11 +282,28 @@ def test_chunk_search_columns_and_indexes_are_in_orm_and_migration() -> None:
         assert table.columns[name].nullable, name
     indexes = {str(i.name): i for i in table.indexes}
     assert indexes["ix_chunk_source_id"].columns.keys() == ["source_id"]
-    embedding = indexes["ix_chunk_embedding"]
-    assert embedding.dialect_options["postgresql"]["using"] == "hnsw"
-    assert embedding.dialect_options["postgresql"]["ops"] == {"embedding": "vector_cosine_ops"}
     assert "ix_chunk_source_id" in source and "ix_chunk_embedding" in source
     assert "hnsw (embedding vector_cosine_ops)" in source
+
+
+def test_chunk_review_columns_and_partial_index_are_in_orm_and_migration() -> None:
+    migration = _load_migration(SEARCHABLE_MIGRATION)
+    source = SEARCHABLE_MIGRATION.read_text()
+    assert (migration.revision, migration.down_revision) == ("0023", "0022")
+    table = Base.metadata.tables["chunk"]
+    assert table.columns["band"].nullable
+    computed = table.columns["searchable"].computed
+    assert computed is not None and computed.persisted
+    assert str(computed.sqltext) == SEARCHABLE == migration.SEARCHABLE
+    indexes = {str(i.name): i for i in table.indexes}
+    assert "ix_chunk_embedding" not in indexes
+    embedding = indexes["ix_chunk_embedding_searchable"]
+    options = embedding.dialect_options["postgresql"]
+    assert options["using"] == "hnsw"
+    assert options["ops"] == {"embedding": "vector_cosine_ops"}
+    assert options["with"] == {"m": 16, "ef_construction": 64}
+    assert str(options["where"]) == SEARCHABLE_INDEX_WHERE == migration.INDEX_WHERE
+    assert "WITH (m = 16, ef_construction = 64)" in source
 
 
 def test_chat_tables_columns_and_checks_match_migration() -> None:

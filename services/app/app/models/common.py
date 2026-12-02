@@ -155,6 +155,15 @@ class Verification(PgEnum):
     not_in_source = "not_in_source"
 
 
+class ConfidenceBand(PgEnum):
+    """The confidence band the loader gave an extraction (`extraction.confidence['band']`), as a
+    chunk of it carries it (task 27a)."""
+
+    high = "high"
+    medium = "medium"
+    low = "low"
+
+
 class DecisionDomain(PgEnum):
     """Field of law of a decision (task 25b; rule in `app.decision_domain`)."""
 
@@ -253,6 +262,7 @@ ENUM_TYPES: dict[str, type[PgEnum]] = {
     "scan_status": ScanStatus,
     "review_status": ReviewStatus,
     "decision_domain": DecisionDomain,
+    "confidence_band": ConfidenceBand,
 }
 
 

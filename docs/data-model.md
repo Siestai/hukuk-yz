@@ -242,7 +242,7 @@ Kayıt başına tek embedding yetmez: uzun kararlarda birden fazla konu tek vekt
 | id | |
 | source_id | FK `source` (CASCADE); her chunk kaynağına bağlı, arama `source.status` ile süzer |
 | category | A..H; sonuçlar kategori etiketli döner (md. 28) |
-| parent_kind, parent_id | ebeveyn kayıt (`decision`, `statute_article`, `admin_act`...) veya henüz onaylanmamış kayıt için `extraction`. İnceleme durumu saklanmaz, `parent_kind`'dan çıkar: `decision` / `statute_article` onaylı, `extraction` analiz edilmiş |
+| parent_kind, parent_id | ebeveyn kayıt (`decision`, `statute_article`, `admin_act`...) veya henüz onaylanmamış kayıt için `extraction`. Sonucun inceleme durumu `parent_kind`'dan çıkar: `decision` / `statute_article` onaylı, `extraction` analiz edilmiş; okunabilirlik `band` / `searchable`'da |
 | version_id | sürümlü kayıtlarda ilgili `*_version`; `as_of` filtresi chunk düzeyinde çalışır |
 | valid_from, valid_to | mevzuat sürümünün geçerlilik aralığı (`as_of` filtresi) |
 | court_level, doc_date | kararlarda mahkeme seviyesi ve karar tarihi (`court_level`, `as_of`, `date_from`/`date_to` filtreleri) |
@@ -255,8 +255,10 @@ Kayıt başına tek embedding yetmez: uzun kararlarda birden fazla konu tek vekt
 | text_hash | header + text'in sha256'sı (gömme girdisi); değişmeyen chunk yeniden gömülmez |
 | embedding (vector), embedding_model | model değişince yalnızca bu tablo yeniden üretilir |
 | tsv (tsvector) | |
+| band | `confidence_band` enum (`high` / `medium` / `low`), Görev 27a: chunk'ın extraction'ı incelemeyi bekleyen kayıtsa (kararın en yeni extraction'ı; madde için en yeni, yayında ve reddedilmiş olmayan; genelge bölümü için en yeni yüklemenin en yeni, `low` olmayan ve reddedilmemiş extraction'ı) onun bandı, değilse null; onaylı ebeveynde null. Her yazma yolu (`chunk_index` senkronları, karar / genelge / rescore yükleyicileri) aynı işlemde `app.searchable.refresh_bands` ile günceller; `python -m app.loaders.chunks --check-searchable [--fix]` referans mantıkla karşılaştırır |
+| searchable | üretilmiş (`GENERATED ... STORED`): `parent_kind IN ('decision', 'statute_article') OR band IS NOT NULL`. Arama filtresi: `searchable AND (band IS NULL OR band = ANY(:test_bantları))` |
 
-**İndeksler:** `ix_chunk_embedding` HNSW (`vector_cosine_ops`, `m = 16`, `ef_construction = 64`; arama `<=>` ile sıralar), `ix_chunk_tsv` GIN, `ix_chunk_source_id`, `ix_chunk_version_id`. `chunk` yeniden üretilebilir bir indekstir, doğruluk kaynağı değildir (migration 0014 tabloyu boşaltıp sütunları ekler).
+**İndeksler:** `ix_chunk_embedding_searchable` kısmi HNSW (`vector_cosine_ops`, `m = 16`, `ef_construction = 64`, `WHERE searchable AND embedding IS NOT NULL`; Görev 27a, migration 0023 tüm tablo üzerindeki `ix_chunk_embedding`'in yerine). Vektör sorgusu bu koşulu tekrarlar ve en yakın N'yi yalnız uzaklığa göre seçip `(uzaklık, id)` ile dışarıda sıralar; böylece planlayıcı kararlarda indeksi kullanır, küçük türlerde (kanun, genelge) kesin taramayı seçer. `ix_chunk_tsv` GIN, `ix_chunk_source_id`, `ix_chunk_version_id`. `chunk` yeniden üretilebilir bir indekstir, doğruluk kaynağı değildir (migration 0014 tabloyu boşaltıp sütunları ekler).
 
 **Bölme kuralları:**
 

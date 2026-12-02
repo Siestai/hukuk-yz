@@ -2,6 +2,7 @@
 embed the chunks.
 
     python -m app.loaders.chunks [--category decision|statute|admin_act] [--dry-run] [--limit N]
+    python -m app.loaders.chunks --check-searchable [--fix]
 
 Per record (a decision source, a statute article, a genelge section) the chunks are rebuilt as
 `app.chunk_index` says; then the chunks without a vector of the current model are embedded
@@ -12,7 +13,12 @@ review paths and the statute and genelge loaders refresh a record's chunks thems
 this command is for the first build, for the embedding of what they leave pending, for the
 decisions (their loader does not index) and for a change of model or of the chunking rules.
 
-Exit code 0 when done, 1 when some record or batch failed, 2 when the key is missing.
+`--check-searchable` (task 27a) builds nothing: it compares the review facts stored on every
+chunk (`chunk.band`, from which `chunk.searchable` follows) with the reference logic of
+`app.searchable` and prints the chunks that differ by category; `--fix` rewrites them.
+
+Exit code 0 when done, 1 when some record or batch failed (or the check found a difference and
+`--fix` was not given), 2 when the key is missing.
 """
 
 import argparse
@@ -47,6 +53,7 @@ from app.models.common import (
     Source,
     SourceCategory,
 )
+from app.searchable import check
 from app.settings import get_settings
 from hukuk_ingest.index.chunking import embedding_input, estimate_tokens
 
@@ -226,11 +233,33 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--category", choices=CATEGORIES, help="default: all")
     parser.add_argument("--dry-run", action="store_true", help="count and estimate, write nothing")
     parser.add_argument("--limit", type=int, help="stop after this many records")
+    parser.add_argument(
+        "--check-searchable",
+        action="store_true",
+        help="compare the stored review facts of every chunk with the reference; build nothing",
+    )
+    parser.add_argument(
+        "--fix", action="store_true", help="with --check-searchable: rewrite what differs"
+    )
     return parser
+
+
+async def check_searchable(factory: async_sessionmaker[AsyncSession], *, fix: bool) -> int:
+    async with factory() as session:
+        report = await check(session, fix=fix)
+        await session.commit()
+    print("\n".join(report.lines()))
+    return 1 if report.total and not fix else 0
 
 
 async def _run(args: argparse.Namespace) -> int:
     settings = get_settings()
+    if args.check_searchable:
+        engine = make_engine(settings.database_url)
+        try:
+            return await check_searchable(make_session_factory(engine), fix=args.fix)
+        finally:
+            await engine.dispose()
     embedder = None if args.dry_run else make_embedder(settings)
     if embedder is None and not args.dry_run:
         print("OPENAI_API_KEY is not set: nothing to embed with (use --dry-run to count)")
@@ -252,7 +281,11 @@ async def _run(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return asyncio.run(_run(_parser().parse_args(argv)))
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.fix and not args.check_searchable:
+        parser.error("--fix goes with --check-searchable")
+    return asyncio.run(_run(args))
 
 
 if __name__ == "__main__":
