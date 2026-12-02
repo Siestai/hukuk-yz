@@ -2309,7 +2309,7 @@ export interface components {
         /**
          * ReadSources
          * @description "Okunanlar", written by the harness from its trace, never by the model. The counts are
-         *     those of the distinct sources in `items`.
+         *     those of the distinct sources in `items`; the parts of one document unit count once.
          */
         ReadSources: {
             /** Admin Acts */
