@@ -3,10 +3,10 @@ reference logic they are kept equal to.
 
 A chunk is readable when its parent is approved (`decision`, `statute_article`), or when it is a
 chunk of the extraction that waits for its review in one of the request's test bands: the newest
-extraction of its decision source, or of its statute article or genelge section, and not
-rejected (`unreviewed_reference`, the search filter before task 27a). That reference needs three
-sub-queries per search, and the planner cannot use the HNSW index under them, so its result is
-stored instead:
+extraction of its decision source, or of its statute article, genelge section or document
+unit (task 27b), and not rejected (`unreviewed_reference`, the search filter before task 27a).
+That reference needs sub-queries per search, and the planner cannot use the HNSW index under
+them, so its result is stored instead:
 
 - `chunk.band`: the extraction's band when the extraction is one the reference counts as waiting
   (in any band), else null; null for an approved parent;
@@ -29,10 +29,17 @@ from sqlalchemy import ColumnElement, Select, Text, and_, cast, func, or_, selec
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_acts import readable_section_ids
-from app.chunk_index import EVERYTHING, EXTRACTION, Scope
+from app.chunk_index import DOCUMENT_CATEGORIES, EVERYTHING, EXTRACTION, Scope
+from app.documents import readable_unit_ids
 from app.kb import newest_extractions, statute_queue
 from app.models.chunk import Chunk
-from app.models.common import ADMIN_ACT_PARSER_NAME, ConfidenceBand, Extraction, SourceCategory
+from app.models.common import (
+    ADMIN_ACT_PARSER_NAME,
+    DOCUMENT_PARSER_NAME,
+    ConfidenceBand,
+    Extraction,
+    SourceCategory,
+)
 
 # Every band a stored `band` can hold; the reference with all of them finds every waiting chunk.
 ALL_BANDS: tuple[str, ...] = tuple(b.value for b in ConfidenceBand)
@@ -42,7 +49,8 @@ def _waiting(bands: Collection[str], scope: Scope = EVERYTHING) -> list[Select[A
     """Ids of the extractions that wait for their review in one of `bands`: the newest decision
     extraction of its source; the newest extraction of a statute article that is neither live
     nor rejected; a readable genelge section (`readable_section_ids`: newest load, newest of the
-    section, never `low`, not rejected). The index is not trusted for this: a loader may write
+    section, never `low`, not rejected); a readable unit of a yönetmelik, tebliğ or genel yazı
+    (`readable_unit_ids`, the same rule). The index is not trusted for this: a loader may write
     a newer extraction without touching the chunks of the one before. (A rejected decision is
     out by its source status, which the search joins; its reject review stays after a reopen,
     so it does not count here.)"""
@@ -58,6 +66,8 @@ def _waiting(bands: Collection[str], scope: Scope = EVERYTHING) -> list[Select[A
         parts.append(select(articles.c.id).where(articles.c.band.in_(wanted)))
     if SourceCategory.admin_act in scope.kinds:
         parts.append(readable_section_ids(wanted, scope.act_ref))
+    if DOCUMENT_CATEGORIES & scope.kinds:
+        parts.append(readable_unit_ids(wanted, scope.doc_key))
     return parts
 
 
@@ -160,6 +170,15 @@ async def check(session: AsyncSession, *, fix: bool = False) -> CheckReport:
     if fix and report.total:
         report.fixed = await refresh_bands(session, Chunk.id.is_not(None))
     return report
+
+
+def document_scope_where(key: str) -> ColumnElement[bool]:
+    """The chunks of every extraction of a document (all its units and loads)."""
+    ids = select(Extraction.id).where(
+        Extraction.parser_name == DOCUMENT_PARSER_NAME,
+        Extraction.fields["doc_key"].as_string() == key,
+    )
+    return and_(Chunk.parent_kind == EXTRACTION, Chunk.parent_id.in_(ids))
 
 
 def section_scope_where(ref: str) -> ColumnElement[bool]:

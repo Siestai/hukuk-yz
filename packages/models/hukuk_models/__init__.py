@@ -599,7 +599,11 @@ KbCategory = Literal[
     "collective_agreement",
     "doctrine",
     "calc",
+    "regulation",
+    "general_letter",
 ]
+# Whether a whole document is in force (task 27b): only from an explicit statement in the file.
+LegalStatus = Literal["yururlukte", "mulga", "bilinmiyor"]
 KbCourtLevel = Literal["aym", "ibk", "hgk_iddk", "daire", "bam_bim", "ilk_derece", "international"]
 KbDomain = Literal["sosyal_guvenlik", "is_hukuku", "karma", "bilinmiyor"]
 VerificationStatus = Literal[
@@ -637,6 +641,11 @@ class KbSearchResult(BaseModel):
     domain: KbDomain | None = None
     valid_from: date | None = None
     valid_to: date | None = None
+    # Task 27b: the source's document legal status; and for a unit of a yönetmelik, tebliğ, genel
+    # yazı or genelge not yet approved, the sha256 of its file and the unit ("m.4", "b.2").
+    legal_status: LegalStatus = "bilinmiyor"
+    file_sha256: str | None = None
+    unit: str | None = None
     score: float
     matches: list[KbSearchMatch]
 
@@ -688,6 +697,7 @@ class AdminActSectionAsOf(BaseModel):
     section_no: str | None = None
     citation: str | None = None  # "2020/8 m.2.6.2.5"
     title: str | None = None
+    legal_status: LegalStatus | None = None  # of the genelge as a whole (task 27b)
     version: AdminActSectionVersionOut | None = None
     gap: AdminActSectionGapOut | None = None
     children: list[str] | None = None  # the sections under this heading
@@ -720,4 +730,59 @@ class AdminActSections(BaseModel):
 
     ref: str
     title: str
+    legal_status: LegalStatus = "bilinmiyor"
     sections: list[AdminActSectionItem]
+
+
+# --- yönetmelik, tebliğ, genel yazı units (task 27b) ----------------------------------------------
+
+DocumentKind = Literal["yonetmelik", "teblig", "genel_yazi"]
+
+
+class DocumentUnitAsOf(BaseModel):
+    """A unit of a yönetmelik, tebliğ or genel yazı for a date. `found` carries the text;
+    `not_in_force` is a date before the document's own (its `doc_date`; a document without one is
+    never before a date); `unknown_unit` (`reason` `not_published`) is a unit that is not
+    readable: not in the newest load, its band not readable, `low`, or rejected."""
+
+    status: Literal["found", "not_in_force", "unknown_unit"]
+    reason: Literal["not_published"] | None = None
+    key: str | None = None  # "yonetmelik-yillik-ucretli-izin-yonetmeligi"
+    unit: str | None = None  # "m.4", "b.2", "1.1", "m.4/2"
+    citation: str | None = None  # "<key> <unit>": the künye
+    label: str | None = None  # "Yıllık Ücretli İzin Yönetmeliği m.4"
+    title: str | None = None
+    kind: DocumentKind | None = None
+    category: Literal["regulation", "general_letter"] | None = None
+    legal_status: LegalStatus | None = None
+    doc_date: date | None = None  # RG date of a regulation, the date of a letter
+    heading: str | None = None
+    text: str | None = None
+    review_status: Literal["approved", "analyzed"] | None = None
+    band: Band | None = None
+    warnings: list[str] | None = None
+    file_sha256: str | None = None
+    source_id: uuid.UUID | None = None
+    extraction_id: uuid.UUID | None = None
+
+
+class DocumentUnitItem(BaseModel):
+    unit: str
+    heading: str
+    citation: str
+    label: str
+    review_status: Literal["approved", "analyzed"]
+    band: Band
+    extraction_id: uuid.UUID
+
+
+class DocumentUnits(BaseModel):
+    """The readable units of a document in order: what a künye without a unit resolves to."""
+
+    key: str
+    title: str
+    kind: DocumentKind
+    category: Literal["regulation", "general_letter"]
+    legal_status: LegalStatus
+    doc_date: date | None = None
+    units: list[DocumentUnitItem]

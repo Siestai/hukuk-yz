@@ -79,6 +79,22 @@
             ],
             "title": "Latest Snapshot Date"
           },
+          "legal_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yururlukte",
+                  "mulga",
+                  "bilinmiyor"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Status"
+          },
           "reason": {
             "anyOf": [
               {
@@ -370,6 +386,16 @@
       "AdminActSections": {
         "description": "The readable sections of a genelge in document order: what a künye without a section\n(\"2020/8\") resolves to.",
         "properties": {
+          "legal_status": {
+            "default": "bilinmiyor",
+            "enum": [
+              "yururlukte",
+              "mulga",
+              "bilinmiyor"
+            ],
+            "title": "Legal Status",
+            "type": "string"
+          },
           "ref": {
             "title": "Ref",
             "type": "string"
@@ -1696,6 +1722,374 @@
           }
         },
         "title": "DecisionEdits",
+        "type": "object"
+      },
+      "DocumentUnitAsOf": {
+        "description": "A unit of a yönetmelik, tebliğ or genel yazı for a date. `found` carries the text;\n`not_in_force` is a date before the document's own (its `doc_date`; a document without one is\nnever before a date); `unknown_unit` (`reason` `not_published`) is a unit that is not\nreadable: not in the newest load, its band not readable, `low`, or rejected.",
+        "properties": {
+          "band": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Band"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "regulation",
+                  "general_letter"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "citation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation"
+          },
+          "doc_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Date"
+          },
+          "extraction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Id"
+          },
+          "file_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Sha256"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yonetmelik",
+                  "teblig",
+                  "genel_yazi"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "legal_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yururlukte",
+                  "mulga",
+                  "bilinmiyor"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "const": "not_published",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "review_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "approved",
+                  "analyzed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Status"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "status": {
+            "enum": [
+              "found",
+              "not_in_force",
+              "unknown_unit"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "DocumentUnitAsOf",
+        "type": "object"
+      },
+      "DocumentUnitItem": {
+        "properties": {
+          "band": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
+          "citation": {
+            "title": "Citation",
+            "type": "string"
+          },
+          "extraction_id": {
+            "format": "uuid",
+            "title": "Extraction Id",
+            "type": "string"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "review_status": {
+            "enum": [
+              "approved",
+              "analyzed"
+            ],
+            "title": "Review Status",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "heading",
+          "citation",
+          "label",
+          "review_status",
+          "band",
+          "extraction_id"
+        ],
+        "title": "DocumentUnitItem",
+        "type": "object"
+      },
+      "DocumentUnits": {
+        "description": "The readable units of a document in order: what a künye without a unit resolves to.",
+        "properties": {
+          "category": {
+            "enum": [
+              "regulation",
+              "general_letter"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "doc_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Date"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "yonetmelik",
+              "teblig",
+              "genel_yazi"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "legal_status": {
+            "enum": [
+              "yururlukte",
+              "mulga",
+              "bilinmiyor"
+            ],
+            "title": "Legal Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentUnitItem"
+            },
+            "title": "Units",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "kind",
+          "category",
+          "legal_status",
+          "units"
+        ],
+        "title": "DocumentUnits",
         "type": "object"
       },
       "DoneEvent": {
@@ -3841,7 +4235,9 @@
               "admin_act",
               "collective_agreement",
               "doctrine",
-              "calc"
+              "calc",
+              "regulation",
+              "general_letter"
             ],
             "title": "Category",
             "type": "string"
@@ -3862,6 +4258,27 @@
               }
             ],
             "title": "Domain"
+          },
+          "file_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Sha256"
+          },
+          "legal_status": {
+            "default": "bilinmiyor",
+            "enum": [
+              "yururlukte",
+              "mulga",
+              "bilinmiyor"
+            ],
+            "title": "Legal Status",
+            "type": "string"
           },
           "matches": {
             "items": {
@@ -3906,6 +4323,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
           },
           "valid_from": {
             "anyOf": [
@@ -7499,6 +7927,268 @@
         ]
       }
     },
+    "/documents/{key}/units": {
+      "get": {
+        "operationId": "list_units_documents__key__units_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUnits"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List Units",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/documents/{key}/units/{unit}": {
+      "get": {
+        "operationId": "get_unit_documents__key__units__unit__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unit",
+            "required": true,
+            "schema": {
+              "title": "Unit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": true,
+            "schema": {
+              "title": "As Of",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUnitAsOf"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Unit",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/files": {
       "get": {
         "description": "The newest version of every document, newest upload first.",
@@ -10113,7 +10803,9 @@
                       "admin_act",
                       "collective_agreement",
                       "doctrine",
-                      "calc"
+                      "calc",
+                      "regulation",
+                      "general_letter"
                     ],
                     "type": "string"
                   },

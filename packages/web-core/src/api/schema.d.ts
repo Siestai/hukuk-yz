@@ -193,6 +193,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/documents/{key}/units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Units */
+        get: operations["list_units_documents__key__units_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{key}/units/{unit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Unit */
+        get: operations["get_unit_documents__key__units__unit__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/files": {
         parameters: {
             query?: never;
@@ -720,6 +754,8 @@ export interface components {
             gap?: components["schemas"]["AdminActSectionGapOut"] | null;
             /** Latest Snapshot Date */
             latest_snapshot_date?: string | null;
+            /** Legal Status */
+            legal_status?: ("yururlukte" | "mulga" | "bilinmiyor") | null;
             /** Reason */
             reason?: ("repealed" | "not_published") | null;
             /** Ref */
@@ -814,6 +850,12 @@ export interface components {
          *     ("2020/8") resolves to.
          */
         AdminActSections: {
+            /**
+             * Legal Status
+             * @default bilinmiyor
+             * @enum {string}
+             */
+            legal_status: "yururlukte" | "mulga" | "bilinmiyor";
             /** Ref */
             ref: string;
             /** Sections */
@@ -1264,6 +1306,111 @@ export interface components {
             source_chamber?: string | null;
             /** Text Completeness */
             text_completeness?: ("full" | "excerpt" | "summary_only") | null;
+        };
+        /**
+         * DocumentUnitAsOf
+         * @description A unit of a yönetmelik, tebliğ or genel yazı for a date. `found` carries the text;
+         *     `not_in_force` is a date before the document's own (its `doc_date`; a document without one is
+         *     never before a date); `unknown_unit` (`reason` `not_published`) is a unit that is not
+         *     readable: not in the newest load, its band not readable, `low`, or rejected.
+         */
+        DocumentUnitAsOf: {
+            /** Band */
+            band?: ("high" | "medium" | "low") | null;
+            /** Category */
+            category?: ("regulation" | "general_letter") | null;
+            /** Citation */
+            citation?: string | null;
+            /** Doc Date */
+            doc_date?: string | null;
+            /** Extraction Id */
+            extraction_id?: string | null;
+            /** File Sha256 */
+            file_sha256?: string | null;
+            /** Heading */
+            heading?: string | null;
+            /** Key */
+            key?: string | null;
+            /** Kind */
+            kind?: ("yonetmelik" | "teblig" | "genel_yazi") | null;
+            /** Label */
+            label?: string | null;
+            /** Legal Status */
+            legal_status?: ("yururlukte" | "mulga" | "bilinmiyor") | null;
+            /** Reason */
+            reason?: "not_published" | null;
+            /** Review Status */
+            review_status?: ("approved" | "analyzed") | null;
+            /** Source Id */
+            source_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "found" | "not_in_force" | "unknown_unit";
+            /** Text */
+            text?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Warnings */
+            warnings?: string[] | null;
+        };
+        /** DocumentUnitItem */
+        DocumentUnitItem: {
+            /**
+             * Band
+             * @enum {string}
+             */
+            band: "high" | "medium" | "low";
+            /** Citation */
+            citation: string;
+            /**
+             * Extraction Id
+             * Format: uuid
+             */
+            extraction_id: string;
+            /** Heading */
+            heading: string;
+            /** Label */
+            label: string;
+            /**
+             * Review Status
+             * @enum {string}
+             */
+            review_status: "approved" | "analyzed";
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * DocumentUnits
+         * @description The readable units of a document in order: what a künye without a unit resolves to.
+         */
+        DocumentUnits: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "regulation" | "general_letter";
+            /** Doc Date */
+            doc_date?: string | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "yonetmelik" | "teblig" | "genel_yazi";
+            /**
+             * Legal Status
+             * @enum {string}
+             */
+            legal_status: "yururlukte" | "mulga" | "bilinmiyor";
+            /** Title */
+            title: string;
+            /** Units */
+            units: components["schemas"]["DocumentUnitItem"][];
         };
         /**
          * DoneEvent
@@ -2001,9 +2148,17 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "statute" | "treaty" | "decision" | "admin_act" | "collective_agreement" | "doctrine" | "calc";
+            category: "statute" | "treaty" | "decision" | "admin_act" | "collective_agreement" | "doctrine" | "calc" | "regulation" | "general_letter";
             /** Domain */
             domain?: ("sosyal_guvenlik" | "is_hukuku" | "karma" | "bilinmiyor") | null;
+            /** File Sha256 */
+            file_sha256?: string | null;
+            /**
+             * Legal Status
+             * @default bilinmiyor
+             * @enum {string}
+             */
+            legal_status: "yururlukte" | "mulga" | "bilinmiyor";
             /** Matches */
             matches: components["schemas"]["KbSearchMatch"][];
             /**
@@ -2027,6 +2182,8 @@ export interface components {
             source_id: string;
             /** Title */
             title: string;
+            /** Unit */
+            unit?: string | null;
             /** Valid From */
             valid_from?: string | null;
             /** Valid To */
@@ -4018,6 +4175,215 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Feedback"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_units_documents__key__units_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUnits"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_unit_documents__key__units__unit__get: {
+        parameters: {
+            query: {
+                as_of: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+                unit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUnitAsOf"];
                 };
             };
             /** @description Unauthorized */
@@ -6172,7 +6538,7 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
-                category?: ("statute" | "treaty" | "decision" | "admin_act" | "collective_agreement" | "doctrine" | "calc")[] | null;
+                category?: ("statute" | "treaty" | "decision" | "admin_act" | "collective_agreement" | "doctrine" | "calc" | "regulation" | "general_letter")[] | null;
                 as_of?: string | null;
                 court_level?: ("aym" | "ibk" | "hgk_iddk" | "daire" | "bam_bim" | "ilk_derece" | "international") | null;
                 date_from?: string | null;

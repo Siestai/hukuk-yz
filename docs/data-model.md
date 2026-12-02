@@ -21,7 +21,9 @@ Durum: v0.3, 2026-10-02 (v0.2: `decision` için `source_chamber`, `bam_region`; 
 | A | Mevzuat | `statute`, `statute_article`, `statute_article_version` | 4857, 5510, yönetmelikler |
 | B | Uluslararası / ILO | `treaty`, `treaty_article_version` | ILO 158, AİHS |
 | C | Yargı kararları | `decision` | Yargıtay 9. HD, HGK, AYM, BAM, Danıştay |
-| D | İdari düzenleme | `admin_act`, `admin_act_version` | SGK genelgesi, tebliğ, genel yazı, görüş |
+| D | İdari düzenleme | `admin_act`, `admin_act_version` | SGK genelgesi, iç emri, talimat, görüş |
+| D′ | Yönetmelik ve tebliğ (Görev 27b) | henüz tipli tablo yok: birim başına `extraction` (parser `documents`) | Yıllık Ücretli İzin Yönetmeliği, İşveren Uygulama Tebliği |
+| D″ | Genel yazı (Görev 27b) | henüz tipli tablo yok: birim başına `extraction` (parser `documents`) | SGK genel yazıları |
 | E | TİS ve protokoller | `collective_agreement`, `ca_article_version` | sektör/işyeri TİS |
 | F | Somut olay belgeleri | `case_document` | kullanıcının yüklediği bordro, sözleşme (KVKK; org'a özel, KB'ye girmez) |
 | G | Doktrin | `doctrine` | makale, kitap bölümü (lisans kontrolü) |
@@ -37,13 +39,14 @@ Her kaynak türü kaydının üst kimliği.
 | alan | tip | not |
 |---|---|---|
 | id | uuid | |
-| category | enum | A..H, DB etiketleri: `statute` / `treaty` / `decision` / `admin_act` / `collective_agreement` / `case_document` / `doctrine` / `calc` |
+| category | enum | A..H, DB etiketleri: `statute` / `treaty` / `decision` / `admin_act` / `collective_agreement` / `case_document` / `doctrine` / `calc`; Görev 27b (0024): `regulation` (yönetmelik, tebliğ), `general_letter` (genel yazı) |
 | title | text | |
 | official_ref | text | resmi künye (RG tarih/sayı, E/K no, genelge no) |
 | source_rank | enum | `official_primary` / `official_secondary` / `editorial` / `academic` (md. 26) |
 | license | enum | `public` / `licensed` / `internal_only` / `unknown` (md. 32) |
 | origin_url | text? | |
 | status | enum | bkz. durum makinesi |
+| legal_status | enum | Görev 27b (0024): belgenin bütünü için `yururlukte` / `mulga` / `bilinmiyor`, varsayılan `bilinmiyor`. Yalnız dosya adındaki ya da belgenin başındaki açık ifadeden doldurulur (`hukuk_ingest.documents.status`: "MÜLGA", belgenin kendisi hakkında "yürürlükten kaldırılmıştır"); bir hükmün mülga notu ya da başka metni kaldıran madde sayılmaz, tarihlerden çıkarım yapılmaz. Sürüm değil, belge hakkında bir olgudur: yükleyici yeniden koşuda yerinde günceller. Okuma uçlarında ve arama sonuçlarında döner |
 | created_at, updated_at | | |
 
 ### `ingest_job`, `ingest_file`, `extraction`
@@ -205,6 +208,8 @@ Parser'a özgü alanlar (`layout`, `journal_year`, `journal_no`, `missing`, `war
 
 **`admin_act_version`**: id, act_id, text, valid_from, valid_to, superseded_by_ref, provenance. Genelgeler sık değişir ve birbirini açıkça yürürlükten kaldırır; `superseded_by_ref` zinciri burada tutulur.
 
+**Görev 27b, onay yolu olmayan birimler.** `hukuk-ingest documents` yönetmelik, tebliğ ve genel yazıyı birim başına bir `extraction` olarak yazar (parser `documents`, `fields`: `doc_key`, `unit`, `heading`, `text`, `document` {kind, label, date, RG tarih / sayı, sayı, konu}, `file_sha256`, `content_hash`); belge bir `source`'tur (`regulation` / `general_letter`). Genelge, iç emri ve talimat `admin_acts` parser'ıyla aynı biçimde yazılır (künye "2020/20 m.2.3", pencere "2011/13 b.4"). Birim üç yoldan birinden gelir: madde (`m.N`; aynı numaranın ikincisi `m.N-2`; ilk maddenin üstünde başlık bloğundan uzun metin `Giriş`), numaralı başlık (numarası), pencere (`b.N`); 15 bin karakteri aşan birim parçalara bölünür (`m.4/2`). Bir anahtar tek dosyanındır: veritabanında başka bir dosyanın (başka sha256 ve yol) tuttuğu anahtarı taşıyan belge yazılmaz, hata olarak raporlanır; aynı dosyanın yeni sürümü (aynı yol) yeni yüklemedir. Okumada yazılan birim önce birebir aranır ("4" başlığı varsa "4", yoksa "m.4"). Okunabilirlik genelge bölümüyle aynı kuraldır (en yeni yükleme, birimin en yeni extraction'ı, `low` değil, reddedilmemiş; `app.admin_acts.newest_load_ids`). Okuma: `GET /documents/{key}/units[/{unit}?as_of=]`. Tarih: belgenin tarihi (yönetmelikte RG, genel yazıda yazı tarihi) `valid_from`; bilinmiyorsa null ve `as_of` süzgecinden geçer.
+
 ### 5.4 Uluslararası (B), TİS (E), Doktrin (G), Hesap (H)
 
 Faz 1'de şema tanımlanır, veri girmez (elde yok). Hepsi aynı kalıp: üst kayıt + `*_version` (bitemporal). `calc_parameter_version` örnek: `(param: asgari_ucret_brut, value, valid_from, valid_to, source_ref)`; hesap motoru parametreyi tarihle çeker.
@@ -229,6 +234,7 @@ Parser'ın karar metinlerinden çıkardığı `related_articles` da aynı çöz�
 - Kategori zorunlu değil ama sonuçlar kategori etiketli döner; agent her adımda kendi kategorisini ister (adım 8 mevzuat, adım 17 AYM, adım 20 daire...).
 - Sıralamada `court_level` ve `source_rank` ağırlık (md. 18, 26).
 - `domain=sosyal_guvenlik|is_hukuku|karma|bilinmiyor` (Görev 25b) yalnız karar chunk'larına uygulanır; `karma`, `bilinmiyor` ve henüz doldurulmamış (null) kararlar her filtrede döner, diğer kategoriler etkilenmez. Filtre `chunk.domain` üzerindedir: onaylanmamış kararın chunk'ı `decision` satırına değil extraction'a bağlıdır, join onları kaçırırdı. İndeks yok (karar payının büyük kısmı geçer; vektör aramada filtre HNSW taramasından sonra işler).
+- `as_of`: tarihi bilinmeyen (null `valid_from`) karar dışı chunk her tarihte geçer (Görev 27b). Sonuç `legal_status` (kaynağın), yönetmelik / tebliğ / genel yazı / genelge biriminde `file_sha256` ve `unit` ("m.4", "b.2") taşır.
 - `group_by_category=true` (Görev 25b, md. 28: kaynak türleri ayrı aranır): `statute`, `admin_act`, `decision` her biri kendi filtresiyle ayrı aranır (tam metin + vektör, ağırlıklı RRF 1:3, tür başına 200 aday), cevapta `groups[tür]` listeleri ve tür başına `limit_statute` / `limit_admin_act` / `limit_decision` kotası (varsayılan 4 / 3 / 3; 0 türü atlar; `category` verilirse yalnız o türler). Her liste künye başına tek sonuç verir: aynı `(category, ref)`'in sürümleri ve chunk'ları en iyi chunk'ta birleşir. `results`, listelerin art arda dizilişidir. Bayrak yoksa tek liste ve cevap değişmez (`groups` null).
 
 ## 8. Embedding

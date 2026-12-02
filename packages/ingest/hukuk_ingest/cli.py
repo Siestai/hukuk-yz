@@ -1,5 +1,5 @@
 """`hukuk-ingest scan <dir> --out <report_dir>`, `hukuk-ingest decisions parse ...`,
-`hukuk-ingest statutes ...` and `hukuk-ingest admin-acts ...`."""
+`hukuk-ingest statutes ...`, `hukuk-ingest admin-acts ...` and `hukuk-ingest documents ...`."""
 
 import argparse
 import json
@@ -16,6 +16,7 @@ from typing import Any
 
 from hukuk_ingest.admin_acts import run as admin_acts
 from hukuk_ingest.decisions.run import run as parse_decisions
+from hukuk_ingest.documents import run as documents
 from hukuk_ingest.pipeline import FileResult, error_result, process_file
 from hukuk_ingest.report import build_summary, dump_json, render_markdown
 from hukuk_ingest.statutes.acts import DEFAULT_ACTS, load_acts
@@ -149,7 +150,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     aa.add_argument("--scan-report", type=Path, required=True, help="files.jsonl of `scan`")
     aa.add_argument("--text-cache", type=Path, default=Path("data/extracted"))
     aa.add_argument("--out", type=Path, required=True, help="report directory")
+    dc = sub.add_parser(
+        "documents",
+        help="yönetmelik, tebliğ, genelge and genel yazı -> documents.jsonl + coverage report",
+    )
+    dc.add_argument("--scan-report", type=Path, required=True, help="files.jsonl of `scan`")
+    dc.add_argument("--text-cache", type=Path, default=Path("data/extracted"))
+    dc.add_argument("--raw-dir", type=Path, help="the Mevzuat folder (Word files read again)")
+    dc.add_argument("--out", type=Path, required=True, help="report directory")
+    dc.add_argument("--extra", type=Path, help="jsonl of uploaded files (doc_type, text)")
     args = parser.parse_args(argv)
+    if args.command == "documents":
+        for path in (args.scan_report, args.extra):
+            if path is not None and not path.is_file():
+                parser.error(f"not a file: {path}")
+        records, outcomes = documents.run(
+            args.scan_report, args.text_cache, args.raw_dir, args.out, args.extra
+        )
+        excluded = sum(1 for o in outcomes if o.excluded)
+        print(
+            f"{len(outcomes)} files: {len(records)} documents, {excluded} excluded "
+            f"(report: {args.out / 'coverage.md'})"
+        )
+        return 0
     if args.command == "admin-acts":
         if not args.scan_report.is_file():
             parser.error(f"not a file: {args.scan_report}")

@@ -600,6 +600,102 @@ yururluk = 2012-12-30
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4857.pdf"
 note = "yürürlük tablosu (4857 güncel metin): tüm maddeler 30/12/2012"
 
+[[act.exception]]
+statute = "6331"
+article = "9"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "31"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "33"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "34"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "35"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "36"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "38"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "Geçici 4"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "Geçici 5"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "Geçici 6"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "Geçici 7"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "Geçici 8"
+scope = ""
+yururluk = 2012-06-30
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (b) bendi, yayımı tarihinde"
+
+[[act.exception]]
+statute = "6331"
+article = "6"
+scope = ""
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (a) bendi, işyeri türüne göre kademeli (kamu ve 50'den az çalışanlı az tehlikeli: (…), 50'den az çalışanlı tehlikeli/çok tehlikeli: 1/1/2014, diğerleri: 30/12/2012); tek tarih yok"
+
+[[act.exception]]
+statute = "6331"
+article = "7"
+scope = ""
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6331.pdf md. 38: (a) bendi, işyeri türüne göre kademeli (kamu ve 50'den az çalışanlı az tehlikeli: (…), 50'den az çalışanlı tehlikeli/çok tehlikeli: 1/1/2014, diğerleri: 30/12/2012); tek tarih yok"
+
 [[act]]
 law = "6353"
 kabul_tarihi = 2012-07-04
@@ -1850,7 +1946,7 @@ statute = "7036"
 article = "3"
 scope = ""
 yururluk = 2018-01-01
-source = "7036 md. 38 (a): 3 üncü, 11 inci ve 12 nci maddeleri 1/1/2018 tarihinde"
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.7036.pdf md. 38 (a): 3 üncü, 11 inci ve 12 nci maddeleri 1/1/2018 tarihinde"
 
 [[act.exception]]
 statute = "4857"
@@ -2039,6 +2135,304 @@ yururluk = 1999-09-08
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.1475.pdf"
 note = "yürürlük listesi (1475 güncel metin)"
 
+[[act.exception]]
+statute = "4447"
+article = "8"
+scope = ""
+yururluk = 1999-10-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (a) bendi, yayımını takip eden aybaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "32"
+scope = ""
+yururluk = 1999-10-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (a) bendi, yayımını takip eden aybaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "37"
+scope = ""
+yururluk = 1999-10-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (a) bendi, yayımını takip eden aybaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "41"
+scope = ""
+yururluk = 1999-10-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (a) bendi, yayımını takip eden aybaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "3"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "4"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "5"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "7"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "9"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "10"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "11"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "12"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "13"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "15"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "16"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "17"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "19"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "20"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "21"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "25"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "27"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "29"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "30"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "31"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "33"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "36"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "39"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "42"
+scope = ""
+yururluk = 2000-01-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (b) bendi, yayımını takip eden yılbaşında (hesaplanmış)"
+
+[[act.exception]]
+statute = "4447"
+article = "46"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "47"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "48"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "49"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "50"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "51"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "52"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "53"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "54"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "55"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "57"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "Geçici 1"
+scope = ""
+yururluk = 2000-06-01
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (c) bendi, 1/6/2000 tarihinde"
+
+[[act.exception]]
+statute = "4447"
+article = "24"
+scope = ""
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (d) bendi, personel kanunlarındaki değişikliği takip eden yılbaşında; tarih yok"
+
+[[act.exception]]
+statute = "4447"
+article = "56"
+scope = ""
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: fıkra ve bentleri (a), (b) ve (e) bentlerine göre farklı tarihlerde; tek tarih yok"
+
+[[act.exception]]
+statute = "4447"
+article = "62"
+scope = ""
+source = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf md. 63: (1) ve (2) fıkraları (b), (3) fıkrası (c) bendine göre; tek tarih yok"
+
 [[act]]
 law = "4773"
 kabul_tarihi = 2002-08-09
@@ -2052,3 +2446,79 @@ kabul_tarihi = 2018-02-01
 yururluk = 2018-03-08
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6356.pdf"
 note = "KHK-678'in kabulü; yürürlük tablosu (6356 güncel metin): md. 63"
+
+# Görev 27b: tek anlık görüntüsü yüklenen kanunların kendi kayıtları (4447 ve 6331 yukarıda, değiştirici
+# kanun olarak zaten kayıtlı; kendi maddeleri için istisnaları oraya eklendi). Kaynak: arşivdeki dosyanın
+# başlığı (kabul, RG tarih ve sayısı) ve kanunun kendi yürürlük maddesi. "Hesaplanmış": maddedeki kurala
+# göre (izleyen aybaşı, altı ay sonra) RG tarihinden hesaplandı. source_url, mevzuat.gov.tr'deki güncel
+# metnin adresi; 506 için ortak teyidi gerekir (mülga kanun, metin arşivdeki 01.10.2008 öncesi hali).
+
+[[act]]
+law = "506"
+kabul_tarihi = 1964-07-17
+rg_tarihi = 1964-07-29
+rg_sayisi = "11766"
+yururluk = 1965-02-01
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.506.pdf"
+note = "md. 142: 126. madde 1 Kasım 1964'te, diğer hükümleri yayımını takibeden aybaşından altı ay sonra (hesaplanmış: 1/8/1964 + 6 ay). Dosyanın başlığında RG 29, 30, 31/7/1964-1/8/1964, sayı 11766-11779 (dört sayıda yayımlanmış); RG tarihi olarak ilki alındı. Ortak teyidi gerekir."
+
+[[act.exception]]
+statute = "506"
+article = "126"
+scope = ""
+yururluk = 1964-11-01
+source = "506 md. 142: 126 ncı madde 1 Kasım 1964 tarihinde"
+
+[[act]]
+law = "854"
+kabul_tarihi = 1967-04-20
+rg_tarihi = 1967-04-29
+rg_sayisi = "12586"
+yururluk = 1967-04-29
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.854.pdf"
+note = "md. 56: yayımı tarihinde"
+
+[[act]]
+law = "2829"
+kabul_tarihi = 1983-05-24
+rg_tarihi = 1983-05-27
+rg_sayisi = "18059"
+yururluk = 1983-06-01
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.2829.pdf"
+note = "md. 17: yayımı tarihini izleyen aybaşında (hesaplanmış)"
+
+[[act]]
+law = "3713"
+kabul_tarihi = 1991-04-12
+rg_tarihi = 1991-04-12
+rg_sayisi = "20843"
+yururluk = 1991-04-12
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
+note = "md. 24: yayımı tarihinde"
+
+[[act]]
+law = "5953"
+kabul_tarihi = 1952-06-13
+rg_tarihi = 1952-06-20
+rg_sayisi = "8140"
+yururluk = 1952-06-20
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.5953.pdf"
+note = "md. 31: yayımı tarihinde"
+
+[[act]]
+law = "6098"
+kabul_tarihi = 2011-01-11
+rg_tarihi = 2011-02-04
+rg_sayisi = "27836"
+yururluk = 2012-07-01
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6098.pdf"
+note = "md. 648: 1 Temmuz 2012 tarihinde"
+
+[[act]]
+law = "6735"
+kabul_tarihi = 2016-07-28
+rg_tarihi = 2016-08-13
+rg_sayisi = "29800"
+yururluk = 2016-08-13
+source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6735.pdf"
+note = "md. 28: yayımı tarihinde"

@@ -22,6 +22,11 @@ class Law:
     # With the rules on, the in-force table printed at the end of the text is cut off, and an
     # amendment recorded only in a footnote dates the snapshot and the start of the first version.
     legacy_rules: bool = False
+    # The document legal status (task 27b, `documents.status`) is read from the file name and the
+    # head of the text and written to the record. Off for the laws registered before it, whose
+    # output must not change (the 1475 file name says "mülga" for a law whose article 14 is in
+    # force; its record keeps no status).
+    status_from_file: bool = False
 
     def matches(self, file_name: str) -> bool:
         pattern = self.file_pattern or rf"(?<!\d){self.number}(?!\d)"
@@ -39,6 +44,27 @@ LAWS: tuple[Law, ...] = (
     ),
     Law("6356", "SENDİKALAR VE TOPLU İŞ SÖZLEŞMESİ KANUNU", date(2012, 10, 18)),
     Law("7036", "İŞ MAHKEMELERİ KANUNU", date(2017, 10, 12)),
+    # Task 27b: one snapshot each; kabul tarihi from the header of the text ("Kabul Tarihi :").
+    Law("506", "SOSYAL SİGORTALAR KANUNU", date(1964, 7, 17), status_from_file=True),
+    Law("854", "DENİZ İŞ KANUNU", date(1967, 4, 20), status_from_file=True),
+    Law(
+        "2829",
+        "SOSYAL GÜVENLİK KURUMLARINA TABİ OLARAK GEÇEN HİZMETLERİN BİRLEŞTİRİLMESİ HAKKINDA KANUN",
+        date(1983, 5, 24),
+        status_from_file=True,
+    ),
+    Law("3713", "TERÖRLE MÜCADELE KANUNU", date(1991, 4, 12), status_from_file=True),
+    Law("4447", "İŞSİZLİK SİGORTASI KANUNU", date(1999, 8, 25), status_from_file=True),
+    Law(
+        "5953",
+        "BASIN MESLEĞİNDE ÇALIŞANLARLA ÇALIŞTIRANLAR ARASINDAKİ MÜNASEBETLERİN TANZİMİ HAKKINDA "
+        "KANUN",
+        date(1952, 6, 13),
+        status_from_file=True,
+    ),
+    Law("6098", "TÜRK BORÇLAR KANUNU", date(2011, 1, 11), status_from_file=True),
+    Law("6331", "İŞ SAĞLIĞI VE GÜVENLİĞİ KANUNU", date(2012, 6, 20), status_from_file=True),
+    Law("6735", "ULUSLARARASI İŞGÜCÜ KANUNU", date(2016, 7, 28), status_from_file=True),
 )
 
 

@@ -1,14 +1,18 @@
-"""Build the search index (task 14): chunk the decisions, statute articles and genelge sections,
-embed the chunks.
+"""Build the search index (task 14): chunk the decisions, statute articles, genelge sections and
+the units of yönetmelik, tebliğ and genel yazı (task 27b), embed the chunks.
 
-    python -m app.loaders.chunks [--category decision|statute|admin_act] [--dry-run] [--limit N]
+    python -m app.loaders.chunks [--category decision|statute|admin_act|regulation|general_letter]
+                                 [--dry-run] [--limit N] [--max-embed N]
     python -m app.loaders.chunks --check-searchable [--fix]
 
-Per record (a decision source, a statute article, a genelge section) the chunks are rebuilt as
+Per record (a decision source, a statute article, a genelge section, a document unit) the chunks
+are rebuilt as
 `app.chunk_index` says; then the chunks without a vector of the current model are embedded
 (OpenAI, `OPENAI_API_KEY` required unless `--dry-run`). A second run finds nothing to write and
 nothing to embed. `--dry-run` writes nothing and calls nothing: it counts the chunks and estimates
-the tokens and the cost. `--limit N` stops after N records (and embeds only their chunks). The
+the tokens and the cost. `--limit N` stops after N records (and embeds only their chunks).
+`--max-embed N` embeds at most N pending chunks (of `--category`, if given) and leaves the rest
+for the next run: a large load goes in batches, each run taking the next N. The
 review paths and the statute and genelge loaders refresh a record's chunks themselves (text only);
 this command is for the first build, for the embedding of what they leave pending, for the
 decisions (their loader does not index) and for a change of model or of the chunking rules.
@@ -37,17 +41,20 @@ from app.chunk_index import (
     Row,
     admin_act_section_rows,
     decision_rows,
+    document_unit_rows,
     embed_pending,
     review_status,
     statute_article_rows,
     sync_admin_act_section,
     sync_decision,
+    sync_document_unit,
     sync_statute_article,
 )
 from app.db import make_engine, make_session_factory
 from app.embeddings import Embedder, estimate_cost, make_embedder
 from app.models.common import (
     ADMIN_ACT_PARSER_NAME,
+    DOCUMENT_PARSER_NAME,
     STATUTE_PARSER_NAME,
     Extraction,
     Source,
@@ -58,8 +65,14 @@ from app.settings import get_settings
 from hukuk_ingest.index.chunking import embedding_input, estimate_tokens
 
 BATCH = 50
-Category = Literal["decision", "statute", "admin_act"]
-CATEGORIES: tuple[Category, ...] = ("decision", "statute", "admin_act")
+Category = Literal["decision", "statute", "admin_act", "regulation", "general_letter"]
+CATEGORIES: tuple[Category, ...] = (
+    "decision",
+    "statute",
+    "admin_act",
+    "regulation",
+    "general_letter",
+)
 
 
 @dataclass(frozen=True)
@@ -70,8 +83,17 @@ class Section:
     section_no: str
 
 
-# A decision source, a statute article as (statute number, article no), or a genelge section.
-Unit = uuid.UUID | tuple[str, str] | Section
+@dataclass(frozen=True)
+class DocumentUnit:
+    """A unit of a yönetmelik, tebliğ or genel yazı: the document key and the unit."""
+
+    key: str
+    unit: str
+
+
+# A decision source, a statute article as (statute number, article no), a genelge section, or a
+# document unit.
+Unit = uuid.UUID | tuple[str, str] | Section | DocumentUnit
 
 
 @dataclass
@@ -150,6 +172,24 @@ async def _admin_act_sections(session: AsyncSession) -> list[Section]:
     return [Section(str(r), str(s)) for r, s in rows.all()]
 
 
+async def _document_units(
+    session: AsyncSession, categories: Sequence[Category]
+) -> list[DocumentUnit]:
+    key = Extraction.fields["doc_key"].as_string()
+    unit = Extraction.fields["unit"].as_string()
+    rows = await session.execute(
+        select(key, unit)
+        .join(Source, Source.id == Extraction.source_id)
+        .where(
+            Extraction.parser_name == DOCUMENT_PARSER_NAME,
+            Source.category.in_([SourceCategory(c) for c in categories]),
+        )
+        .distinct()
+        .order_by(key, unit)
+    )
+    return [DocumentUnit(str(k), str(u)) for k, u in rows.all()]
+
+
 async def _record(session: AsyncSession, unit: Unit, dry_run: bool) -> tuple[list[Row], bool]:
     """The chunks of a decision source, a statute article or a genelge section, and whether the
     sync had to write them."""
@@ -161,6 +201,10 @@ async def _record(session: AsyncSession, unit: Unit, dry_run: bool) -> tuple[lis
         if dry_run:
             return await admin_act_section_rows(session, unit.ref, unit.section_no), True
         result = await sync_admin_act_section(session, unit.ref, unit.section_no)
+    elif isinstance(unit, DocumentUnit):
+        if dry_run:
+            return await document_unit_rows(session, unit.key, unit.unit), True
+        result = await sync_document_unit(session, unit.key, unit.unit)
     else:
         if dry_run:
             return await statute_article_rows(session, *unit), True
@@ -175,9 +219,11 @@ async def build(
     categories: Sequence[Category] = CATEGORIES,
     dry_run: bool = False,
     limit: int | None = None,
+    max_embed: int | None = None,
 ) -> IndexReport:
     """Rebuild the chunks of every record of `categories` and embed what lacks a vector
-    (`embedder` None: not at all). Each batch of records commits on its own."""
+    (`embedder` None: not at all; at most `max_embed` chunks). Each batch of records commits on
+    its own."""
     report = IndexReport()
     async with factory() as session:
         decisions: list[uuid.UUID] = []
@@ -195,7 +241,9 @@ async def build(
             )
         articles = await _statute_articles(session) if "statute" in categories else []
         sections = await _admin_act_sections(session) if "admin_act" in categories else []
-    units: list[Unit] = [*decisions, *articles, *sections]
+        wanted = [c for c in categories if c in ("regulation", "general_letter")]
+        documents = await _document_units(session, wanted) if wanted else []
+    units: list[Unit] = [*decisions, *articles, *sections, *documents]
     if limit is not None:
         units = units[:limit]
 
@@ -221,6 +269,10 @@ async def build(
                 session,
                 embedder,
                 source_ids=list(touched) if limit is not None else None,
+                categories=None
+                if set(categories) == set(CATEGORIES)
+                else [SourceCategory(c) for c in categories],
+                limit=max_embed,
             )
         report.embedded_chunks = embedded.chunks
         report.embedded_tokens = embedded.tokens
@@ -233,6 +285,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--category", choices=CATEGORIES, help="default: all")
     parser.add_argument("--dry-run", action="store_true", help="count and estimate, write nothing")
     parser.add_argument("--limit", type=int, help="stop after this many records")
+    parser.add_argument(
+        "--max-embed", type=int, help="embed at most this many pending chunks in this run"
+    )
     parser.add_argument(
         "--check-searchable",
         action="store_true",
@@ -273,6 +328,7 @@ async def _run(args: argparse.Namespace) -> int:
             categories=categories,
             dry_run=args.dry_run,
             limit=args.limit,
+            max_embed=args.max_embed,
         )
     finally:
         await engine.dispose()

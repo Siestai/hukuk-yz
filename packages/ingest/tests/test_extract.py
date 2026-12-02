@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from conftest import make_ole2
+from docx import Document
 
 from hukuk_ingest.detect import DetectedType, detect
 from hukuk_ingest.extract import extract
@@ -22,6 +23,30 @@ def test_extract_docx_includes_paragraphs_and_tables(corpus: Path) -> None:
     assert ex.text is not None
     assert "İşveren ve işçi ğış" in ex.text
     assert "ücret\tıslak" in ex.text
+
+
+def nested_table_docx(path: Path) -> None:
+    """A Word file whose text sits in a table inside a one-cell table, with a header row whose
+    cell is merged over three columns (official texts copied from mevzuat.gov.tr, O1)."""
+    doc = Document()
+    outer = doc.add_table(rows=1, cols=1)
+    cell = outer.rows[0].cells[0]
+    inner = cell.add_table(rows=2, cols=3)
+    inner.rows[0].cells[0].text = "1 Nisan 2015"
+    inner.rows[0].cells[1].text = "Resmî Gazete"
+    inner.rows[0].cells[2].text = "Sayı : 29313"
+    merged = inner.rows[1].cells[0].merge(inner.rows[1].cells[2])
+    merged.text = "MADDE 1 – (1) Bu Tebliğin amacı ev hizmetlerinde sigortalılıktır."
+    doc.save(str(path))
+
+
+def test_extract_docx_reads_nested_tables_once(tmp_path: Path) -> None:
+    nested_table_docx(tmp_path / "nested.docx")
+    ex = extract(tmp_path / "nested.docx", DetectedType.DOCX)
+    assert ex.text is not None
+    assert "1 Nisan 2015\tResmî Gazete\tSayı : 29313" in ex.text
+    # the merged cell is one cell, not three
+    assert ex.text.count("MADDE 1 – (1) Bu Tebliğin amacı") == 1
 
 
 def test_extract_udf_reads_cdata_and_signature(corpus: Path) -> None:

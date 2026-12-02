@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from hukuk_ingest.documents.status import HEAD_LINES, legal_status
 from hukuk_ingest.legacy_doc import read_doc
 from hukuk_ingest.statutes import confidence, report
 from hukuk_ingest.statutes.acts import Registry
@@ -32,6 +33,11 @@ class SnapshotFile:
     date: date | None
     text: str
     duplicates: list[str] = field(default_factory=list)
+
+    @property
+    def head(self) -> str:
+        """The opening lines, where a statement about the whole law stands."""
+        return "\n".join([ln for ln in self.text.splitlines() if ln.strip()][:HEAD_LINES])
 
 
 def _file_date(path: str) -> date | None:
@@ -126,7 +132,11 @@ def _article_order(inputs: list[SnapshotInput]) -> list[str]:
 
 
 def _statute_record(
-    number: str, inputs: list[SnapshotInput], registry: Registry, duplicates: dict[str, list[str]]
+    number: str,
+    inputs: list[SnapshotInput],
+    registry: Registry,
+    duplicates: dict[str, list[str]],
+    heads: dict[str, str],
 ) -> dict[str, Any]:
     latest = inputs[-1].snapshot
     law = law_by_number(number)
@@ -153,6 +163,11 @@ def _statute_record(
         articles.append(rec)
     for rec in articles:
         rec["confidence"] = confidence.band(rec["warnings"])
+    status: dict[str, Any] = {}
+    if law and law.status_from_file:
+        path = inputs[-1].path
+        value, evidence = legal_status(Path(path).name, heads.get(path, ""))
+        status = {"legal_status": value, "legal_status_evidence": evidence}
     return {
         "number": number,
         "parser_version": PARSER_VERSION,
@@ -173,6 +188,7 @@ def _statute_record(
             for i in inputs
         ],
         "articles": articles,
+        **status,
     }
 
 
@@ -181,9 +197,10 @@ def build_records(
 ) -> tuple[list[dict[str, Any]], dict[str, list[SnapshotInput]]]:
     """One statute record (header, snapshots, article timelines) per statute number."""
     duplicates = {f.path: f.duplicates for f in files if f.duplicates}
+    heads = {f.path: f.head for f in files}
     groups = _inputs_for(files)
     records = [
-        _statute_record(number, inputs, registry, duplicates)
+        _statute_record(number, inputs, registry, duplicates, heads)
         for number, inputs in sorted(groups.items())
     ]
     return records, groups

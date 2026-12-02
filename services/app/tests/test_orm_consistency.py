@@ -24,6 +24,7 @@ REVIEW_MIGRATION = VERSIONS / "0012_file_review.py"
 CHUNK_MIGRATION = VERSIONS / "0014_chunk_search_index.py"
 DOMAIN_MIGRATION = VERSIONS / "0022_decision_domain.py"
 SEARCHABLE_MIGRATION = VERSIONS / "0023_chunk_searchable.py"
+DOCUMENTS_MIGRATION = VERSIONS / "0024_documents_legal_status.py"
 # Tables created by later migrations (0004: decision_verification; 0005: users and sessions;
 # 0007: login_attempt).
 LATER_TABLES = {
@@ -53,6 +54,7 @@ def test_enum_labels_match_migration() -> None:
     # 0009 added the label 'reopen' to review_decision; 0010 created document_type and scan_status.
     # 0011 added the label 'gorus' to document_type (before 'diger' in the ORM, for reading).
     file_enums = _load_migration(FILE_STORE_MIGRATION).ENUMS
+    documents = _load_migration(DOCUMENTS_MIGRATION)
     document_type = tuple(_load_migration(GORUS_MIGRATION).OLD_LABELS)
     assert document_type == file_enums["document_type"]
     expected = {
@@ -65,8 +67,12 @@ def test_enum_labels_match_migration() -> None:
         "decision_domain": _load_migration(DOMAIN_MIGRATION).LABELS,
         # 0023 created confidence_band (task 27a).
         "confidence_band": _load_migration(SEARCHABLE_MIGRATION).BANDS,
+        # 0024 added two source categories and created legal_status (task 27b).
+        "source_category": (*migration.ENUMS["source_category"], *documents.NEW_CATEGORIES),
+        "legal_status": documents.LEGAL_STATUSES,
     }
     assert orm == expected
+    assert documents.OLD_CATEGORIES == migration.ENUMS["source_category"]
     assert _load_migration(REOPEN_MIGRATION).OLD_LABELS == migration.ENUMS["review_decision"]
 
 
@@ -304,6 +310,16 @@ def test_chunk_review_columns_and_partial_index_are_in_orm_and_migration() -> No
     assert options["with"] == {"m": 16, "ef_construction": 64}
     assert str(options["where"]) == SEARCHABLE_INDEX_WHERE == migration.INDEX_WHERE
     assert "WITH (m = 16, ef_construction = 64)" in source
+
+
+def test_source_legal_status_is_in_orm_and_migration() -> None:
+    migration = _load_migration(DOCUMENTS_MIGRATION)
+    source = DOCUMENTS_MIGRATION.read_text()
+    assert (migration.revision, migration.down_revision) == ("0024", "0023")
+    column = Base.metadata.tables["source"].columns["legal_status"]
+    assert not column.nullable
+    assert str(column.server_default.arg) == f"'{migration.DEFAULT_STATUS}'"  # type: ignore[union-attr]
+    assert "legal_status legal_status NOT NULL" in source and "DEFAULT '{DEFAULT_STATUS}'" in source
 
 
 def test_chat_tables_columns_and_checks_match_migration() -> None:

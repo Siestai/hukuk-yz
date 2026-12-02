@@ -149,7 +149,7 @@ def test_discover_follows_the_law_registry(tmp_path: Path) -> None:
         "1475 sayılı (mülga) İş Kanunu’nun 14. maddesi.pdf",
         "6356 sayılı SENDİKALAR VE TOPLU İŞ SÖZLEŞMESİ KANUNU.pdf",
         "7036 Sayılı İş Mahkemeleri Kanunu.pdf",
-        "4447 sayılı İşsizlik Sigortası Kanunu.pdf",  # not in the registry
+        "1479 sayılı Bağ-Kur Kanunu.pdf",  # not in the registry
         "16356 sayılı.pdf",  # 6356 inside another number
     ]
     rows = [
@@ -160,7 +160,24 @@ def test_discover_follows_the_law_registry(tmp_path: Path) -> None:
     report.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     found = [f.path.rsplit("/", 1)[-1] for f in discover(report, cache, tmp_path)]
     assert found == names[:3]
-    assert [law.number for law in LAWS] == ["1475", "4857", "5510", "6356", "7036"]
+    assert [law.number for law in LAWS] == [
+        "1475",
+        "4857",
+        "5510",
+        "6356",
+        "7036",
+        # task 27b: one snapshot each, with the document legal status read from the file
+        "506",
+        "854",
+        "2829",
+        "3713",
+        "4447",
+        "5953",
+        "6098",
+        "6331",
+        "6735",
+    ]
+    assert [law.number for law in LAWS if law.status_from_file] == [law.number for law in LAWS[5:]]
     assert law_for_file(names[0]).only_articles == ("14",)  # type: ignore[union-attr]
 
 
@@ -261,3 +278,28 @@ def test_footnote_of_a_dropped_article_lowers_the_band() -> None:
     assert article["article_no"] == "14"
     assert "footnote_on_dropped_article" in article["warnings"]
     assert article["confidence"] == "low"
+
+
+MULGA_LAW = """SOSYAL SİGORTALAR KANUNU
+Kanun Numarası : 506
+Kabul Tarihi : 17/7/1964
+Kanunun amacı :
+Madde 1- (Değişik: 11/5/1976 - 1992/1 md.) Bu kanunda yazılı şartlarla sosyal sigorta yardımı.
+Sigortalı sayılanlar
+Madde 2- Bir hizmet akdine dayanarak çalıştırılanlar sigortalı sayılırlar.
+"""
+
+
+def test_a_law_registered_with_status_from_file_records_its_legal_status() -> None:
+    """506 (task 27b): "MÜLGA" in the file name makes the document `mulga`; a law registered
+    before (1475, whose file name also says "mülga") keeps a record without the field."""
+    acts = parse_acts(tomllib.loads(REPEALED_ACTS))
+    name = "Mevzuat/Kanunlar/MÜLGA 506+Sayılı+Sosyal+Sigortalar+Kanunu.doc"
+    records, _ = build_records([SnapshotFile(name, "b" * 64, None, MULGA_LAW)], acts)
+    assert (records[0]["legal_status"], records[0]["legal_status_evidence"]) == (
+        "mulga",
+        "file_name: MÜLGA",
+    )
+    old = "Mevzuat/Kanunlar/1475 sayılı (mülga) İş Kanunu’nun 14. maddesi.pdf"
+    records, _ = build_records([SnapshotFile(old, "a" * 64, None, REPEALED_LAW)], acts)
+    assert "legal_status" not in records[0]

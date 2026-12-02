@@ -148,3 +148,21 @@ def test_alias_takes_everything_from_its_target() -> None:
 def test_registry_rejects_inconsistent_entries(extra: str) -> None:
     with pytest.raises(ValueError):
         parse_acts(tomllib.loads(PARTIAL + extra))
+
+
+def test_an_exception_read_from_a_statutes_text_links_that_text() -> None:
+    """An exception sourced from an article of a statute's own text ("6331 md. 38") names the
+    URL of that text: the act's `source_url` may be another law's table (6331 sits under the
+    4857 table)."""
+    for act in load_acts().acts.values():
+        for exc in act.exceptions:
+            if " md. " not in exc.source:
+                continue
+            own = f"/1.5.{exc.statute}.pdf"
+            assert own in (act.source_url or "") or exc.source.startswith("https://"), (
+                act.law,
+                exc.statute,
+                exc.article,
+            )
+            if exc.source.startswith("https://"):
+                assert exc.source.split()[0].endswith(own), exc.source

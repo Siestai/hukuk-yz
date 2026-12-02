@@ -81,39 +81,46 @@ def normalize_section_no(raw: str) -> str:
     return raw
 
 
-def readable_section_ids(bands: Collection[str], ref: str | None = None) -> Select[Any]:
-    """Ids of the extractions a genelge section is read from (of one genelge if `ref` is given):
-    of the genelge's newest load (the file and parser version of its newest extraction), the
-    newest extraction of each section, when its band is in `bands` (never `low`) and no reviewer
-    rejected it. An older extraction of a reloaded section is not one of them, nor is a section
-    that the newest load no longer has."""
-    act_ref = Extraction.fields["act_ref"].as_string()
-    section_no = Extraction.fields["section_no"].as_string()
+def newest_load_ids(
+    parser_name: str,
+    key_field: str,
+    unit_field: str,
+    bands: Collection[str],
+    key: str | None = None,
+) -> Select[Any]:
+    """Ids of the extractions a unit is read from, for the loaders that write one extraction per
+    unit of a document (`parser_name`; the document in `fields[key_field]`, the unit in
+    `fields[unit_field]`), of one document if `key` is given: of the document's newest load (the
+    file and parser version of its newest extraction), the newest extraction of each unit, when
+    its band is in `bands` (never `low`) and no reviewer rejected it. An older extraction of a
+    reloaded unit is not one of them, nor is a unit that the newest load no longer has."""
+    doc = Extraction.fields[key_field].as_string()
+    unit = Extraction.fields[unit_field].as_string()
     sha = Extraction.fields["file_sha256"].as_string()
-    is_section = Extraction.parser_name == ADMIN_ACT_PARSER_NAME
+    is_unit = Extraction.parser_name == parser_name
     load = (
-        select(act_ref.label("ref"), sha.label("sha"), Extraction.parser_version.label("version"))
-        .ext(distinct_on(act_ref))
-        .where(is_section)
-        .order_by(act_ref, Extraction.extracted_at.desc(), Extraction.id)
+        select(doc.label("ref"), sha.label("sha"), Extraction.parser_version.label("version"))
+        .ext(distinct_on(doc))
+        .where(is_unit)
+        .order_by(doc, Extraction.extracted_at.desc(), Extraction.id)
         .subquery()
     )
     newest = (
         select(Extraction.id)
-        .ext(distinct_on(act_ref, section_no))
+        .ext(distinct_on(doc, unit))
         .join(
             load,
             and_(
-                load.c.ref == act_ref,
+                load.c.ref == doc,
                 load.c.sha == sha,
                 load.c.version == Extraction.parser_version,
             ),
         )
-        .where(is_section)
-        .order_by(act_ref, section_no, Extraction.extracted_at.desc(), Extraction.id)
+        .where(is_unit)
+        .order_by(doc, unit, Extraction.extracted_at.desc(), Extraction.id)
     )
-    if ref is not None:
-        newest = newest.where(act_ref == ref)
+    if key is not None:
+        newest = newest.where(doc == key)
     return select(Extraction.id).where(
         Extraction.id.in_(newest),
         Extraction.confidence["band"].as_string().in_(sorted(set(bands) - NEVER_READABLE)),
@@ -121,6 +128,12 @@ def readable_section_ids(bands: Collection[str], ref: str | None = None) -> Sele
             Review.extraction_id == Extraction.id, Review.decision == ReviewDecision.reject
         ),
     )
+
+
+def readable_section_ids(bands: Collection[str], ref: str | None = None) -> Select[Any]:
+    """Ids of the extractions a genelge section is read from (of one genelge if `ref` is given):
+    `newest_load_ids` of the genelge sections."""
+    return newest_load_ids(ADMIN_ACT_PARSER_NAME, "act_ref", "section_no", bands, ref)
 
 
 async def act_is_readable(db: AsyncSession, ref: str, bands: frozenset[Band]) -> bool:
@@ -137,7 +150,7 @@ async def section_as_of(
     text."""
     row = (
         await db.execute(
-            select(Extraction, Source.title)
+            select(Extraction, Source.title, Source.legal_status)
             .join(Source, Source.id == Extraction.source_id)
             .where(
                 Extraction.id.in_(readable_section_ids(bands, ref)),
@@ -147,7 +160,7 @@ async def section_as_of(
     ).one_or_none()
     if row is None:
         return {"status": UNKNOWN_SECTION, "reason": "not_published"}
-    extraction, title = row
+    extraction, title, legal_status = row
     band = extraction.confidence["band"]
     f = extraction.fields
     latest = f["latest_snapshot_date"]
@@ -156,6 +169,7 @@ async def section_as_of(
         "section_no": section_no,
         "citation": citation(ref, section_no),
         "title": title,
+        "legal_status": legal_status.value,
         "children": f["children"],
         "latest_snapshot_date": latest,
         "stale": as_of > date.fromisoformat(latest) if latest else None,
@@ -166,7 +180,9 @@ async def section_as_of(
         "extraction_id": extraction.id,
     }
     for v in f["versions"]:
-        if v["valid_from"] and date.fromisoformat(v["valid_from"]) <= as_of:
+        # a wording whose start is unknown (an undated genelge, task 27b) is not dated "after"
+        # any day: it is returned, with `valid_from` null
+        if not v["valid_from"] or date.fromisoformat(v["valid_from"]) <= as_of:
             if v["change_kind"] == "repealed":
                 return {"status": NOT_IN_FORCE, "reason": "repealed", "version": v, **base}
             return {"status": FOUND, "version": v, **base}
@@ -185,7 +201,7 @@ async def readable_sections(
     there is none."""
     rows = (
         await db.execute(
-            select(Extraction, Source.title)
+            select(Extraction, Source.title, Source.legal_status)
             .join(Source, Source.id == Extraction.source_id)
             .where(Extraction.id.in_(readable_section_ids(bands, ref)))
             .order_by(Extraction.fields["ordinal"].as_integer())
@@ -196,6 +212,7 @@ async def readable_sections(
     return {
         "ref": ref,
         "title": rows[0].title,
+        "legal_status": rows[0].legal_status.value,
         "sections": [
             {
                 "section_no": e.fields["section_no"],
@@ -206,7 +223,7 @@ async def readable_sections(
                 "band": e.confidence["band"],
                 "extraction_id": e.id,
             }
-            for e, _ in rows
+            for e, _, _ in rows
         ],
     }
 

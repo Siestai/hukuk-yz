@@ -23,6 +23,7 @@ from app.eval.retrieval import (
     category_share,
     collapse,
     expectation_status,
+    label,
     main,
     matches,
     metrics,
@@ -37,6 +38,8 @@ from app.settings import TestBand, get_settings
 from tests.conftest import FakeEmbedder
 from tests.test_chunk_index import load_decision
 from tests.test_loaders_admin_acts import load_acts
+from tests.test_loaders_documents import LOW_SHA, REG_SHA, low_regulation, regulation
+from tests.test_loaders_documents import load as load_documents
 from tests.test_search import _index_sections, index_all, set_band
 
 STATUTE = {"category": "statute", "ref": "4857 m.18"}
@@ -379,3 +382,54 @@ def main_args(file: Path, out: Path, *extra: str) -> Any:
         elif flag in ("statute", "admin_act", "decision"):
             ns.category = flag
     return ns
+
+
+def test_a_document_expectation_matches_its_file_and_unit() -> None:
+    """Task 27b: `{"category", "file_sha256", "unit"}`; a part or a subsection of the unit
+    stands for it, and no unit means any unit of the document."""
+    sha = "a" * 64
+    hit = {"category": "regulation", "ref": "yonetmelik-x m.4/2", "file_sha256": sha}
+    assert matches(
+        {"category": "regulation", "file_sha256": sha, "unit": "m.4"}, {**hit, "unit": "m.4/2"}
+    )
+    assert matches(
+        {"category": "regulation", "file_sha256": sha, "unit": None}, {**hit, "unit": "m.9"}
+    )
+    assert matches(
+        {"category": "admin_act", "file_sha256": sha, "unit": "m.2.5"},
+        {**hit, "category": "admin_act", "unit": "m.2.5.1"},
+    )
+    assert not matches(
+        {"category": "regulation", "file_sha256": sha, "unit": "m.4"}, {**hit, "unit": "m.40"}
+    )
+    assert not matches(
+        {"category": "regulation", "file_sha256": "b" * 64, "unit": None}, {**hit, "unit": "m.4"}
+    )
+    assert not matches(
+        {"category": "general_letter", "file_sha256": sha, "unit": None}, {**hit, "unit": "m.4"}
+    )
+    assert label({"category": "regulation", "file_sha256": sha, "unit": None}) == (
+        "regulation aaaaaaaaaaaa (any unit)"
+    )
+
+
+async def test_expectation_status_for_a_document(
+    kb_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await load_documents(kb_factory, regulation(), low_regulation())
+    questions = [
+        {
+            "id": "Q",
+            "expected": [
+                {"category": "regulation", "file_sha256": REG_SHA, "unit": "m.4"},
+                {"category": "regulation", "file_sha256": REG_SHA, "unit": None},
+                {"category": "regulation", "file_sha256": LOW_SHA, "unit": "m.1"},  # low band
+                {"category": "regulation", "file_sha256": REG_SHA, "unit": "m.99"},
+            ],
+        }
+    ]
+    async with kb_factory() as session:
+        found = await expectation_status(
+            session, questions, as_of=date(2026, 11, 29), bands=("high", "medium")
+        )
+    assert [found[("Q", i)] for i in range(4)] == [READABLE, READABLE, NOT_READABLE, MISSING]
