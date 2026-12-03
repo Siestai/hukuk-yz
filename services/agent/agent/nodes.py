@@ -723,6 +723,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 # over `MAX_NAMED_LAWS` that are not (task 27e).
                 "laws": made.laws,
                 "laws_ignored": made.laws_ignored,
+                # Those of them a date the question writes brought in (task 27e2).
+                "laws_by_date": made.laws_by_date,
                 "queries": len(made.queries),
                 "model_queries": len(made.model_queries),
             }

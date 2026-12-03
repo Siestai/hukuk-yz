@@ -13,6 +13,9 @@ and comes in only when the question names it or the question's date is before it
 
 `named_laws` finds the laws a text names, by number ("6098 sayılı", "506 m.70") or by name
 ("Türk Borçlar Kanunu"); the app reads it from the query, the agent from the question.
+`question_dates` finds the dates a question writes ("12.03.2005", "2005 yılında") and
+`repealed_after` the repealed laws in force on such a date: the agent searches them as named when
+the intake found no event date (task 27e2).
 """
 
 import re
@@ -179,3 +182,76 @@ def named_laws(text: str) -> list[str]:
     for m in _ABBREVIATION_RE.finditer(text):
         found.append((m.start(), _ABBREVIATIONS[m.group(1)]))
     return list(dict.fromkeys(number for _, number in sorted(found)))
+
+
+# Dates a question writes (task 27e2), read on the folded text. A full date: "12.03.2005",
+# "12/03/2005", "12 Mart 2005"; a month and year is the month's first day ("Mart 2005", "2005
+# Mart ayında"). A year with Turkish year context: "2005 yılında", "2005 yılı", "2005 senesinde",
+# "2005'te" / "2005’de" (any suffix after an apostrophe), "1999-2005 arası", "1999 ile 2005
+# yılları arasında", "1999 ve 2005 yıllarında"; not "2005 yıllık izin".
+# A number glued to a "/" or "." ("2016/21", "E. 2006/121", "2.005") is no year; a bare number
+# ("5510 sayılı", "m. 2005", "2005 TL") has no year context.
+_MONTHS = (
+    "ocak",
+    "şubat",
+    "mart",
+    "nisan",
+    "mayıs",
+    "haziran",
+    "temmuz",
+    "ağustos",
+    "eylül",
+    "ekim",
+    "kasım",
+    "aralık",
+)
+_YEAR = r"(?<![\d/.,])((?:19|20)\d\d)(?![\d/]|[.,]\d)"
+_NUMERIC_DATE_RE = re.compile(r"(?<![\d/.])(\d{1,2})([./])(\d{1,2})\2(\d{4})(?![\d/]|[.,]\d)")
+_MONTH = rf"({'|'.join(_MONTHS)})\w*"
+_NAMED_DATE_RE = re.compile(rf"(?<![\w.])(?:(\d{{1,2}})\s+)?{_MONTH}\s+(\d{{4}})(?!\d)")
+_YEAR_MONTH_RE = re.compile(rf"{_YEAR}\s+{_MONTH}")
+_YEAR_WORD = r"(?:yıl(?!lık)|sene)"
+_YEAR_RE = re.compile(rf"{_YEAR}(?:\s*['’]\s*\w|\s+{_YEAR_WORD})")
+_YEAR_RANGE_RE = re.compile(
+    rf"{_YEAR}\s*(?:[-–]|\s(?:ile|ve)\s)\s*{_YEAR}\s*(?:['’]\s*\w+\s+)?"
+    rf"(?:arası|arasında|{_YEAR_WORD}|döne)"
+)
+
+
+def _day(year: int, month: int, day: int) -> date | None:
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def question_dates(text: str, today: date) -> list[date]:
+    """The dates `text` writes, in order of mention, each once; a year counts as its first day
+    (so "2008 yılında" is 1.1.2008, before 5510 took over on 1.10.2008: 506 comes in, which a
+    transition question needs). A date after `today` is no date the question is about (a typo
+    or a plan): left out."""
+    folded = fold(text)
+    found: list[tuple[int, date | None]] = []
+    for m in _NUMERIC_DATE_RE.finditer(folded):
+        found.append((m.start(), _day(int(m[4]), int(m[3]), int(m[1]))))
+    for m in _NAMED_DATE_RE.finditer(folded):
+        found.append((m.start(), _day(int(m[3]), _MONTHS.index(m[2]) + 1, int(m[1] or 1))))
+    for m in _YEAR_MONTH_RE.finditer(folded):
+        found.append((m.start(), date(int(m[1]), _MONTHS.index(m[2]) + 1, 1)))
+    # The year of a full date ("12 Mart 2005'te") is that date's, not the year's first day.
+    spans = [
+        (m.start(), m.end())
+        for r in (_NUMERIC_DATE_RE, _NAMED_DATE_RE, _YEAR_MONTH_RE)
+        for m in r.finditer(folded)
+    ]
+    for m in _YEAR_RE.finditer(folded):
+        if not any(start <= m.start(1) < end for start, end in spans):
+            found.append((m.start(), date(int(m[1]), 1, 1)))
+    for m in _YEAR_RANGE_RE.finditer(folded):
+        found += [(m.start(1), date(int(m[1]), 1, 1)), (m.start(2), date(int(m[2]), 1, 1))]
+    return list(dict.fromkeys(d for _, d in sorted(found, key=lambda f: f[0]) if d and d <= today))
+
+
+def repealed_after(day: date) -> list[str]:
+    """The repealed laws still in force on `day` (repealed after it), in registry order."""
+    return [law.number for law in LAW_REGISTRY if law.repealed_on and day < law.repealed_on]
