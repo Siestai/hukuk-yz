@@ -2097,18 +2097,72 @@ source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4857.pdf"
 note = "yürürlük tablosu (4857 güncel metin): md. 109"
 
 [[act]]
+law = "7571"
+kabul_tarihi = 2025-12-24
+rg_tarihi = 2025-12-25
+rg_sayisi = "33118"
+yururluk = 2025-12-25
+source_url = "https://www.resmigazete.gov.tr/eskiler/2025/12/20251225-33.htm"
+note = "yürürlük tablosu (5510 güncel metin): Geçici 111 -> 25/12/2025 (7571 md. 29; RG md. 39 (b) 'diğer maddeleri yayımı tarihinde')"
+
+[[act]]
 law = "7573"
 kabul_tarihi = 2026-01-23
+rg_tarihi = 2026-01-29
+rg_sayisi = "33152"
 yururluk = 2026-01-29
-source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4857.pdf"
-note = "yürürlük tablosu (4857 güncel metin): Geçici 12"
+source_url = "https://www.resmigazete.gov.tr/eskiler/2026/01/20260129-1.htm"
+note = "yürürlük tablosu (4857 güncel metin): Geçici 12. Görev 27g, 5510 tablosu: Ek 19 'Ocak 2026 ödeme döneminden itibaren uygulanmak üzere yayımı tarihinde' (29/1/2026; 7573 md. 7, RG md. 14 b; ana tarih yayım tarihi, 7539 gibi); Geçici 112 1/1/2026'dan itibaren (istisna)"
+
+[[act.exception]]
+statute = "5510"
+article = "Geçici 112"
+scope = "7573 md. 8; RG md. 14 (a): 1/1/2026 tarihinden itibaren uygulanmak üzere yayımı tarihinde; geriye etkili; yayım 2026-01-29"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
 
 [[act]]
 law = "7578"
 kabul_tarihi = 2026-04-22
+rg_tarihi = 2026-05-01
+rg_sayisi = "33240"
 yururluk = 2026-05-01
-source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4857.pdf"
-note = "yürürlük tablosu (4857 güncel metin): md. 74, Ek 2"
+source_url = "https://www.resmigazete.gov.tr/eskiler/2026/05/20260501-1.htm"
+note = "yürürlük tablosu (4857 güncel metin): md. 74, Ek 2. Görev 27g, 5510 tablosu: md. 15, 18 -> 1/5/2026 (7578 md. 18, 19; RG md. 27 (b) 'diğer maddeleri yayımı tarihinde')"
+
+[[act]]
+law = "7590"
+kabul_tarihi = 2026-07-24
+rg_tarihi = 2026-07-31
+rg_sayisi = "33326"
+yururluk = 2026-07-31
+source_url = "https://www.resmigazete.gov.tr/eskiler/2026/07/20260731-2.htm"
+note = "yürürlük tablosu (5510 güncel metin): Ek 19 'Temmuz 2026 ödeme döneminden itibaren uygulanmak üzere yayımı tarihinde' (31/7/2026; 7590 md. 16, RG md. 31 ç; ana tarih yayım tarihi, 7539 gibi); md. 81 1/8/2026 (istisna)"
+
+[[act.exception]]
+statute = "5510"
+article = "81"
+scope = "7590 md. 15 (başlık, üçüncü fıkra mülga); RG md. 31 (c): 1/8/2026 tarihinde"
+yururluk = 2026-08-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act]]
+law = "7594"
+kabul_tarihi = 2026-08-09
+rg_tarihi = 2026-08-18
+rg_sayisi = "33344"
+yururluk = 2026-08-18
+source_url = "https://www.resmigazete.gov.tr/eskiler/2026/08/20260818-2.htm"
+note = "yürürlük tablosu (5510 güncel metin): Geçici 18 -> 18/8/2026 (7594 md. 6; RG md. 8 (c) 'diğer maddeleri yayımı tarihinde')"
+
+[[act]]
+law = "7598"
+kabul_tarihi = 2026-11-18
+rg_tarihi = 2026-11-28
+rg_sayisi = "33444"
+yururluk = 2026-11-28
+source_url = "https://www.resmigazete.gov.tr/eskiler/2026/11/20261128-1.htm"
+note = "yürürlük tablosu (5510 güncel metin): md. 105 -> 28/11/2026 (Türk Kızılay Kanunu md. 7; RG md. 8 'yayımı tarihinde')"
 
 [[act]]
 law = "6552"
@@ -3159,8 +3213,11 @@ note = "yürürlük tablosu (4447 güncel metin): E.:2021/5; K.:2023/109 -> Geç
 [[act]]
 law = "7566"
 kabul_tarihi = 2025-12-04
-source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
-note = "yürürlük tablosu (4447 güncel metin): Geçici 35; genel yürürlük tarihi yazılmadı (notu 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+rg_tarihi = 2025-12-19
+rg_sayisi = "33112"
+yururluk = 2025-12-19
+source_url = "https://www.resmigazete.gov.tr/eskiler/2025/12/20251219-1.htm"
+note = "yürürlük tablosu (4447 güncel metin): Geçici 35. Görev 27g: genel tarih RG md. 38 (e) 'diğer maddeleri yayımı tarihinde' (19/12/2025); 5510 tablosu: Geçici 110 -> 19/12/2025 (genel tarih), md. 41, 46, 82, Ek 24, Geçici 4, 31, 36, 43, 44, 84 -> 1/1/2026 (md. 38 b: 7566 md. 21, 24, 25, 26), md. 52, 81, Ek 5, 6, 9, Geçici 108 -> 2026 Ocak başı 1/1/2026 (md. 38 ç: 7566 md. 22, 23, 27)"
 
 [[act.exception]]
 statute = "4447"
@@ -3169,11 +3226,126 @@ scope = ""
 yururluk = 2025-12-19
 source = "yürürlük tablosu: 4447 güncel metin"
 
+[[act.exception]]
+statute = "5510"
+article = "41"
+scope = "7566 md. 21 (a); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "46"
+scope = "7566 md. 21 (b); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "82"
+scope = "7566 md. 24 (7,5 kat -> 9 kat); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Ek 24"
+scope = "7566 md. 25 (ek madde); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Geçici 4"
+scope = "7566 md. 26 (ek fıkra); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Geçici 31"
+scope = "7566 md. 21 (c); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Geçici 36"
+scope = "7566 md. 21 (ç); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Geçici 43"
+scope = "7566 md. 21 (d); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Geçici 44"
+scope = "7566 md. 21 (e); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Geçici 84"
+scope = "7566 md. 21 (f); RG md. 38 (b): 1/1/2026 tarihinde"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "52"
+scope = "7566 md. 22 (a); RG md. 38 (ç): 2026 yılı Ocak ayı başında"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Ek 5"
+scope = "7566 md. 22 (b); RG md. 38 (ç): 2026 yılı Ocak ayı başında"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Ek 6"
+scope = "7566 md. 22 (c); RG md. 38 (ç): 2026 yılı Ocak ayı başında"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Ek 9"
+scope = "7566 md. 22 (ç); RG md. 38 (ç): 2026 yılı Ocak ayı başında"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "81"
+scope = "7566 md. 23 (oranlar, (ı) bendi, (k) bendi mülga); RG md. 38 (ç): 2026 yılı Ocak ayı başında"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
+[[act.exception]]
+statute = "5510"
+article = "Geçici 108"
+scope = "7566 md. 27; RG md. 38 (ç): 2026 yılı Ocak ayı başında"
+yururluk = 2026-01-01
+source = "yürürlük tablosu: 5510 güncel metin"
+
 [[act]]
 law = "7577"
 kabul_tarihi = 2026-04-02
-source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
-note = "yürürlük tablosu (4447 güncel metin): md. 49; genel yürürlük tarihi yazılmadı (notu 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
+rg_tarihi = 2026-04-17
+rg_sayisi = "33227"
+yururluk = 2026-04-17
+source_url = "https://www.resmigazete.gov.tr/eskiler/2026/04/20260417-21.htm"
+note = "yürürlük tablosu (4447 güncel metin): md. 49. Görev 27g: genel tarih RG md. 14 (ç) 'diğer maddeleri yayımı tarihinde' (17/4/2026); 5510 tablosu: md. 80 -> 17/4/2026 (7577 md. 10; genel tarih)"
 
 [[act.exception]]
 statute = "4447"

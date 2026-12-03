@@ -177,9 +177,13 @@ def test_an_exception_read_from_a_statutes_text_links_that_text() -> None:
 
 
 TABLES = Path(__file__).parent / "fixtures" / "statutes" / "inforce_tables"
-TABLE_LAWS = ("2829", "3713", "4447", "5953", "6098", "6331", "6735", "854")
+TABLE_LAWS = ("2829", "3713", "4447", "5510", "5953", "6098", "6331", "6735", "854")
 # Dates a table gives as a rule or in words, not as a date: (statute, law, date) -> its wording.
 WORDED = {
+    ("5510", "KHK-690", date(2017, 5, 1)): "29/4/2017 tarihini izleyen aybaşında",
+    ("5510", "7161", date(2019, 2, 1)): "81inci madde yayımını izleyen aybaşından itibaren",
+    ("5510", "AYM", date(2020, 11, 14)): "Yayımı tarihi olan 14/2/2020 tarihinden başlayarak "
+    "dokuz ay sonra",
     ("854", "KHK-698", date(2018, 7, 9)): "andiçerek göreve başladığı tarihte",
     ("4447", "5838", date(2009, 3, 1)): "28/2/2009 tarihini izleyen aybaşında",
     ("4447", "7252", date(2020, 8, 1)): "Geçici Madde 26 ile ilgili değişiklik yayımı tarihini "
@@ -430,6 +434,15 @@ RG_CHECKED = {
     ("KHK-674", date(2016, 7, 15)): (date(2016, 9, 1), "29818 (2. Mükerrer)"),  # alias
     ("AYM", date(2009, 6, 18)): (date(2009, 11, 26), "27418"),
     ("6462", date(2013, 4, 25)): (date(2013, 5, 3), "28636"),
+    # task 27g: the acts that changed 5510 after its 24.11.2025 snapshot (RG pages, 3/12/2026)
+    ("7566", date(2025, 12, 4)): (date(2025, 12, 19), "33112"),
+    ("7571", date(2025, 12, 24)): (date(2025, 12, 25), "33118"),
+    ("7573", date(2026, 1, 23)): (date(2026, 1, 29), "33152"),
+    ("7577", date(2026, 4, 2)): (date(2026, 4, 17), "33227"),
+    ("7578", date(2026, 4, 22)): (date(2026, 5, 1), "33240"),
+    ("7590", date(2026, 7, 24)): (date(2026, 7, 31), "33326"),
+    ("7594", date(2026, 8, 9)): (date(2026, 8, 18), "33344"),
+    ("7598", date(2026, 11, 18)): (date(2026, 11, 28), "33444"),
 }
 
 
@@ -437,3 +450,59 @@ def test_rg_checked_acts_carry_the_rg_date_and_issue() -> None:
     acts = load_acts().acts
     for key, rg in RG_CHECKED.items():
         assert (acts[key].rg_tarihi, acts[key].rg_sayisi) == rg, key
+
+
+# Task 27g: the acts that changed 5510 after its 24.11.2025 snapshot; the last rows of the 5510
+# table, in this order.
+LATE_5510 = ("7566", "7571", "7573", "7577", "7578", "7590", "7594", "7598")
+
+
+def _late_5510_rows() -> dict[str, str]:
+    """The row of each act of `LATE_5510` in the 5510 table: from the line that starts with its
+    number up to the line that starts with the next act's."""
+    lines = (TABLES / "5510.txt").read_text(encoding="utf-8").splitlines()
+    starts = [
+        next(i for i, line in enumerate(lines) if re.match(rf"{law}(?!\d)", line))
+        for law in LATE_5510
+    ]
+    ends = [*starts[1:], len(lines)]
+    return {
+        law: _norm("\n".join(lines[s:e])) for law, s, e in zip(LATE_5510, starts, ends, strict=True)
+    }
+
+
+def _cell(article: str) -> str:
+    """`Ek 24` -> `Ek Madde 24`, as the table writes it."""
+    return re.sub(r"^(Ek|Geçici) ", r"\1 Madde ", article)
+
+
+def test_late_5510_acts_follow_their_row_and_rg_page() -> None:
+    """Every date entered for a 5510 article under the acts after the 24.11.2025 snapshot (and the
+    act's own date) stands in that act's row of the 5510 table, with the article; the act cites
+    its own Resmî Gazete page."""
+    rows = _late_5510_rows()
+    acts = {a.law: a for a in load_acts().acts.values() if a.law in LATE_5510}
+    assert set(acts) == set(LATE_5510)
+    for law, act in acts.items():
+        row = rows[law]
+        assert act.yururluk and re.search(_dmy(act.yururluk), row), law
+        rg = act.rg_tarihi
+        assert rg and (law, act.kabul_tarihi) in RG_CHECKED, law
+        assert act.source_url and act.source_url.startswith(
+            f"{RG}eskiler/{rg.year}/{rg.month:02d}/{rg:%Y%m%d}-"
+        ), law
+        for exc in act.exceptions:
+            if exc.statute != "5510":
+                continue
+            assert exc.yururluk and re.search(_dmy(exc.yururluk), row), (law, exc.article)
+            assert re.search(rf"(?<![\w]){_cell(exc.article)}(?!\d)", row), (law, exc.article)
+            assert exc.source == "yürürlük tablosu: 5510 güncel metin", (law, exc.article)
+
+
+def test_7566_keeps_the_4447_date_and_dates_the_5510_articles() -> None:
+    act = load_acts().get("7566", date(2025, 12, 4))
+    assert act is not None
+    by_article = {(e.statute, e.article): e.yururluk for e in act.exceptions}
+    assert by_article[("4447", "Geçici 35")] == date(2025, 12, 19)
+    assert by_article[("5510", "82")] == date(2026, 1, 1)  # 7566 md. 24, RG md. 38 (b)
+    assert act.yururluk == date(2025, 12, 19)  # RG md. 38 (e): Geçici 110
