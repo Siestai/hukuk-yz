@@ -31,6 +31,16 @@ Arama dizininde kanun 5 kaynak, genelge 2 (2018/38, 2020/8), karar 6.302. Drive 
 2. Künye ayrıştırma ve okuma, kaynak etiketleri (Yönetmelik, Tebliğ, Genel yazı, mülga, teyitsiz), web metinleri.
 3. Arama ölçümü `document` beklentisini (dosya sha256 + birim) sayar.
 
+### 27e: sonradan eklenen kanunlar kendi listesinde, mülga kanun varsayılan aramada yok
+Neden: 27b'nin 9 kanunu kanun listesine girince kanun tür içi R@5 0,583 → 0,466, gruplu R@10 0,453 → 0,389 düştü; gruplu arama ortancası 0,64 → 0,87 sn. Aday sorgusu 5 çekirdek kanunla sınırlanınca taban değerler geri geldi (ilk 20'yi sonradan süzmek yetmedi).
+1. Kanun grupları tek kayıtta: `hukuk_models.statute_groups` (çekirdek 1475, 4857, 5510, 6356, 7036; diğer her kanun "sonradan eklenen"; kayıtsız numara da öyle; 506 `repealed_on` 01.10.2008).
+2. Gruplu arama: `statute` yalnız çekirdek (kota 4), yeni `statute_related` (kota 2, `limit_statute_related`); sınır her listenin iki aday sorgusunda `source_id IN (...)`. İsabetlerin türü `statute` kalır.
+3. Adı geçen çekirdek dışı kanun (`laws` parametresi ya da sorgudaki numara / ad) kendi listesi `statute:<numara>` (kota 4, `limit_statute_named`); çekirdek kanunun adı bir şey değiştirmez.
+4. Mülga kanun varsayılan aramada yok (gruplu ve gruplanmamış); adı geçince ya da `as_of` mülga tarihinden önceyse girer.
+5. Düz `results` sırası listelerin geliş sırası: statute, admin_act, decision, regulation, general_letter, statute_related, sonra adı geçen kanunlar (`KB_RESULT_ORDER`).
+6. Ajan sorgu başına: çekirdek kanun 3, sonradan eklenen 1, adı geçen kanun 3; okuma bütçesinde kanun sayılır, aynı sorgunun çekirdek kanunlarından sonra okunur. Listelerin iki sorgusu ve embedding paralel.
+7. İnceleme düzeltmesi: numara + ad ("5510 sayılı Sosyal Sigortalar Kanunu") yalnız numarayı verir. Ajan `laws_from_query=false` gönderir. Okuma bütçesi listelere göre: çekirdek 5, adı geçen her kanun 3 (soru başına en çok 3 kanun), sonradan eklenenler 2; `TOTAL_READ_CAP` 30 bağlar. Bir arama en çok 6 bağlantı tutar; kanun numaraları 60 sn önbellekte.
+
 ## Yükleme ve kabul (canlı, Themis)
 - Her yükleme öncesi yedek, önce kuru koşu, sonra parti parti; her partiden sonra embedding sayısı ve hata (> %2 ise dur).
 - Kapsam hunisi sonrası: kapsamdaki dosyaların en az %95'i okunur ve dizinde (extraction + chunk + embedding); bel kemiği belgeler (2020/20, 2013/11, 2016/21, 2011/13, Çalışma Talimatı, Sosyal Sigorta İşlemleri Yönetmeliği) %100; kalanlar nedeniyle listeli; sessiz boş metin 0.

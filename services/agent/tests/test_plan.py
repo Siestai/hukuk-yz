@@ -49,9 +49,12 @@ def test_the_decision_quota_is_one_for_a_bilgi_question_and_a_social_security_qu
         domain=question_domain,
     )
 
-    # Task 27c: each document type its own quota; only the decisions narrow.
+    # Task 27c: each document type its own quota; only the decisions narrow. Task 27e: one law
+    # added after the core list, three of a law the question names.
     assert plan.quotas == {
         "statute": 3,
+        "statute_related": 1,
+        "statute_named": 3,
         "regulation": 2,
         "admin_act": 3,
         "general_letter": 1,
@@ -285,3 +288,65 @@ def test_a_branch_scoped_citation_is_demanded_in_the_known_cite_when_branch_only
 
 def test_a_template_without_required_citations_demands_none() -> None:
     assert make_plan(get_topic("ise_iade"), "İşe iade", EMPTY, TODAY).must_cite == []
+
+
+# Task 27e: the laws added after the core list and the laws the question names.
+
+
+@pytest.mark.parametrize(
+    ("question", "laws"),
+    [
+        ("Türk Borçlar Kanunu m.438 ve 4857 sayılı İş Kanunu m.17 ihbar", ["6098"]),
+        ("Sosyal Sigortalar ve Genel Sağlık Sigortası Kanunu m.28 yaşlılık", []),
+        ("506 sayılı Sosyal Sigortalar Kanunu ve Deniz İş Kanunu", ["506", "854"]),
+        # The number before the name wins (review of 27e): 5510 is core, no 506 list.
+        ("5510 sayılı Sosyal Sigortalar Kanunu m.28", []),
+        ("818 sayılı Borçlar Kanunu m.332", ["818"]),
+        ("İşten çıkarıldım, tazminat alabilir miyim?", []),
+    ],
+)
+def test_the_plan_names_the_laws_of_the_question_that_are_not_core(
+    question: str, laws: list[str]
+) -> None:
+    plan = make_plan(get_topic("genel"), question, EMPTY, TODAY)
+
+    assert plan.laws == laws
+    # Only the core statutes double with a field: a later or a named law keeps its quota.
+    doubled = make_plan(get_topic("ise_iade"), question, EMPTY, TODAY).search_quotas()
+    assert (doubled["statute"], doubled["statute_related"], doubled["statute_named"]) == (6, 1, 3)
+
+
+def _grouped(group: str, *refs: str) -> list[KbHit]:
+    return [h.model_copy(update={"group": group}) for h in _statutes(*refs)]
+
+
+def test_each_statute_list_is_cut_to_its_own_quota_after_the_core_ones() -> None:
+    hits = [
+        *_grouped("statute", "5510 m.80", "4857 m.17", "4857 m.18", "4857 m.25"),
+        *_grouped("statute:6098", "6098 m.438", "6098 m.439", "6098 m.440", "6098 m.441"),
+        *_grouped("statute_related", "4447 m.48", "6331 m.4"),
+        hit("a:1", "2020/8 m.3.1", "2020/8 m.3.1", "metin", category="admin_act"),
+    ]
+
+    kept = statute_first(hits, "is_hukuku", 3, have={"s:6331 m.4"}, related=1, named=3)
+
+    assert [h.ref for h in kept] == [
+        "4857 m.17",
+        "4857 m.18",
+        "4857 m.25",
+        "6098 m.438",
+        "6098 m.439",
+        "6098 m.440",
+        # One new later-law article; one already read costs nothing.
+        "4447 m.48",
+        "6331 m.4",
+        "2020/8 m.3.1",
+    ]
+
+
+def test_at_most_three_named_laws_are_searched_apart() -> None:
+    question = "Borçlar Kanunu, İşsizlik Sigortası Kanunu, Deniz İş Kanunu, Basın İş Kanunu"
+    plan = make_plan(get_topic("genel"), question, EMPTY, TODAY)
+
+    assert plan.laws == ["6098", "4447", "854"]
+    assert plan.laws_ignored == ["5953"]

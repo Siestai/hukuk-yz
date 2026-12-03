@@ -4,10 +4,11 @@
 
 Every question of the file (the retrieval set's format: a list of `{"question": ...}`) is embedded
 once (that time is reported apart: it is the embedding API, not the database), then searched
-`--runs` times with `search(..., group_by_category=True)` on the stored vector, and the vector
-ranking of each category is timed on its own with the same filters. It prints the median and p95
-in milliseconds of each. Read-only: it changes nothing and needs `OPENAI_API_KEY` like the
-retrieval eval (one embedding request per question).
+`--runs` times with `search(..., group_by_category=True)` on the stored vector, and each list of
+the search (task 27e: the laws split into lists) is timed step by step on its own with the same
+filters: the full-text ranking, the vector ranking and the records (`_records`). It prints the
+median and p95 in milliseconds of each. Read-only: it changes nothing and needs `OPENAI_API_KEY`
+like the retrieval eval (one embedding request per question).
 """
 
 import argparse
@@ -16,7 +17,8 @@ import json
 import statistics
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -30,7 +32,18 @@ from app.eval.retrieval import DEFAULT_FILE
 
 # Private to the search, read here on purpose (as `app.eval.retrieval` reads `_filters`): the
 # timing must run the very query the search runs.
-from app.search import GROUP_CANDIDATES, GROUP_CATEGORIES, _filters, _vector_ranking, search
+from app.search import (
+    GROUP_CANDIDATES,
+    GROUP_RRF_WEIGHTS,
+    _filters,
+    _fulltext_ranking,
+    _fuse,
+    _kunye_key,
+    _records,
+    _vector_ranking,
+    search,
+    search_lists,
+)
 from app.settings import TestBand, get_settings
 
 
@@ -48,21 +61,21 @@ class _Stored:
 
 @dataclass
 class Timings:
-    """Milliseconds per call: `embed` per question, `search` and `vector[category]` per run."""
+    """Milliseconds per call: `embed` per question, `search` per run and `steps` per run and
+    list ("fulltext statute", "vector statute", "records statute", ...)."""
 
     embed: list[float] = field(default_factory=list)
     search: list[float] = field(default_factory=list)
-    vector: dict[str, list[float]] = field(default_factory=dict)
+    steps: dict[str, list[float]] = field(default_factory=dict)
 
     def summary(self) -> dict[str, dict[str, float]]:
-        rows = {"embed": self.embed, "search grouped": self.search}
-        rows |= {f"vector {c}": v for c, v in self.vector.items()}
+        rows = {"embed": self.embed, "search grouped": self.search, **self.steps}
         return {name: _stats(values) for name, values in rows.items() if values}
 
     def lines(self) -> list[str]:
-        out = [f"{'step':22} {'n':>5} {'median ms':>10} {'p95 ms':>10}"]
+        out = [f"{'step':30} {'n':>5} {'median ms':>10} {'p95 ms':>10}"]
         out += [
-            f"{name:22} {int(s['n']):>5} {s['median']:>10.1f} {s['p95']:>10.1f}"
+            f"{name:30} {int(s['n']):>5} {s['median']:>10.1f} {s['p95']:>10.1f}"
             for name, s in self.summary().items()
         ]
         return out
@@ -84,7 +97,7 @@ async def measure(
     runs: int = 3,
     as_of: date | None = None,
 ) -> Timings:
-    timings = Timings(vector={c: [] for c in GROUP_CATEGORIES})
+    timings = Timings()
     vectors: dict[str, list[float]] = {}
     for q in questions:
         start = time.perf_counter()
@@ -104,22 +117,37 @@ async def measure(
                     group_by_category=True,
                 )
                 timings.search.append((time.perf_counter() - start) * 1000)
-            for category in GROUP_CATEGORIES:
-                conditions = _filters(
-                    unreviewed_bands=bands,
-                    categories=[category],
-                    as_of=as_of,
-                    court_level=None,
-                    date_from=None,
-                    date_to=None,
+            async with factory() as session:
+                lists = await search_lists(session, q=q, as_of=as_of)
+            for item in lists:
+                conditions = item.conditions(
+                    _filters(
+                        unreviewed_bands=bands,
+                        categories=[item.category],
+                        as_of=as_of,
+                        court_level=None,
+                        date_from=None,
+                        date_to=None,
+                    )
                 )
                 async with factory() as session:
-                    start = time.perf_counter()
-                    await _vector_ranking(
-                        session, vectors[q], embedder.model_id, conditions, GROUP_CANDIDATES
-                    )
-                    timings.vector[category].append((time.perf_counter() - start) * 1000)
+                    with _timed(timings, f"fulltext {item.key}"):
+                        fulltext = await _fulltext_ranking(session, q, conditions, GROUP_CANDIDATES)
+                    with _timed(timings, f"vector {item.key}"):
+                        by_vector = await _vector_ranking(
+                            session, vectors[q], embedder.model_id, conditions, GROUP_CANDIDATES
+                        )
+                    fused = _fuse(fulltext, by_vector, GROUP_RRF_WEIGHTS)
+                    with _timed(timings, f"records {item.key}"):
+                        await _records(session, fused, limit=item.quota, key=_kunye_key)
     return timings
+
+
+@contextmanager
+def _timed(timings: Timings, step: str) -> Iterator[None]:
+    start = time.perf_counter()
+    yield
+    timings.steps.setdefault(step, []).append((time.perf_counter() - start) * 1000)
 
 
 async def _run(args: argparse.Namespace) -> int:

@@ -5,7 +5,7 @@ import json
 import os
 import re
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -34,6 +34,7 @@ from app.models.common import (
 )
 from app.models.decision import Decision
 from app.models.user import AppUser, UserRole
+from app.search import clear_statute_laws_cache
 
 if TYPE_CHECKING:
     import httpx
@@ -116,6 +117,15 @@ def make_pdf_fixture() -> Callable[..., bytes]:
 def scan_png() -> bytes:
     """A small scanned page (no text layer), for the OCR tests."""
     return SCAN_PNG_PATH.read_bytes()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_statute_laws() -> Iterator[None]:
+    """No test sees the law numbers another test's database had (`app.search` keeps them for a
+    minute per process)."""
+    clear_statute_laws_cache()
+    yield
+    clear_statute_laws_cache()
 
 
 @pytest.fixture(scope="module")

@@ -33,7 +33,16 @@ from pydantic_ai.messages import ModelResponse
 from agent import llm as llm_module
 from agent.api import Graph, RunRequest, turn_events
 from agent.graph import build_graph
-from agent.kb import GROUP_CATEGORIES, Domain, HttpKbClient, KbClient, KbHit, KbMatch, Unreadable
+from agent.kb import (
+    GROUP_CATEGORIES,
+    Domain,
+    HttpKbClient,
+    KbClient,
+    KbHit,
+    KbMatch,
+    Unreadable,
+    split_statutes,
+)
 from agent.llm import Llm, Models, StopRun, Tier, _model_name
 from agent.llm_schemas import IntakeOutput
 from agent.nodes import Deps
@@ -43,7 +52,6 @@ from agent.trace import NodeRecord, Trace, Tracing, current_record
 from hukuk_models.chat import (
     Answer,
     AnswerEvent,
-    CitationCategory,
     CitationRef,
     Clarification,
     ClarificationAnswer,
@@ -138,17 +146,23 @@ class FixtureKb:
         self,
         q: str,
         *,
-        quotas: Mapping[CitationCategory, int],
+        quotas: Mapping[str, int],
         as_of: date | None = None,
         domain: Domain | None = None,
+        laws: Sequence[str] = (),
     ) -> list[KbHit]:
-        """Per-category quotas over the fixtures; they carry no domain, so `domain` is ignored."""
-        found: list[KbHit] = []
+        """Per-list quotas over the fixtures, the statutes split by law as the knowledge base
+        splits them (`split_statutes`); they carry no domain, so `domain` is ignored."""
+        statutes = await self.search(q, categories=["statute"], as_of=as_of, limit=len(self._hits))
+        found = split_statutes(statutes, quotas=quotas, laws=laws, as_of=as_of)
         for category in GROUP_CATEGORIES:
-            if quotas.get(category, 0) > 0:
-                found += await self.search(
-                    q, categories=[category], as_of=as_of, limit=quotas[category]
-                )
+            if category != "statute" and quotas.get(category, 0) > 0:
+                found += [
+                    h.model_copy(update={"group": category})
+                    for h in await self.search(
+                        q, categories=[category], as_of=as_of, limit=quotas[category]
+                    )
+                ]
         return found
 
     async def read_article(self, ref: str, as_of: date) -> list[KbHit]:

@@ -3,7 +3,7 @@ gives a conditional answer; the gate drops what it must; what cannot pass ends i
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Any
 
@@ -42,7 +42,6 @@ from hukuk_models.chat import (
     Answer,
     AnswerEvent,
     CaseFacts,
-    CitationCategory,
     Clarification,
     ClarificationAnswer,
     ClarificationEvent,
@@ -1778,9 +1777,10 @@ class _GroupedKb(FakeKb):
         self,
         q: str,
         *,
-        quotas: Mapping[CitationCategory, int],
+        quotas: Mapping[str, int],
         as_of: date | None = None,
         domain: Domain | None = None,
+        laws: Sequence[str] = (),
     ) -> list[KbHit]:
         self.grouped_calls.append({"q": q, "quotas": dict(quotas), "domain": domain})
         n = len(self.grouped_calls)
@@ -1810,10 +1810,19 @@ async def test_a_free_search_adds_at_most_five_sources_of_each_type_after_the_re
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
     assert len(kb.grouped_calls) > 1
     # Twice the statutes it reads (task 26c): the field's own laws are read first.
-    # Task 27c: each document type its own quota.
+    # Task 27c: each document type its own quota; task 27e: the later laws and a named law too
+    # (not doubled: the field's priority is among the core laws).
     assert all(
         c["quotas"]
-        == {"statute": 6, "regulation": 2, "admin_act": 3, "general_letter": 1, "decision": 2}
+        == {
+            "statute": 6,
+            "statute_related": 1,
+            "statute_named": 3,
+            "regulation": 2,
+            "admin_act": 3,
+            "general_letter": 1,
+            "decision": 2,
+        }
         for c in kb.grouped_calls
     )
     # Task 26b: a labour template searches labour-law decisions.
@@ -1838,7 +1847,8 @@ async def test_a_free_search_adds_at_most_five_sources_of_each_type_after_the_re
     out = _node_outputs(caplog)
     per_type = {c: 5 for c in GROUP_CATEGORIES} | {"general_letter": letters}
     assert out["node retrieve"]["free_search"] == per_type
-    assert out["node retrieve"]["free_search_cap"] == 25
+    # The types' 25 and the later laws' own 2 (review of 27e); no law named.
+    assert out["node retrieve"]["free_search_cap"] == 25 + 2
     assert out["node retrieve"]["read_by_category"] == per_type | {"statute": 7}
 
 
@@ -2040,9 +2050,10 @@ class _FieldKb(FakeKb):
         self,
         q: str,
         *,
-        quotas: Mapping[CitationCategory, int],
+        quotas: Mapping[str, int],
         as_of: date | None = None,
         domain: Domain | None = None,
+        laws: Sequence[str] = (),
     ) -> list[KbHit]:
         self.grouped_calls.append({"q": q, "quotas": dict(quotas), "domain": domain})
         n = len(self.grouped_calls)
@@ -2864,3 +2875,210 @@ async def test_a_whole_regulation_reads_the_units_the_search_finds_and_a_split_u
         kb, SourceRef(ref=f"{REG_KEY} m.9", category="regulation"), date(2001, 1, 1)
     )
     assert early == [] and not_read == [{"ref": f"{REG_KEY} m.9", "reason": "not_in_force"}]
+
+
+# Task 27e: laws added after the core list in their own list, a named law searched alone, a
+# repealed law only for a date before its repeal.
+
+TBK_432 = (
+    "Belirsiz süreli hizmet sözleşmesinde taraflardan her biri, diğerine bildirim süresine uyarak "
+    "sözleşmeyi feshedebilir."
+)
+TBK_QUESTION = "Türk Borçlar Kanunu hizmet sözleşmesinin feshinde bildirim süresi nedir?"
+
+
+def _law(number: str, article: str, text: str) -> KbHit:
+    return hit(
+        f"statute:{number}:m{article}", f"{number} m.{article}", f"{number} m.{article}", text
+    )
+
+
+async def test_a_named_later_law_is_searched_alone_read_and_cited_as_a_statute() -> None:
+    later = [_law("6098", str(n), f"{TBK_432} {n}") for n in range(430, 436)]
+    kb = FakeKb([*labour_law_hits(), *later])
+    tbk = "statute:6098:m430"
+    script = Script(
+        intake={"topic": "genel", "title": "Fesih", "question_type": "bilgi", "facts": []},
+        holding={"rows": [row(tbk, f"{TBK_432} 430")]},
+        drafts=[general_draft(source_id=tbk, quote=f"{TBK_432} 430")],
+    )
+    graph = make_graph(script, kb)
+    thread = unique_thread()
+
+    answer = only(
+        await turn(graph, RunRequest(thread_id=thread, text=TBK_QUESTION)), AnswerEvent
+    ).answer
+
+    assert kb.grouped_calls and all(c["laws"] == ["6098"] for c in kb.grouped_calls)
+    assert all(c["quotas"]["statute_named"] == 3 for c in kb.grouped_calls)
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert state["plan"]["laws"] == ["6098"]
+    read = [s["ref"] for s in state["read"] if s["ref"].startswith("6098 ")]
+    # Three of the named law from the first search, then up to the statute cap of the turn.
+    assert read[:3] == ["6098 m.430", "6098 m.431", "6098 m.432"]
+    cited = answer.points[0].citations[0]
+    assert (cited.category, cited.ref) == ("statute", "6098 m.430")
+
+
+class _LaterLawKb(FakeKb):
+    """Every query finds two core articles and two of later laws, new for each query, tagged with
+    their list as the knowledge base tags them."""
+
+    async def search_grouped(
+        self,
+        q: str,
+        *,
+        quotas: Mapping[str, int],
+        as_of: date | None = None,
+        domain: Domain | None = None,
+        laws: Sequence[str] = (),
+    ) -> list[KbHit]:
+        self.grouped_calls.append({"q": q, "quotas": dict(quotas), "as_of": as_of})
+        n = len(self.grouped_calls)
+        core = [hit(f"lat-4857-{n}{i}", f"4857 m.{n}0{i}", "4857", "metin") for i in range(2)]
+        later = [hit(f"lat-4447-{n}{i}", f"4447 m.{n}9{i}", "4447", "metin") for i in range(2)]
+        return [
+            *(h.model_copy(update={"group": "statute"}) for h in core),
+            *(h.model_copy(update={"group": "statute_related"}) for h in later),
+        ][: quotas.get("statute", 0) + quotas.get("statute_related", 0)]
+
+
+async def test_a_later_law_is_read_after_the_core_statutes_of_its_query() -> None:
+    kb = _LaterLawKb()
+    graph = make_graph(Script(), kb)
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    free = [s["ref"] for s in state["read"] if s["source_id"].startswith("lat-")]
+    # One later-law article per query (its quota), after the two core ones. The later laws have
+    # their own budget (`FREE_STATUTE_RELATED`, 2; review of 27e), so they do not take the core
+    # statutes' five (`FREE_PER_CATEGORY`): the third query brings the fifth core article only.
+    assert free == [
+        "4857 m.100",
+        "4857 m.101",
+        "4447 m.190",
+        "4857 m.200",
+        "4857 m.201",
+        "4447 m.290",
+        "4857 m.300",
+    ]
+    assert all(s["category"] == "statute" for s in state["read"])
+
+
+async def test_the_search_dates_a_repealed_law_by_the_event_date() -> None:
+    """The plan's date is the `as_of` of the grouped search: 506 comes in as a later law for an
+    event before its repeal (1.10.2008) and stays out after it."""
+    old = _law("506", "60", "Yaşlılık sigortasından aylık bağlanması şartları")
+    reads = {}
+    for event_date in ("2005-03-01", None):
+        kb = FakeKb([*labour_law_hits(), old])
+        intake: dict[str, Any] = {
+            "topic": "genel",
+            "title": "Yaşlılık",
+            "question_type": "bilgi",
+            "event_date": event_date,
+            "facts": [],
+        }
+        script = Script(
+            intake=intake,
+            holding={"rows": [row("statute:5510:m102", M102_5)]},
+            drafts=[general_draft()],
+        )
+        graph = make_graph(script, kb)
+        on = "01.03.2005 tarihinde " if event_date else ""
+        thread = unique_thread()
+        await turn(
+            graph,
+            RunRequest(
+                thread_id=thread,
+                text=f"{on}yaşlılık sigortasından aylık bağlanması şartları nelerdir?",
+            ),
+        )
+        await turn(graph, RunRequest(thread_id=thread, skip=True))  # the template's questions
+        state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+        assert {c["as_of"] for c in kb.grouped_calls} == {
+            date.fromisoformat(event_date) if event_date else TODAY
+        }
+        reads[event_date] = [s["ref"] for s in state["read"]]
+    assert "506 m.60" in reads["2005-03-01"]
+    assert "506 m.60" not in reads[None]
+
+
+class _NamedLawsKb(FakeKb):
+    """The worst case of a turn (review of 27e): every list of every query full, new sources each
+    time, every source longer than the holding map shows of it."""
+
+    async def search_grouped(
+        self,
+        q: str,
+        *,
+        quotas: Mapping[str, int],
+        as_of: date | None = None,
+        domain: Domain | None = None,
+        laws: Sequence[str] = (),
+    ) -> list[KbHit]:
+        self.grouped_calls.append({"q": q, "quotas": dict(quotas), "laws": list(laws)})
+        n = len(self.grouped_calls)
+        long = "k" * 20_000
+
+        def some(group: str, category: str, quota: int) -> list[KbHit]:
+            return [
+                hit(
+                    f"wc-{group}-{n}-{i}", f"{group} {n}.{i}", group, long, category=category
+                ).model_copy(update={"group": group})
+                for i in range(quota)
+            ]
+
+        lists: list[tuple[str, str, int]] = [(c, c, quotas.get(c, 0)) for c in GROUP_CATEGORIES]
+        lists += [("statute_related", "statute", quotas.get("statute_related", 0))]
+        lists += [(f"statute:{law}", "statute", quotas.get("statute_named", 0)) for law in laws]
+        return [h for group, category, quota in lists for h in some(group, category, quota)]
+
+
+async def test_three_named_laws_keep_their_own_budgets_and_the_holding_map_its_tokens(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    from agent.holding import HOLDING_INPUT_TOKENS
+    from agent.nodes import TOTAL_READ_CAP
+
+    caplog.set_level(logging.INFO)
+    kb = _NamedLawsKb()
+    graph = make_graph(Script(intake=INTAKE_SB001), kb)
+    thread = unique_thread()
+    question = (
+        "Türk Borçlar Kanunu, İşsizlik Sigortası Kanunu, Deniz İş Kanunu ve Basın İş Kanunu "
+        "bakımından işe iade şartları nelerdir?"
+    )
+    await turn(graph, RunRequest(thread_id=thread, text=question))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    out = _node_outputs(caplog)
+    # At most three named laws are searched apart; the fourth is traced, not searched.
+    assert out["node plan"]["laws"] == ["6098", "4447", "854"]
+    assert out["node plan"]["laws_ignored"] == ["5953"]
+    assert len(kb.grouped_calls) > 2
+    assert all(c["laws"] == ["6098", "4447", "854"] for c in kb.grouped_calls)
+    retrieve = out["node retrieve"]
+    # Each list its own budget (the rule of 27c): the core statutes keep their five.
+    letters = min(len(kb.grouped_calls), 5)
+    decisions = min(len(kb.grouped_calls) * kb.grouped_calls[0]["quotas"]["decision"], 5)
+    assert retrieve["free_search_by_list"] == {
+        "statute": 5,
+        "statute:6098": 3,
+        "statute:4447": 3,
+        "statute:854": 3,
+        "statute_related": 2,
+        "regulation": 5,
+        "admin_act": 5,
+        "general_letter": letters,
+        "decision": decisions,
+    }
+    assert retrieve["free_search_cap"] == 25 + 2 + 3 * 3
+    # The cap of the turn binds them all, and the holding map stays within its tokens.
+    assert sum(retrieve["read_by_category"].values()) <= TOTAL_READ_CAP
+    assert retrieve["over_cap"]
+    assert out["node holding_map"]["input_tokens_est"] <= HOLDING_INPUT_TOKENS

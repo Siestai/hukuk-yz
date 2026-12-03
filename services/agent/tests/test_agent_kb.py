@@ -7,7 +7,14 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from agent.kb import HttpKbClient, KbHit, KbUnavailable, Unreadable, UnreadableReason
+from agent.kb import (
+    HttpKbClient,
+    KbHit,
+    KbUnavailable,
+    Unreadable,
+    UnreadableReason,
+    split_statutes,
+)
 
 BODY = {
     "results": [
@@ -105,14 +112,19 @@ async def test_a_grouped_search_without_a_domain_sends_none() -> None:
     assert set(seen[0].url.params) == {
         "q",
         "group_by_category",
+        "laws_from_query",
         "limit_statute",
         "limit_regulation",
         "limit_admin_act",
         "limit_general_letter",
         "limit_decision",
+        "limit_statute_related",
+        "limit_statute_named",
     }
-    # A type not in the quotas is asked for none (task 27c: every type its own quota).
+    # A type not in the quotas is asked for none (task 27c: every type its own quota; task 27e:
+    # the later laws and the named laws too); no law named, no `laws`.
     assert seen[0].url.params["limit_regulation"] == "0"
+    assert seen[0].url.params["limit_statute_related"] == "0"
     assert seen[0].url.params["limit_statute"] == "2"
 
 
@@ -442,3 +454,82 @@ async def test_a_search_hit_carries_the_kind_and_the_legal_status() -> None:
         "genel_yazi",
         "bilinmiyor",
     )
+
+
+# Task 27e: laws added after the core list, named laws, repealed laws.
+
+
+def _statute(ref: str) -> dict[str, Any]:
+    return {**BODY["results"][0], "source_id": f"s:{ref}", "ref": ref, "title": ref}
+
+
+async def test_a_grouped_search_sends_the_laws_and_reads_the_lists_by_type() -> None:
+    seen: list[httpx.Request] = []
+    letter = {**_statute("genel-yazi-1 b.1"), "category": "general_letter"}
+    decision = {**_statute("Yargıtay 9. HD, E. 2020/1"), "category": "decision"}
+    groups = {
+        "statute": [_statute("4857 m.17")],
+        "decision": [decision],
+        "general_letter": [letter],
+        "statute_related": [_statute("4447 m.48")],
+        "statute:6098": [_statute("6098 m.438"), _statute("6098 m.439")],
+    }
+    body = {"results": [r for g in groups.values() for r in g], "groups": groups}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=body)
+
+    hits = await client(httpx.MockTransport(handle)).search_grouped(
+        "q", quotas={"statute": 3, "statute_related": 1, "statute_named": 3}, laws=["6098"]
+    )
+
+    params = seen[0].url.params
+    assert params.get_list("laws") == ["6098"]
+    # The laws are the plan's: the app does not read them from the query too.
+    assert params["laws_from_query"] == "false"
+    assert (params["limit_statute_related"], params["limit_statute_named"]) == ("1", "3")
+    # The core statutes, the named law, the later laws, then the types in K10 order (the
+    # flat answer keeps the order the lists were introduced in; the agent reads by type).
+    assert [(h.ref, h.group) for h in hits] == [
+        ("4857 m.17", "statute"),
+        ("6098 m.438", "statute:6098"),
+        ("6098 m.439", "statute:6098"),
+        ("4447 m.48", "statute_related"),
+        ("genel-yazi-1 b.1", "general_letter"),
+        ("Yargıtay 9. HD, E. 2020/1", "decision"),
+    ]
+    assert {h.category for h in hits[:4]} == {"statute"}
+
+
+def _hits(*refs: str) -> list[KbHit]:
+    return [KbHit.model_validate(_statute(r)) for r in refs]
+
+
+def test_split_statutes_splits_a_ranking_as_the_knowledge_base_does() -> None:
+    ranked = _hits("6098 m.1", "506 m.70", "4857 m.17", "6098 m.2", "5510 m.28", "4447 m.1")
+    quotas = {"statute": 3, "statute_related": 1, "statute_named": 3}
+
+    default = split_statutes(ranked, quotas=quotas)
+    named = split_statutes(ranked, quotas=quotas, laws=["6098", "506"])
+    early = split_statutes(ranked, quotas={**quotas, "statute_related": 5}, as_of=date(2005, 1, 1))
+
+    assert [(h.ref, h.group) for h in default] == [
+        ("4857 m.17", "statute"),
+        ("5510 m.28", "statute"),
+        ("6098 m.1", "statute_related"),
+    ]
+    assert [(h.ref, h.group) for h in named] == [
+        ("4857 m.17", "statute"),
+        ("5510 m.28", "statute"),
+        ("6098 m.1", "statute:6098"),
+        ("506 m.70", "statute:506"),
+        ("6098 m.2", "statute:6098"),
+        ("4447 m.1", "statute_related"),
+    ]
+    assert [h.ref for h in early if h.group == "statute_related"] == [
+        "6098 m.1",
+        "506 m.70",
+        "6098 m.2",
+        "4447 m.1",
+    ]

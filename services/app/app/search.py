@@ -22,6 +22,16 @@ and source rank, and grouped into records: a record scores as its best chunk. Wh
   (weighted RRF, full text : vector = 1 : 3, 200 candidates each), one hit per künye,
   `limit_<category>` of each (md. 28: source types stay apart). A document type is its own list
   with its own quota; a new type never enters another type's list (task 27c).
+- Laws (task 27e, `hukuk_models.statute_groups`): the `statute` list holds the core laws only; a
+  law added after them is in `statute_related` (`limit_statute_related`); a law named in `laws`, or
+  in the query unless `laws_from_query` is false, that is not core gets its own list
+  `statute:<number>` (`limit_statute_named`). A
+  repealed law is searched only when named or when `as_of` is before its repeal, in the ungrouped
+  search too. The restriction is a `source_id IN (...)` of each list's candidate queries (a law is
+  one source; its number is the first word of its chunks' künye), so both rankings and the fusion
+  see only that list's laws. Hits of every statute list keep the category `statute`.
+- `results` of a grouped search: the lists in the order they were introduced (`KB_RESULT_ORDER`),
+  then the named laws' lists.
 
 A chunk with license `internal_only` (the journal's editorial summary) is matched but never
 returned: the record's own text is shown instead.
@@ -30,14 +40,19 @@ returned: the record's own text is shown instead.
 import asyncio
 import logging
 import re
+import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import StringConstraints
 from sqlalchemy import ColumnElement, and_, case, func, literal, literal_column, or_, select, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.orm import defer
 
 from app.auth import Db, kb_reader
 from app.chunk_index import EXTRACTION, INDEXED_STATUSES, review_status
@@ -58,12 +73,22 @@ from hukuk_ingest.admin_acts.citation import section_label
 from hukuk_ingest.index.rrf import Scored, authority_weight, group_by_record, rrf
 from hukuk_models import (
     KB_GROUP_CATEGORIES,
+    KB_RESULT_ORDER,
     KbCategory,
     KbCourtLevel,
     KbDomain,
     KbSearchMatch,
     KbSearchResponse,
     KbSearchResult,
+)
+from hukuk_models.statute_groups import (
+    STATUTE_GROUP,
+    STATUTE_NAMED_QUOTA,
+    STATUTE_RELATED_GROUP,
+    is_core,
+    named_group,
+    named_laws,
+    statute_group,
 )
 
 logger = logging.getLogger("app")
@@ -89,7 +114,19 @@ DEFAULT_LIMITS = {
     "admin_act": 3,
     "general_letter": 2,
     "decision": 3,
+    # Task 27e: the laws added after the core list, and each law named that is not core.
+    STATUTE_RELATED_GROUP: 2,
+    STATUTE_NAMED_QUOTA: 4,
 }
+# The connections one grouped search holds at a time (task 27e review): its steps (two rankings
+# and the records of every list) wait for a slot, so 4 concurrent searches fit the pool
+# (`app.db`: 10 + 20) without waiting for a connection.
+GROUP_MAX_CONNECTIONS = 6
+# How long the law number of each statute source is kept per process (`_statute_laws`): a law
+# loaded meanwhile is in its list at most this late.
+STATUTE_LAWS_TTL_SECONDS = 60.0
+# A law number of `laws`: digits only (the first word of a statute künye).
+LawNumber = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,5}$")]
 # Question and function words of a Turkish legal question that say nothing about the passage
 # wanted (already case-folded: no "İ", "I"). Dropped from the full-text query; a plain list on
 # purpose, so a change to it is a visible diff. Numbers are never dropped ("5510 102"), nor is
@@ -107,6 +144,9 @@ STOP_WORDS = frozenset(
 # Turkish case folding for the two letters Python's `lower()` gets wrong ('İ' becomes 'i' plus
 # U+0307, which `\w` drops; 'I' becomes 'i', not 'ı'); the database's locale does not fold them.
 _TURKISH_LOWER = str.maketrans({"İ": "i", "I": "ı"})
+# Columns of a chunk a result never shows, not loaded with it: the embedding is 1024 floats a row
+# (task 27e: loading it made `_records` the slowest step of every list).
+_NOT_SHOWN = (defer(Chunk.embedding), defer(Chunk.tsv))
 # The confidence band the loader gave an extraction (what the review queue shows).
 _BAND = Extraction.confidence["band"].as_string()
 # The file and the unit of a document unit or genelge section that waits for review (task 27b).
@@ -300,13 +340,133 @@ async def _rank(
 ) -> dict[Any, float]:
     """Fused score of every chunk id found by the full text and (if `vector`) the vector
     ranking."""
-    rankings = [await _fulltext_ranking(db, q, conditions, candidates)]
+    fulltext = await _fulltext_ranking(db, q, conditions, candidates)
+    by_vector = None
     if vector is not None and embedder is not None:
-        rankings.append(
-            await _vector_ranking(db, vector, embedder.model_id, conditions, candidates)
-        )
+        by_vector = await _vector_ranking(db, vector, embedder.model_id, conditions, candidates)
+    return _fuse(fulltext, by_vector, weights)
+
+
+def _fuse(
+    fulltext: list[uuid.UUID], by_vector: list[uuid.UUID] | None, weights: Sequence[float] | None
+) -> dict[Any, float]:
+    rankings = [fulltext] if by_vector is None else [fulltext, by_vector]
     # `weights` are (full text, vector); with the full text alone the weight is only a scale.
     return rrf(rankings, weights=weights[: len(rankings)] if weights else None)
+
+
+_statute_laws_cache: dict[str, tuple[float, dict[uuid.UUID, str]]] = {}
+
+
+def clear_statute_laws_cache() -> None:
+    """Forget the cached law numbers (`_statute_laws`): a test, or a loader that wants a new law
+    in its list at once."""
+    _statute_laws_cache.clear()
+
+
+async def _statute_laws(db: AsyncSession) -> dict[uuid.UUID, str]:
+    """The law number of every statute source: the first word of its chunks' künye ("4857
+    m.17"). One source per law, so a list of laws is a list of sources; a handful of rows, each
+    found through `ix_chunk_source_id`. Kept per process and database for
+    `STATUTE_LAWS_TTL_SECONDS` (one round trip less per search)."""
+    bind = db.bind
+    key = (
+        "" if bind is None else str(bind.url if isinstance(bind, AsyncEngine) else bind.engine.url)
+    )
+    cached = _statute_laws_cache.get(key)
+    if cached is not None and time.monotonic() - cached[0] < STATUTE_LAWS_TTL_SECONDS:
+        return cached[1]
+    laws = await _load_statute_laws(db)
+    _statute_laws_cache[key] = (time.monotonic(), laws)
+    return laws
+
+
+async def _load_statute_laws(db: AsyncSession) -> dict[uuid.UUID, str]:
+    first_ref = (
+        select(Chunk.ref)
+        .where(Chunk.source_id == Source.id, Chunk.ref.is_not(None))
+        .limit(1)
+        .correlate(Source)
+        .scalar_subquery()
+    )
+    rows = await db.execute(
+        select(Source.id, first_ref).where(Source.category == SourceCategory.statute)
+    )
+    return {source_id: ref.split(" ", 1)[0] for source_id, ref in rows if ref}
+
+
+@dataclass(frozen=True)
+class SearchList:
+    """One list of a grouped search: its key, the category searched, its quota and, for a list of
+    laws, the statute sources it may return (None: the whole category)."""
+
+    key: str
+    category: str
+    quota: int
+    sources: tuple[uuid.UUID, ...] | None = None
+
+    def conditions(self, base: list[ColumnElement[bool]]) -> list[ColumnElement[bool]]:
+        """`base` (the filters of the category) and the list's laws: a condition of both
+        rankings' candidate queries, so neither ever sees another list's law."""
+        return base if self.sources is None else [*base, Chunk.source_id.in_(self.sources)]
+
+
+async def search_lists(
+    db: AsyncSession,
+    *,
+    q: str,
+    categories: list[str] | None = None,
+    limits: dict[str, int] | None = None,
+    laws: Collection[str] = (),
+    laws_from_query: bool = True,
+    as_of: date | None = None,
+) -> list[SearchList]:
+    """The lists a grouped search runs (`_lists`), with the statute sources of each list of laws."""
+    statutes = await _statute_laws(db) if not categories or "statute" in categories else {}
+    quotas = {**DEFAULT_LIMITS, **(limits or {})}
+    return _lists(quotas, categories, statutes, _named(q, laws, laws_from_query), as_of)
+
+
+def _lists(
+    quotas: dict[str, int],
+    categories: list[str] | None,
+    laws: dict[uuid.UUID, str],
+    named: Sequence[str],
+    as_of: date | None,
+) -> list[SearchList]:
+    """The lists to search, in the order of `results` (`KB_RESULT_ORDER`, then the named laws');
+    one with quota 0 is not searched at all."""
+    by_group: dict[str, list[uuid.UUID]] = {}
+    for source_id, number in laws.items():
+        group = statute_group(number, named=set(named), as_of=as_of)
+        if group is not None:
+            by_group.setdefault(group, []).append(source_id)
+    wanted = [c for c in GROUP_CATEGORIES if not categories or c in categories]
+    lists = []
+    for key in KB_RESULT_ORDER:
+        if key == STATUTE_RELATED_GROUP:
+            if "statute" in wanted:
+                lists.append(SearchList(key, "statute", quotas[key], tuple(by_group.get(key, ()))))
+        elif key in wanted:
+            sources = tuple(by_group.get(key, ())) if key == STATUTE_GROUP else None
+            lists.append(SearchList(key, key, quotas[key], sources))
+    if "statute" in wanted:
+        for number in named:
+            key = named_group(number)
+            lists.append(
+                SearchList(
+                    key, "statute", quotas[STATUTE_NAMED_QUOTA], tuple(by_group.get(key, ()))
+                )
+            )
+    return [item for item in lists if item.quota > 0]
+
+
+def _named(q: str, laws: Collection[str], from_query: bool) -> list[str]:
+    """The laws the request names that are not core, each once: `laws`, then (`from_query`) those
+    `q` writes. A caller that knows the question's laws (the agent: its plan) passes them and
+    `from_query=False`, so a query it wrote itself ("506 sayılı Kanun m.60 ...") opens no list."""
+    from_q = named_laws(q) if from_query else []
+    return [n for n in dict.fromkeys([*laws, *from_q]) if not is_core(n)]
 
 
 async def _records(
@@ -340,6 +500,7 @@ async def _records(
                 Extraction, and_(Chunk.parent_kind == EXTRACTION, Extraction.id == Chunk.parent_id)
             )
             .where(Chunk.id.in_(list(fused)))
+            .options(*_NOT_SHOWN)
         )
     ).all()
     chunks = {str(c.id): c for c, *_ in found}
@@ -409,13 +570,18 @@ async def search(
     limit: int = 10,
     group_by_category: bool = False,
     limits: dict[str, int] | None = None,
+    laws: Collection[str] = (),
+    laws_from_query: bool = True,
 ) -> KbSearchResponse:
-    """`group_by_category`: each of `GROUP_CATEGORIES` (those in `categories`, if given) is
-    searched alone, `limits[category]` records of it kept (`DEFAULT_LIMITS`); `limit` does not
-    apply. A category with fewer hits than its quota leaves the slots empty: they are not
-    given to another category (a per-type quota, not a total). The categories are ranked
-    concurrently, each on its own session of the same engine (one session runs one query at a
-    time)."""
+    """`group_by_category`: each list (`_lists`: the categories of `GROUP_CATEGORIES` in
+    `categories`, if given, the statutes split by law) is searched alone, `limits[list]` records
+    of it kept (`DEFAULT_LIMITS`); `limit` does not apply. A list with fewer hits than its quota
+    leaves the slots empty: they are not given to another list (a per-type quota, not a total).
+
+    The lists are ranked concurrently, and so are the two rankings of a list, each on its own
+    session of the same engine (one session runs one query at a time); the full-text rankings do
+    not wait for the query's embedding; at most `GROUP_MAX_CONNECTIONS` steps hold a connection at
+    a time. `laws`: law numbers the caller names; with `laws_from_query`, those `q` writes too."""
 
     def conditions_for(only: list[str] | None) -> list[ColumnElement[bool]]:
         return _filters(
@@ -428,41 +594,85 @@ async def search(
             domain=domain,
         )
 
-    vector = await _embed_query(embedder, q) if q.strip() else None
-    mode: Literal["hybrid", "fulltext"] = "hybrid" if vector is not None else "fulltext"
-    if group_by_category:
-        quotas = {**DEFAULT_LIMITS, **(limits or {})}
-        wanted = [
-            c
-            for c in GROUP_CATEGORIES
-            if not ((categories and c not in categories) or quotas[c] < 1)
-        ]
-        factory = async_sessionmaker(db.bind, expire_on_commit=False)
+    embedding = asyncio.create_task(_embed_query(embedder if q.strip() else None, q))
+    try:
+        if group_by_category:
+            # Every step on its own short session, closed before the next step asks for a
+            # connection: a step never holds one while it waits for another, so a small pool
+            # makes the search slower, never stuck (the request's own session is not used).
+            factory = async_sessionmaker(db.bind, expire_on_commit=False)
+            gate = asyncio.Semaphore(GROUP_MAX_CONNECTIONS)
 
-        async def one(category: str) -> list[KbSearchResult]:
-            async with factory() as session:
-                fused = await _rank(
+            @asynccontextmanager
+            async def step() -> AsyncIterator[AsyncSession]:
+                async with gate, factory() as session:
+                    yield session
+
+            async with step() as session:
+                wanted = await search_lists(
                     session,
-                    vector,
-                    embedder,
                     q=q,
-                    conditions=conditions_for([category]),
-                    candidates=GROUP_CANDIDATES,
-                    weights=GROUP_RRF_WEIGHTS,
+                    categories=categories,
+                    limits=limits,
+                    laws=laws,
+                    laws_from_query=laws_from_query,
+                    as_of=as_of,
                 )
-                return await _records(session, fused, limit=quotas[category], key=_kunye_key)
 
-        found = await asyncio.gather(*(one(c) for c in wanted))
-        groups: dict[str, list[KbSearchResult]] = dict(zip(wanted, found, strict=True))
-        return KbSearchResponse(
-            mode=mode, results=[r for rs in groups.values() for r in rs], groups=groups
-        )
+            async def fulltext_leg(conditions: list[ColumnElement[bool]]) -> list[uuid.UUID]:
+                async with step() as session:
+                    return await _fulltext_ranking(session, q, conditions, GROUP_CANDIDATES)
 
-    candidates = min(max(limit * 4, 50), EF_SEARCH)
-    fused = await _rank(
-        db, vector, embedder, q=q, conditions=conditions_for(categories), candidates=candidates
-    )
-    return KbSearchResponse(mode=mode, results=await _records(db, fused, limit=limit))
+            async def vector_leg(conditions: list[ColumnElement[bool]]) -> list[uuid.UUID] | None:
+                vector = await embedding
+                if vector is None or embedder is None:
+                    return None
+                async with step() as session:
+                    return await _vector_ranking(
+                        session, vector, embedder.model_id, conditions, GROUP_CANDIDATES
+                    )
+
+            async def one(item: SearchList) -> list[KbSearchResult]:
+                if item.sources is not None and not item.sources:
+                    return []  # no law of this list is in the knowledge base
+                conditions = item.conditions(conditions_for([item.category]))
+                fulltext, by_vector = await asyncio.gather(
+                    fulltext_leg(conditions), vector_leg(conditions)
+                )
+                fused = _fuse(fulltext, by_vector, GROUP_RRF_WEIGHTS)
+                async with step() as session:
+                    return await _records(session, fused, limit=item.quota, key=_kunye_key)
+
+            found = await asyncio.gather(*(one(item) for item in wanted))
+            groups = {item.key: rs for item, rs in zip(wanted, found, strict=True)}
+            return KbSearchResponse(
+                mode=_mode(await embedding),
+                results=[r for rs in groups.values() for r in rs],
+                groups=groups,
+            )
+
+        conditions = conditions_for(categories)
+        if not categories or "statute" in categories:
+            # A repealed law not named and not in force on `as_of` is out of this search too.
+            named = set(_named(q, laws, laws_from_query))
+            excluded = [
+                source_id
+                for source_id, number in (await _statute_laws(db)).items()
+                if statute_group(number, named=named, as_of=as_of) is None
+            ]
+            if excluded:
+                conditions.append(Chunk.source_id.not_in(excluded))
+        vector = await embedding
+        candidates = min(max(limit * 4, 50), EF_SEARCH)
+        fused = await _rank(db, vector, embedder, q=q, conditions=conditions, candidates=candidates)
+        return KbSearchResponse(mode=_mode(vector), results=await _records(db, fused, limit=limit))
+    finally:
+        # A list that failed leaves the embedding call unawaited: it is not left running.
+        embedding.cancel()
+
+
+def _mode(vector: list[float] | None) -> Literal["hybrid", "fulltext"]:
+    return "hybrid" if vector is not None else "fulltext"
 
 
 UNIT_CATEGORIES = (
@@ -504,6 +714,7 @@ async def _opening_chunks(
     first: dict[tuple[Any, ...], Chunk] = {}
     rows = await db.execute(
         select(Chunk)
+        .options(*_NOT_SHOWN)
         .where(
             Chunk.parent_id.in_([r[1] for r in records]),
             Chunk.kind == ChunkKind.body,
@@ -567,6 +778,40 @@ async def kb_search(
         int,
         Query(ge=0, le=50, description="Quota of decisions; only with `group_by_category=true`."),
     ] = DEFAULT_LIMITS["decision"],
+    limit_statute_related: Annotated[
+        int,
+        Query(
+            ge=0,
+            le=50,
+            description="Quota of the laws added after the core list (`statute_related`); only "
+            "with `group_by_category=true`.",
+        ),
+    ] = DEFAULT_LIMITS[STATUTE_RELATED_GROUP],
+    limit_statute_named: Annotated[
+        int,
+        Query(
+            ge=0,
+            le=50,
+            description="Quota of each named law that is not core (`statute:<number>`); only "
+            "with `group_by_category=true`.",
+        ),
+    ] = DEFAULT_LIMITS[STATUTE_NAMED_QUOTA],
+    laws: Annotated[
+        list[LawNumber] | None,
+        Query(
+            description="Law numbers the question names, besides those written in `q`. A named "
+            "law that is not core is its own list; a repealed one is searched only when named "
+            "or before its repeal (`as_of`)."
+        ),
+    ] = None,
+    laws_from_query: Annotated[
+        bool,
+        Query(
+            description="Also take the laws `q` names (by number or name). A caller that passes "
+            "the question's laws itself (the agent) sends false, so the wording of a query it "
+            "wrote opens no list of its own."
+        ),
+    ] = True,
 ) -> KbSearchResponse:
     return await search(
         db,
@@ -587,5 +832,9 @@ async def kb_search(
             "admin_act": limit_admin_act,
             "general_letter": limit_general_letter,
             "decision": limit_decision,
+            STATUTE_RELATED_GROUP: limit_statute_related,
+            STATUTE_NAMED_QUOTA: limit_statute_named,
         },
+        laws=laws or (),
+        laws_from_query=laws_from_query,
     )

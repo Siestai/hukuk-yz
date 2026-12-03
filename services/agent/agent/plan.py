@@ -11,14 +11,30 @@ from agent.facts import holds, holds_known
 from agent.kb import Domain, KbHit
 from agent.kunye import named_in_question, statute_article
 from agent.topics import SourceRef, Topic, alias_form
-from hukuk_models.chat import CaseFacts, CitationCategory, QuestionType
+from hukuk_models.chat import CaseFacts, QuestionType
 from hukuk_models.law_domain import LawDomain, statutes_domain
+from hukuk_models.statute_groups import (
+    STATUTE_GROUP,
+    STATUTE_NAMED_QUOTA,
+    STATUTE_RELATED_GROUP,
+    is_core,
+    named_group_law,
+    named_laws,
+)
 
 # Records of each source type a free search brings per query (task 25c, spec §25c; task 27c the
 # regulations and general letters): statutes, yönetmelik / tebliğ units, genelge sections, genel
 # yazı units, decisions. The knowledge base ranks each type alone (md. 28), so a type cannot
-# crowd out another; a new type comes with its own quota here.
+# crowd out another; a new type comes with its own quota here. Task 27e: the statutes are three
+# lists, the core laws (`STATUTE_QUOTA`), the laws added after them (`STATUTE_RELATED_QUOTA`) and
+# each law the question names that is not core (`NAMED_LAW_QUOTA`, searched in that law alone).
 STATUTE_QUOTA = 3
+STATUTE_RELATED_QUOTA = 1
+NAMED_LAW_QUOTA = 3
+# The named laws (not core) a question is searched in, each its own list (task 27e review): the
+# first ones the question names; the rest are not searched apart (`Plan.laws_ignored`, traced).
+# Bounds the searches of a query and the holding map's sources (`nodes.free_search_cap`).
+MAX_NAMED_LAWS = 3
 REGULATION_QUOTA = 2
 ADMIN_ACT_QUOTA = 3
 GENERAL_LETTER_QUOTA = 1
@@ -26,8 +42,10 @@ DECISION_QUOTA = 2
 # A decision is a search aid, not the rule (md. 15-16, İbrahim 2 Ekim): in a `bilgi` question and in
 # a social security question (whose decisions are filtered by `domain`) one decision is enough.
 NARROW_DECISION_QUOTA = 1
-DEFAULT_QUOTAS: dict[CitationCategory, int] = {
-    "statute": STATUTE_QUOTA,
+DEFAULT_QUOTAS: dict[str, int] = {
+    STATUTE_GROUP: STATUTE_QUOTA,
+    STATUTE_RELATED_GROUP: STATUTE_RELATED_QUOTA,
+    STATUTE_NAMED_QUOTA: NAMED_LAW_QUOTA,
     "regulation": REGULATION_QUOTA,
     "admin_act": ADMIN_ACT_QUOTA,
     "general_letter": GENERAL_LETTER_QUOTA,
@@ -54,15 +72,19 @@ class Plan(BaseModel):
     queries: list[str]
     # Those of `queries` the intake model wrote: the turn's extra searches (at most two).
     model_queries: list[str] = []
-    # The records of each source type a free search reads per query, and the field of law of the
-    # question (none for `karma` or an unknown field). The field limits the decisions searched
-    # and puts the statutes of its own laws first (`statute_first`).
-    quotas: dict[CitationCategory, int] = Field(default_factory=lambda: dict(DEFAULT_QUOTAS))
+    # The records of each list a free search reads per query (`kb.QUOTA_KEYS`), and the field of
+    # law of the question (none for `karma` or an unknown field). The field limits the decisions
+    # searched and puts the statutes of its own laws first (`statute_first`).
+    quotas: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_QUOTAS))
     domain: Domain | None = None
+    # The laws the question names that are not core (task 27e): each searched in its own list,
+    # the first `MAX_NAMED_LAWS`; the others named are in `laws_ignored`.
+    laws: list[str] = []
+    laws_ignored: list[str] = []
 
-    def search_quotas(self) -> dict[CitationCategory, int]:
-        """The quotas a free search asks for: with a field, twice the statutes it reads, so that
-        the field's own articles further down the ranking can come first."""
+    def search_quotas(self) -> dict[str, int]:
+        """The quotas a free search asks for: with a field, twice the core statutes it reads, so
+        that the field's own articles further down the ranking can come first."""
         if self.domain is None:
             return dict(self.quotas)
         return {**self.quotas, "statute": 2 * self.quotas.get("statute", 0)}
@@ -84,30 +106,46 @@ def _unique(queries: Sequence[str]) -> list[str]:
 
 
 def statute_first(
-    hits: Sequence[KbHit], domain: Domain | None, read: int, have: Collection[str] = ()
+    hits: Sequence[KbHit],
+    domain: Domain | None,
+    read: int,
+    have: Collection[str] = (),
+    *,
+    related: int = 0,
+    named: int = 0,
 ) -> list[KbHit]:
-    """The hits of one free search in the order they are read: the statutes cut to `read` new
-    ones, those of the laws of `domain` first (`hukuk_models.law_domain`; a law it does not map
-    counts as another field's), each group in the search's order; the other types as they came.
-    A statute already read (`have`, by source id) costs nothing of `read`. A soft priority: the
-    other statutes fill the slots the field's own leave. No field: the search's order."""
+    """The hits of one free search in the order they are read: the core statutes (`group`
+    `statute`, or none) cut to `read` new ones, those of the laws of `domain` first
+    (`hukuk_models.law_domain`; a law it does not map counts as another field's), each group in
+    the search's order; then each named law's list cut to `named`, the later laws' list to
+    `related` (task 27e); the other types as they came. A statute already read (`have`, by source
+    id) costs nothing of a quota. A soft priority: the other statutes fill the slots the field's
+    own leave. No field: the search's order."""
 
     def own(hit: KbHit) -> bool:
         found = statute_article(hit.ref)
         return found is not None and statutes_domain([int(found.number)]) == domain
 
+    def cut(listed: Sequence[KbHit], quota: int) -> list[KbHit]:
+        kept = []
+        new = 0
+        for hit in listed:
+            if hit.source_id in have:
+                kept.append(hit)
+            elif new < quota:
+                kept.append(hit)
+                new += 1
+        return kept
+
     statutes = [h for h in hits if h.category == "statute"]
+    core = [h for h in statutes if h.group in (None, STATUTE_GROUP)]
     if domain is not None:
-        statutes = sorted(statutes, key=lambda h: not own(h))
-    kept = []
-    new = 0
-    for hit in statutes:
-        if hit.source_id in have:
-            kept.append(hit)
-        elif new < read:
-            kept.append(hit)
-            new += 1
-    # The grouped search answers statutes first (`kb.GROUP_CATEGORIES`): so they stay first.
+        core = sorted(core, key=lambda h: not own(h))
+    kept = cut(core, read)
+    for group in dict.fromkeys(h.group for h in statutes if named_group_law(h.group or "")):
+        kept += cut([h for h in statutes if h.group == group], named)
+    kept += cut([h for h in statutes if h.group == STATUTE_RELATED_GROUP], related)
+    # The grouped search is read statutes first (`kb.read_order`): so they stay first.
     return [*kept, *(h for h in hits if h.category != "statute")]
 
 
@@ -138,6 +176,7 @@ def make_plan(
     queries = _unique([question, *search_queries, *template])
     # A model query the question already is, or a template query repeats, is no extra search.
     model = {_key(q) for q in search_queries} - {_key(question)}
+    laws = [n for n in named_laws(question) if not is_core(n)]
     return Plan(
         as_of=facts.event_date or today,
         as_of_assumed=facts.event_date is None,
@@ -159,4 +198,6 @@ def make_plan(
         model_queries=[q for q in queries if _key(q) in model],
         quotas={**DEFAULT_QUOTAS, "decision": NARROW_DECISION_QUOTA if narrow else DECISION_QUOTA},
         domain=domain if domain in get_args(Domain) else None,
+        laws=laws[:MAX_NAMED_LAWS],
+        laws_ignored=laws[MAX_NAMED_LAWS:],
     )

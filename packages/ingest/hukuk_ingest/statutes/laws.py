@@ -1,7 +1,9 @@
 """Registry of the statutes `hukuk-ingest statutes` reads: which files belong to a law, its name,
 and its own entry in `amending_acts.toml` (the original in-force date).
 
-A law that is not listed here is never picked up from the archive."""
+A law that is not listed here is never picked up from the archive. A law listed here is also
+listed in `hukuk_models.statute_groups.LAW_REGISTRY`, which says the search list it is in (core,
+added later, repealed; task 27e)."""
 
 import re
 from dataclasses import dataclass
