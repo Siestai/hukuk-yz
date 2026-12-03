@@ -476,6 +476,64 @@ def _cell(article: str) -> str:
     return re.sub(r"^(Ek|Geçici) ", r"\1 Madde ", article)
 
 
+_LATE_ITEM = r"(?:(?:Ek|Geçici) Madde )?\d+(?![\d/])"
+_LATE_CELL = re.compile(rf"({_LATE_ITEM}(?:, {_LATE_ITEM})*) (.+)")
+_ENDS_WITH_DATE = re.compile(r"\d{1,2}/\d{1,2}/\d{4}\)?$")
+
+# Worded date cells of the late 5510 rows that date an exception: (act, cell as `_norm` gives it)
+# -> date entered.
+WORDED_LATE_5510 = {
+    ("7566", "2026 yılı Ocak ayı başında ( 1/1/2026 )"): date(2026, 1, 1),
+    (
+        "7573",
+        "1/1/2026 tarihinden itibaren uygulanmak üzere yayımı tarihinde ( 29/1/2026 )",
+    ): date(2026, 1, 1),
+}
+
+
+def _late_5510_cells(law: str) -> list[tuple[list[str], str]]:
+    """The (articles, date cell) pairs of the act's row in the 5510 table (see
+    `_late_5510_rows`). A pair closes on the line that ends with a date; its articles are the
+    comma-separated list it starts with, the rest is the date cell."""
+    lines = (TABLES / "5510.txt").read_text(encoding="utf-8").splitlines()
+    starts = [
+        next(i for i, line in enumerate(lines) if re.match(rf"{act}(?!\d)", line))
+        for act in LATE_5510
+    ]
+    k = LATE_5510.index(law)
+    row = lines[starts[k] : starts[k + 1] if k + 1 < len(starts) else len(lines)]
+    row[0] = row[0][len(law) :]
+    cells: list[tuple[list[str], str]] = []
+    buf: list[str] = []
+    for line in row:
+        buf.append(line)
+        if _ENDS_WITH_DATE.search(line.strip()):
+            m = _LATE_CELL.fullmatch(_norm(" ".join(buf)))
+            assert m, (law, buf)
+            cells.append((m[1].split(", "), m[2]))
+            buf = []
+    assert cells and not _norm(" ".join(buf)), (law, buf)
+    return cells
+
+
+def test_late_5510_rows_split_into_cells() -> None:
+    assert _late_5510_cells("7590") == [
+        (["81"], "1/8/2026"),
+        (
+            ["Ek Madde 19"],
+            "2026 yılı Temmuz ayı ödeme döneminden itibaren uygulanmak üzere yayımı tarihinde "
+            "( 31/7/2026 )",
+        ),
+    ]
+    cells = _late_5510_cells("7566")
+    assert [(len(items), when) for items, when in cells] == [
+        (1, "19/12/2025"),
+        (10, "1/1/2026"),
+        (6, "2026 yılı Ocak ayı başında ( 1/1/2026 )"),
+    ]
+    assert "Geçici Madde 31" in cells[1][0] and "Ek Madde 9" in cells[2][0]
+
+
 def test_late_5510_acts_follow_their_row_and_rg_page() -> None:
     """Every date entered for a 5510 article under the acts after the 24.11.2025 snapshot (and the
     act's own date) stands in that act's row of the 5510 table, with the article; the act cites
@@ -485,6 +543,7 @@ def test_late_5510_acts_follow_their_row_and_rg_page() -> None:
     assert set(acts) == set(LATE_5510)
     for law, act in acts.items():
         row = rows[law]
+        cells = _late_5510_cells(law)
         assert act.yururluk and re.search(_dmy(act.yururluk), row), law
         rg = act.rg_tarihi
         assert rg and (law, act.kabul_tarihi) in RG_CHECKED, law
@@ -494,8 +553,18 @@ def test_late_5510_acts_follow_their_row_and_rg_page() -> None:
         for exc in act.exceptions:
             if exc.statute != "5510":
                 continue
-            assert exc.yururluk and re.search(_dmy(exc.yururluk), row), (law, exc.article)
-            assert re.search(rf"(?<![\w]){_cell(exc.article)}(?!\d)", row), (law, exc.article)
+            # the article's own cell, and the date printed in that cell (not elsewhere in the row)
+            dated = [when for items, when in cells if _cell(exc.article) in items]
+            assert len(dated) == 1, (law, exc.article, dated)
+            when = dated[0]
+            if (law, when) in WORDED_LATE_5510:
+                assert WORDED_LATE_5510[(law, when)] == exc.yururluk, (law, exc.article, when)
+            else:
+                assert exc.yururluk and re.fullmatch(_dmy(exc.yururluk), when), (
+                    law,
+                    exc.article,
+                    when,
+                )
             assert exc.source == "yürürlük tablosu: 5510 güncel metin", (law, exc.article)
 
 
