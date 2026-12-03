@@ -3064,13 +3064,13 @@ yururluk = 2013-04-18
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
 note = "yürürlük tablosu (4447 güncel metin): md. 49, Geçici 11"
 
-# kaynak: https://www.resmigazete.gov.tr/eskiler/2013/05/20130503-1.htm (RG 3/5/2013, 28636; görev 27f: RG alanları)
+# kaynak: https://www.resmigazete.gov.tr/eskiler/2013/05/20130503-1.htm (RG 3/5/2013, 28636; görev 27f: RG alanları; tablo tarihleri: istisnaların source alanındaki yürürlük tabloları)
 [[act]]
 law = "6462"
 kabul_tarihi = 2013-04-25
 rg_tarihi = 2013-05-03
 rg_sayisi = "28636"
-source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+source_url = "https://www.resmigazete.gov.tr/eskiler/2013/05/20130503-1.htm"
 note = "yürürlük tablosu (4447 güncel metin): 4447 md. 60; aynı tarih 3/5/2013: 854 (md. 13, 14, 50), 6331 (md. 3), 3713 (md. 21) tabloları; genel yürürlük tarihi yazılmadı (notu 4857 ve 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
 
 [[act.exception]]
@@ -3551,7 +3551,7 @@ source = "yürürlük tablosu: 3713 güncel metin"
 law = "1186"
 kabul_tarihi = 1969-10-23
 source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
-note = "liste: 1/3/1969; kanun numarası düzeni değil tek tarih"
+note = "liste: 1/3/1969; kanun numarası düzeni değil tek tarih. 506 md. 64 (1186/9) girilmedi: ayrıştırıcı md. 64'ü md. 63 ile birleştiriyor, çıktıda md. 64 yok"
 
 [[act.exception]]
 statute = "506"
@@ -3563,13 +3563,6 @@ source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
 [[act.exception]]
 statute = "506"
 article = "24"
-scope = "listede 1/3/1969 (kabulden önce; geriye etkili)"
-yururluk = 1969-03-01
-source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
-
-[[act.exception]]
-statute = "506"
-article = "63"
 scope = "listede 1/3/1969 (kabulden önce; geriye etkili)"
 yururluk = 1969-03-01
 source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
@@ -4448,7 +4441,13 @@ kabul_tarihi = 1992-03-31
 rg_tarihi = 1993-01-27
 yururluk = 1993-07-27
 source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.3713.pdf"
-note = "E. 1991/18 K. 1992/20; 3713 geçici 3, 4, 9. 3713 dipnot 35-37: RG 27/1/1993'ten başlayarak altı ay sonra (hesaplanmış). RG sayısı doğrulanmadı (1993 arşivi taranmış PDF)"
+note = "E. 1991/18 K. 1992/20; 3713 geçici 2 (dipnot 35), 4 (dipnot 36), 9 (dipnot 37): RG 27/1/1993'ten başlayarak altı ay sonra (hesaplanmış). RG sayısı doğrulanmadı (1993 arşivi taranmış PDF). Dipnot 35'in işareti geçici 2'de, metni geçici 3'ün altında basılı (dipnot kayması, ayrıştırıcı işi): geçici 3 için tarih yazılmadı"
+
+[[act.exception]]
+statute = "3713"
+article = "Geçici 3"
+scope = "karar geçici 3'e dokunmaz; ayrıştırıcı geçici 2'deki dipnot 35'i geçici 3'e bağlıyor (dipnot kayması). Tarih bilerek boş: yanlış tarih üretmesin"
+source = "3713 dipnot 35 (mevzuat.gov.tr 3713 metni; işaret geçici 2'de)"
 
 # kaynak: https://www.resmigazete.gov.tr/eskiler/2009/11/20091126-14.htm
 [[act]]
