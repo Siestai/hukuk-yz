@@ -614,6 +614,18 @@ KB_GROUP_CATEGORIES: tuple[str, ...] = (
     "general_letter",
     "decision",
 )
+# The lists of a grouped search's flat `results`, in the order they were introduced (task 27e: a
+# new list is appended, so a reader of the first ones is not moved): statute, admin_act and
+# decision (task 25b), regulation and general_letter (task 27c), statute_related (task 27e); the
+# lists of the laws named (`statute:<number>`, `hukuk_models.statute_groups`) come after them.
+KB_RESULT_ORDER: tuple[str, ...] = (
+    "statute",
+    "admin_act",
+    "decision",
+    "regulation",
+    "general_letter",
+    "statute_related",
+)
 # The kind of a unit of a document or genelge (task 27c): yönetmelik and tebliğ are `regulation`,
 # genel yazı `general_letter`, genelge, iç emri and talimat `admin_act`.
 SourceKind = Literal["yonetmelik", "teblig", "genel_yazi", "genelge", "ic_emri", "talimat"]
@@ -674,10 +686,11 @@ class KbSearchResponse(BaseModel):
 
     mode: Literal["hybrid", "fulltext"]
     results: list[KbSearchResult]
-    # Only with `group_by_category=true` (task 25b): the records of each searched category, best
-    # first, one per künye, within that category's quota. `results` is then these lists one
-    # after the other (statute, regulation, admin_act, general_letter, decision; task 27c), so a
-    # reader of `results` keeps working.
+    # Only with `group_by_category=true` (task 25b): the records of each searched list, best
+    # first, one per künye, within that list's quota. A list is a category, or a list of laws
+    # (task 27e): `statute` the core laws, `statute_related` the others, `statute:<number>` a law
+    # named that is not core; their hits all have the category `statute`. `results` is these lists
+    # one after the other in `KB_RESULT_ORDER`, then the named laws' lists (as are the keys here).
     groups: dict[str, list[KbSearchResult]] | None = None
 
 

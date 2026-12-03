@@ -98,6 +98,7 @@ from hukuk_models.chat import (
 )
 from hukuk_models.document_kunye import document_kunye
 from hukuk_models.law_domain import LawDomain
+from hukuk_models.statute_groups import STATUTE_GROUP, STATUTE_NAMED_QUOTA, STATUTE_RELATED_GROUP
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +117,9 @@ SEARCH_LIMIT = 8
 # on a source already read costs nothing either. The per-type quotas of one query are in `plan.py`.
 # The cap is split per source type (`kb.GROUP_CATEGORIES`, task 27c: each type its own), so the
 # raw-question query (the first, and the one that finds most) cannot starve the topic queries
-# after it; within a type the read order is kept.
+# after it; within a type the read order is kept. A statute of a law added after the core list or
+# of a named law counts as a statute, here and in `TOTAL_READ_CAP` (task 27e), and is read after
+# the core statutes of the same query (`statute_first`).
 FREE_PER_CATEGORY = 5
 FREE_SEARCH_SOURCES = len(GROUP_CATEGORIES) * FREE_PER_CATEGORY
 # The sources that reach the holding map in one turn, whatever brought them in (task 25d; after
@@ -742,7 +745,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             per_query = []
             for number, query in enumerate(made.queries):
                 hits = await deps.kb.search_grouped(
-                    query, quotas=made.search_quotas(), as_of=made.as_of, domain=made.domain
+                    query,
+                    quotas=made.search_quotas(),
+                    as_of=made.as_of,
+                    domain=made.domain,
+                    laws=made.laws,
                 )
                 # What the search returned, per type in its ranking, before the statute cut.
                 by_type: dict[str, list[str]] = {
@@ -751,7 +758,12 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 per_query.append({"query": _query_origin(number, query, made), **by_type})
                 have = {s.source_id for s in read}
                 hits = statute_first(
-                    hits, made.domain, made.quotas.get("statute", 0), have | free.keys()
+                    hits,
+                    made.domain,
+                    made.quotas.get(STATUTE_GROUP, 0),
+                    have | free.keys(),
+                    related=made.quotas.get(STATUTE_RELATED_GROUP, 0),
+                    named=made.quotas.get(STATUTE_NAMED_QUOTA, 0),
                 )
                 found = []
                 for source in (as_read_source(h) for h in hits):

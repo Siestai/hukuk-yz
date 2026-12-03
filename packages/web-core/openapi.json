@@ -11075,6 +11075,56 @@
               "title": "Limit Decision",
               "type": "integer"
             }
+          },
+          {
+            "description": "Quota of the laws added after the core list (`statute_related`); only with `group_by_category=true`.",
+            "in": "query",
+            "name": "limit_statute_related",
+            "required": false,
+            "schema": {
+              "default": 2,
+              "description": "Quota of the laws added after the core list (`statute_related`); only with `group_by_category=true`.",
+              "maximum": 50,
+              "minimum": 0,
+              "title": "Limit Statute Related",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Quota of each named law that is not core (`statute:<number>`); only with `group_by_category=true`.",
+            "in": "query",
+            "name": "limit_statute_named",
+            "required": false,
+            "schema": {
+              "default": 4,
+              "description": "Quota of each named law that is not core (`statute:<number>`); only with `group_by_category=true`.",
+              "maximum": 50,
+              "minimum": 0,
+              "title": "Limit Statute Named",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Law numbers the question names, besides those written in `q`. A named law that is not core is its own list; a repealed one is searched only when named or before its repeal (`as_of`).",
+            "in": "query",
+            "name": "laws",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[0-9]{1,5}$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Law numbers the question names, besides those written in `q`. A named law that is not core is its own list; a repealed one is searched only when named or before its repeal (`as_of`).",
+              "title": "Laws"
+            }
           }
         ],
         "responses": {

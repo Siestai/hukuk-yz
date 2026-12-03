@@ -11,6 +11,7 @@ from hukuk_ingest.cli import main
 from hukuk_ingest.statutes.acts import DEFAULT_ACTS, load_acts, parse_acts
 from hukuk_ingest.statutes.laws import LAWS, law_for_file
 from hukuk_ingest.statutes.run import PARSER_VERSION, SnapshotFile, build_records, discover
+from hukuk_models.statute_groups import CORE_LAWS, LAW_REGISTRY
 
 STATUTES = "Mevzuat/Kanunlar"
 ACTS = """
@@ -179,6 +180,15 @@ def test_discover_follows_the_law_registry(tmp_path: Path) -> None:
     ]
     assert [law.number for law in LAWS if law.status_from_file] == [law.number for law in LAWS[5:]]
     assert law_for_file(names[0]).only_articles == ("14",)  # type: ignore[union-attr]
+
+
+def test_every_registered_law_has_its_search_list() -> None:
+    """Task 27e: the search lists of the laws are registered apart (`hukuk_models`), for every law
+    loaded here; the core list is the laws registered before task 27b."""
+    listed = {law.number: law for law in LAW_REGISTRY}
+    assert {law.number for law in LAWS} <= set(listed)
+    assert CORE_LAWS == {law.number for law in LAWS[:5]}
+    assert [n for n, law in listed.items() if law.repealed_on] == ["506"]
 
 
 def test_every_registered_law_has_its_own_act_with_an_in_force_date() -> None:

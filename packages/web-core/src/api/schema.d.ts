@@ -6572,6 +6572,12 @@ export interface operations {
                 limit_general_letter?: number;
                 /** @description Quota of decisions; only with `group_by_category=true`. */
                 limit_decision?: number;
+                /** @description Quota of the laws added after the core list (`statute_related`); only with `group_by_category=true`. */
+                limit_statute_related?: number;
+                /** @description Quota of each named law that is not core (`statute:<number>`); only with `group_by_category=true`. */
+                limit_statute_named?: number;
+                /** @description Law numbers the question names, besides those written in `q`. A named law that is not core is its own list; a repealed one is searched only when named or before its repeal (`as_of`). */
+                laws?: string[] | null;
             };
             header?: never;
             path?: never;

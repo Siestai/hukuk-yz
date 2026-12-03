@@ -4,7 +4,7 @@ DATABASE_URL is unset; CI sets it."""
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.eval.latency import _stats, measure
-from app.search import GROUP_CATEGORIES
+from hukuk_models import KB_RESULT_ORDER
 from tests.conftest import FakeEmbedder
 from tests.test_chunk_index import load_decision
 from tests.test_search import index_all
@@ -25,8 +25,12 @@ async def test_measure_times_every_run_and_category(
         kb_factory, fake_embedder, ["işe iade kıdem", "fazla çalışma"], bands=("high",), runs=2
     )
     assert len(timings.embed) == 2 and len(timings.search) == 4
-    assert set(timings.vector) == set(GROUP_CATEGORIES)
-    assert all(len(v) == 4 for v in timings.vector.values())
+    # Every list of the search (task 27e: the laws in two lists), each step timed on its own.
+    lists = [*KB_RESULT_ORDER]
+    assert set(timings.steps) == {
+        f"{s} {k}" for s in ("fulltext", "vector", "records") for k in lists
+    }
+    assert all(len(v) == 4 for v in timings.steps.values())
     lines = timings.lines()
     assert lines[0].split() == ["step", "n", "median", "ms", "p95", "ms"]
     assert any(line.startswith("vector decision") for line in lines)

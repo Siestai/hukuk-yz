@@ -14,11 +14,19 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart, User
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from agent.api import Graph, RunRequest, turn_events
-from agent.kb import GROUP_CATEGORIES, Domain, KbHit, KbMatch, Unreadable, UnreadableReason
+from agent.kb import (
+    GROUP_CATEGORIES,
+    Domain,
+    KbHit,
+    KbMatch,
+    Unreadable,
+    UnreadableReason,
+    split_statutes,
+)
 from agent.sources import covers
 from agent.topics import get_topic
 from agent.trace import Tracing
-from hukuk_models.chat import CitationCategory, ClarificationAnswer
+from hukuk_models.chat import ClarificationAnswer
 
 QUESTION = "5 ay kıdeme sahip bir işçi. İşe iade davası açabilir mi gerekçesi ile birlikte açıkla"
 ANSWERS = {
@@ -162,19 +170,27 @@ class FakeKb:
         self,
         q: str,
         *,
-        quotas: Mapping[CitationCategory, int],
+        quotas: Mapping[str, int],
         as_of: date | None = None,
         domain: Domain | None = None,
+        laws: Sequence[str] = (),
     ) -> list[KbHit]:
-        """Each category searched alone, `quotas[category]` hits of it (the real index also
-        filters decisions by `domain`; the fake hits carry none, so it is only recorded)."""
-        self.grouped_calls.append({"q": q, "quotas": dict(quotas), "domain": domain})
-        found: list[KbHit] = []
+        """Each list searched alone, `quotas[key]` hits of it, the statutes split by law as the
+        knowledge base splits them (`split_statutes`; the real index also filters decisions by
+        `domain`; the fake hits carry none, so it is only recorded)."""
+        self.grouped_calls.append(
+            {"q": q, "quotas": dict(quotas), "domain": domain, "as_of": as_of, "laws": list(laws)}
+        )
+        statutes = await self.search(q, categories=["statute"], as_of=as_of, limit=len(self.hits))
+        found = split_statutes(statutes, quotas=quotas, laws=laws, as_of=as_of)
         for category in GROUP_CATEGORIES:
-            if quotas.get(category, 0) > 0:
-                found += await self.search(
-                    q, categories=[category], as_of=as_of, limit=quotas[category]
-                )
+            if category != "statute" and quotas.get(category, 0) > 0:
+                found += [
+                    h.model_copy(update={"group": category})
+                    for h in await self.search(
+                        q, categories=[category], as_of=as_of, limit=quotas[category]
+                    )
+                ]
         return found
 
     async def read_article(self, ref: str, as_of: date) -> list[KbHit]:

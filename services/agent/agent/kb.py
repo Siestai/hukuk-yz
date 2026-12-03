@@ -19,6 +19,14 @@ from agent.kunye import admin_act_section, statute_article
 from hukuk_models import KB_GROUP_CATEGORIES, Band, LegalStatus, SourceKind
 from hukuk_models.chat import CitationCategory, ReviewStatus, Verification
 from hukuk_models.document_kunye import document_kunye, whole_unit
+from hukuk_models.statute_groups import (
+    STATUTE_GROUP,
+    STATUTE_NAMED_QUOTA,
+    STATUTE_RELATED_GROUP,
+    named_group,
+    named_group_law,
+    statute_group,
+)
 
 
 class KbUnavailable(Exception):
@@ -55,14 +63,20 @@ class KbHit(BaseModel):
     score: float = 0.0
     matches: list[KbMatch] = []
     complete: bool = False
+    # Task 27e: the list of a grouped search the hit came from ("statute", "statute_related",
+    # "statute:6098", "decision", ...); None for any other hit (read whole, ungrouped search).
+    group: str | None = None
 
 
 # The field of law a decision search is limited to (`/kb/search?domain=`): decisions of unknown or
 # mixed domain are kept by the knowledge base itself; other categories are not touched.
 Domain = Literal["sosyal_guvenlik", "is_hukuku"]
-# The categories of a grouped search, in the order of its answer (md. 28: types stay apart; K10
-# order, decisions last). One list for the knowledge base and the agent.
+# The categories of a grouped search, in the order the agent reads them (md. 28: types stay apart;
+# K10 order, decisions last). One list for the knowledge base and the agent.
 GROUP_CATEGORIES = cast(tuple[CitationCategory, ...], KB_GROUP_CATEGORIES)
+# The quota keys of a grouped search: one per category, and (task 27e) the laws added after the
+# core list and each named law that is not core (`hukuk_models.statute_groups`).
+QUOTA_KEYS: tuple[str, ...] = (*GROUP_CATEGORIES, STATUTE_RELATED_GROUP, STATUTE_NAMED_QUOTA)
 
 UnreadableReason = Literal["not_found", "gap", "not_in_force"]
 
@@ -78,6 +92,60 @@ class KbSearchResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     items: list[KbHit] = Field(validation_alias="results")
+    groups: dict[str, list[KbHit]] | None = None
+
+    def in_read_order(self) -> list[KbHit]:
+        """The hits of a grouped answer tagged with their list, in the order the agent reads them
+        (`read_order`); an ungrouped answer as it came."""
+        if self.groups is None:
+            return self.items
+        tagged = [
+            h.model_copy(update={"group": key}) for key, hits in self.groups.items() for h in hits
+        ]
+        return read_order(tagged)
+
+
+def _list_rank(group: str | None, category: str) -> int:
+    """The core statutes, the named laws, the laws added later, then the other types in K10
+    order: the statutes of one search stay together, the core ones first (task 27e)."""
+    if category != "statute":
+        return 3 + GROUP_CATEGORIES.index(cast(CitationCategory, category))
+    if group is not None and named_group_law(group) is not None:
+        return 1
+    return 2 if group == STATUTE_RELATED_GROUP else 0
+
+
+def read_order(hits: Sequence[KbHit]) -> list[KbHit]:
+    """The hits of one grouped search in the agent's read order (`_list_rank`), each list in its
+    ranking. The knowledge base's flat `results` keep the order the lists were introduced in
+    (`hukuk_models.KB_RESULT_ORDER`); the agent reads by type, so it orders them itself."""
+    return sorted(hits, key=lambda h: _list_rank(h.group, h.category))
+
+
+def split_statutes(
+    ranked: Sequence[KbHit],
+    *,
+    quotas: Mapping[str, int],
+    laws: Sequence[str] = (),
+    as_of: date | None = None,
+) -> list[KbHit]:
+    """One ranking of statute hits split into the lists of a grouped search, as the knowledge base
+    splits them (`hukuk_models.statute_groups.statute_group`): each hit tagged with its list,
+    each list cut to its quota, in read order. For a client that has no grouped search of its own
+    (the eval's and the tests' fixture knowledge bases)."""
+    named = set(laws)
+    quota = {
+        STATUTE_GROUP: quotas.get(STATUTE_GROUP, 0),
+        STATUTE_RELATED_GROUP: quotas.get(STATUTE_RELATED_GROUP, 0),
+        **{named_group(n): quotas.get(STATUTE_NAMED_QUOTA, 0) for n in named},
+    }
+    kept: list[KbHit] = []
+    for hit in ranked:
+        number = hit.ref.split(" ", 1)[0]
+        group = statute_group(number, named=named, as_of=as_of)
+        if group is not None and sum(h.group == group for h in kept) < quota.get(group, 0):
+            kept.append(hit.model_copy(update={"group": group}))
+    return read_order(kept)
 
 
 class KbClient(Protocol):
@@ -94,13 +162,15 @@ class KbClient(Protocol):
         self,
         q: str,
         *,
-        quotas: Mapping[CitationCategory, int],
+        quotas: Mapping[str, int],
         as_of: date | None = None,
         domain: Domain | None = None,
+        laws: Sequence[str] = (),
     ) -> list[KbHit]:
-        """One search per source type (`group_by_category=true`): at most `quotas[category]`
-        records of each, one per künye, in the order of `GROUP_CATEGORIES`. A category missing
-        from `quotas` or with quota 0 is not searched. `domain` limits the decisions."""
+        """One search per list (`group_by_category=true`): at most `quotas[key]` records of each
+        (`QUOTA_KEYS`), one per künye, tagged with their list, in `read_order`. A list missing
+        from `quotas` or with quota 0 is not searched. `domain` limits the decisions; `laws` are
+        the laws the question names (a named law that is not core is its own list, task 27e)."""
         ...
 
     async def read_article(self, ref: str, as_of: date) -> list[KbHit]: ...
@@ -147,24 +217,27 @@ class HttpKbClient:
         self,
         q: str,
         *,
-        quotas: Mapping[CitationCategory, int],
+        quotas: Mapping[str, int],
         as_of: date | None = None,
         domain: Domain | None = None,
+        laws: Sequence[str] = (),
     ) -> list[KbHit]:
         params: dict[str, str | int | list[str]] = {"q": q, "group_by_category": "true"}
-        for category in GROUP_CATEGORIES:
-            params[f"limit_{category}"] = quotas.get(category, 0)
+        for key in QUOTA_KEYS:
+            params[f"limit_{key}"] = quotas.get(key, 0)
         if as_of is not None:
             params["as_of"] = as_of.isoformat()
         if domain is not None:
             params["domain"] = domain
+        if laws:
+            params["laws"] = list(laws)
         return await self._search(params)
 
     async def _search(self, params: dict[str, str | int | list[str]]) -> list[KbHit]:
         try:
             response = await self._http.get("/kb/search", params=params)
             response.raise_for_status()
-            hits = KbSearchResponse.model_validate(response.json()).items
+            hits = KbSearchResponse.model_validate(response.json()).in_read_order()
             # One source parent can contain many articles/versions. Keep the read unit identity
             # so search and full article reads merge without collapsing unrelated articles.
             return [
