@@ -185,8 +185,10 @@ def named_laws(text: str) -> list[str]:
 
 
 # Dates a question writes (task 27e2), read on the folded text. A full date: "12.03.2005",
-# "12/03/2005", "12 Mart 2005". A year with Turkish year context: "2005 yılında", "2005 yılı",
-# "2005 senesinde", "2005'te" / "2005’de" (any suffix after an apostrophe), "1999-2005 arası".
+# "12/03/2005", "12 Mart 2005"; a month and year is the month's first day ("Mart 2005", "2005
+# Mart ayında"). A year with Turkish year context: "2005 yılında", "2005 yılı", "2005 senesinde",
+# "2005'te" / "2005’de" (any suffix after an apostrophe), "1999-2005 arası", "1999 ile 2005
+# yılları arasında", "1999 ve 2005 yıllarında"; not "2005 yıllık izin".
 # A number glued to a "/" or "." ("2016/21", "E. 2006/121", "2.005") is no year; a bare number
 # ("5510 sayılı", "m. 2005", "2005 TL") has no year context.
 _MONTHS = (
@@ -205,10 +207,14 @@ _MONTHS = (
 )
 _YEAR = r"(?<![\d/.,])((?:19|20)\d\d)(?![\d/]|[.,]\d)"
 _NUMERIC_DATE_RE = re.compile(r"(?<![\d/.])(\d{1,2})([./])(\d{1,2})\2(\d{4})(?![\d/]|[.,]\d)")
-_NAMED_DATE_RE = re.compile(rf"(?<![\w.])(\d{{1,2}})\s+({'|'.join(_MONTHS)})\w*\s+(\d{{4}})(?!\d)")
-_YEAR_RE = re.compile(rf"{_YEAR}(?:\s*['’]\s*\w|\s+(?:yıl|sene))")
+_MONTH = rf"({'|'.join(_MONTHS)})\w*"
+_NAMED_DATE_RE = re.compile(rf"(?<![\w.])(?:(\d{{1,2}})\s+)?{_MONTH}\s+(\d{{4}})(?!\d)")
+_YEAR_MONTH_RE = re.compile(rf"{_YEAR}\s+{_MONTH}")
+_YEAR_WORD = r"(?:yıl(?!lık)|sene)"
+_YEAR_RE = re.compile(rf"{_YEAR}(?:\s*['’]\s*\w|\s+{_YEAR_WORD})")
 _YEAR_RANGE_RE = re.compile(
-    rf"{_YEAR}\s*[-–]\s*{_YEAR}\s*(?:['’]\s*\w+\s+)?(?:arası|arasında|yıl|sene|döne)"
+    rf"{_YEAR}\s*(?:[-–]|\s(?:ile|ve)\s)\s*{_YEAR}\s*(?:['’]\s*\w+\s+)?"
+    rf"(?:arası|arasında|{_YEAR_WORD}|döne)"
 )
 
 
@@ -220,17 +226,23 @@ def _day(year: int, month: int, day: int) -> date | None:
 
 
 def question_dates(text: str, today: date) -> list[date]:
-    """The dates `text` writes, in order of mention, each once; a year counts as its first day.
-    A date after `today` is no date the question is about (a typo or a plan): left out."""
+    """The dates `text` writes, in order of mention, each once; a year counts as its first day
+    (so "2008 yılında" is 1.1.2008, before 5510 took over on 1.10.2008: 506 comes in, which a
+    transition question needs). A date after `today` is no date the question is about (a typo
+    or a plan): left out."""
     folded = fold(text)
     found: list[tuple[int, date | None]] = []
     for m in _NUMERIC_DATE_RE.finditer(folded):
         found.append((m.start(), _day(int(m[4]), int(m[3]), int(m[1]))))
     for m in _NAMED_DATE_RE.finditer(folded):
-        found.append((m.start(), _day(int(m[3]), _MONTHS.index(m[2]) + 1, int(m[1]))))
+        found.append((m.start(), _day(int(m[3]), _MONTHS.index(m[2]) + 1, int(m[1] or 1))))
+    for m in _YEAR_MONTH_RE.finditer(folded):
+        found.append((m.start(), date(int(m[1]), _MONTHS.index(m[2]) + 1, 1)))
     # The year of a full date ("12 Mart 2005'te") is that date's, not the year's first day.
     spans = [
-        (m.start(), m.end()) for r in (_NUMERIC_DATE_RE, _NAMED_DATE_RE) for m in r.finditer(folded)
+        (m.start(), m.end())
+        for r in (_NUMERIC_DATE_RE, _NAMED_DATE_RE, _YEAR_MONTH_RE)
+        for m in r.finditer(folded)
     ]
     for m in _YEAR_RE.finditer(folded):
         if not any(start <= m.start(1) < end for start, end in spans):

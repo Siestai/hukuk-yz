@@ -123,6 +123,15 @@ Y2005 = date(2005, 1, 1)
         ("1999-2005 arası çalıştım", [date(1999, 1, 1), Y2005]),
         ("1999 – 2005 yılları arasında", [date(1999, 1, 1), Y2005]),
         ("2010 yılında ve 2005 yılında", [date(2010, 1, 1), Y2005]),
+        ("2007 ile 2010 yılları arasında", [date(2007, 1, 1), date(2010, 1, 1)]),
+        ("2007 ve 2010 yıllarında", [date(2007, 1, 1), date(2010, 1, 1)]),
+        ("2007 İLE 2010 YILLARI ARASINDA", [date(2007, 1, 1), date(2010, 1, 1)]),
+        # A month and year: the month's first day.
+        ("Mart 2005 ayında kaza", [date(2005, 3, 1)]),
+        ("Mart 2005'te kaza", [date(2005, 3, 1)]),
+        ("2005 Mart ayında kaza", [date(2005, 3, 1)]),
+        ("2005 yılı Mart ayında", [Y2005]),  # the year phrase; min() is the same
+        ("ocak 2005", [date(2005, 1, 1)]),
         # Not dates: law numbers, genelge / decision numbers, articles, amounts, bare numbers.
         ("5510 sayılı Kanun", []),
         ("2022 sayılı Kanun", []),
@@ -134,6 +143,8 @@ Y2005 = date(2005, 1, 1)
         ("2005,50 TL", []),
         ("2005 gün prim", []),
         ("2005/1 yılı", []),
+        ("2005 yıllık izin ücreti", []),
+        ("2007 ve 2010 TL", []),
         # A year after today is left out.
         ("2030 yılında emekli olacağım", []),
         ("12.03.2027 tarihinde", []),

@@ -82,7 +82,8 @@ class Plan(BaseModel):
     # The laws the question names that are not core (task 27e): each searched in its own list,
     # the first `MAX_NAMED_LAWS`; the others named are in `laws_ignored`. Task 27e2: with no
     # event date, a repealed law in force on the earliest date the question writes ("2005
-    # yılında") is searched as if named, after the named ones; those are in `laws_by_date`.
+    # yılında") is searched as if named, after the named ones; those are in `laws_by_date`,
+    # also one that overflowed into `laws_ignored` (cross-check the two in a trace).
     laws: list[str] = []
     laws_ignored: list[str] = []
     laws_by_date: list[str] = []
