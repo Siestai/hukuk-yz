@@ -350,3 +350,53 @@ def test_at_most_three_named_laws_are_searched_apart() -> None:
 
     assert plan.laws == ["6098", "4447", "854"]
     assert plan.laws_ignored == ["5953"]
+
+
+LIVE_2005_QUESTION = (
+    "2005 yılında iş kazası geçiren bir sigortalıya o tarihte geçici iş göremezlik ödeneği hangi "
+    "kanuna göre ve kazadan sonraki kaçıncı günden itibaren ödenirdi?"
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "laws", "by_date"),
+    [
+        # Task 27e2 (live, 03.12): a year before 506's repeal (1.10.2008) brings it in.
+        (LIVE_2005_QUESTION, ["506"], ["506"]),
+        ("12.03.2005 tarihinde işe girdim, prim gün sayım nedir?", ["506"], ["506"]),
+        ("1999-2005 arası çalıştığım süreler", ["506"], ["506"]),
+        # After the repeal, or no date: nothing.
+        ("2010 yılında iş kazası geçirdim, ödenek ne zaman başlar?", [], []),
+        ("01.10.2008 tarihinde iş kazası", [], []),
+        ("İş kazasında geçici iş göremezlik ödeneği", [], []),
+        # Named and dated: once, as named.
+        ("506 sayılı Kanun döneminde, 2005 yılında iş kazası", ["506"], []),
+        # Named laws come first; the dated one is within MAX_NAMED_LAWS behind them.
+        ("2005'te Borçlar Kanunu ve Deniz İş Kanunu", ["6098", "854", "506"], ["506"]),
+    ],
+)
+def test_a_date_the_question_writes_before_a_repeal_brings_the_repealed_law_in(
+    question: str, laws: list[str], by_date: list[str]
+) -> None:
+    plan = make_plan(get_topic("genel"), question, EMPTY, TODAY)
+
+    assert (plan.laws, plan.laws_by_date) == (laws, by_date)
+    # The plan's date is not touched: no event date, today (assumed).
+    assert (plan.as_of, plan.as_of_assumed) == (TODAY, True)
+
+
+def test_a_repealed_law_brought_in_by_date_over_the_limit_is_traced_as_ignored() -> None:
+    question = "2005 yılında Borçlar Kanunu, Deniz İş Kanunu ve Basın İş Kanunu"
+    plan = make_plan(get_topic("genel"), question, EMPTY, TODAY)
+
+    assert plan.laws == ["6098", "854", "5953"]
+    assert (plan.laws_ignored, plan.laws_by_date) == (["506"], ["506"])
+
+
+def test_with_an_event_date_the_question_s_dates_add_no_law() -> None:
+    """The intake's event date is the existing path (task 27e): `as_of` brings 506 in."""
+    facts = EMPTY.model_copy(update={"event_date": date(2005, 3, 1)})
+    plan = make_plan(get_topic("genel"), LIVE_2005_QUESTION, facts, TODAY)
+
+    assert (plan.laws, plan.laws_by_date) == ([], [])
+    assert (plan.as_of, plan.as_of_assumed) == (date(2005, 3, 1), False)

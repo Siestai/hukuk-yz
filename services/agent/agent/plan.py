@@ -20,6 +20,8 @@ from hukuk_models.statute_groups import (
     is_core,
     named_group_law,
     named_laws,
+    question_dates,
+    repealed_after,
 )
 
 # Records of each source type a free search brings per query (task 25c, spec §25c; task 27c the
@@ -78,9 +80,12 @@ class Plan(BaseModel):
     quotas: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_QUOTAS))
     domain: Domain | None = None
     # The laws the question names that are not core (task 27e): each searched in its own list,
-    # the first `MAX_NAMED_LAWS`; the others named are in `laws_ignored`.
+    # the first `MAX_NAMED_LAWS`; the others named are in `laws_ignored`. Task 27e2: with no
+    # event date, a repealed law in force on the earliest date the question writes ("2005
+    # yılında") is searched as if named, after the named ones; those are in `laws_by_date`.
     laws: list[str] = []
     laws_ignored: list[str] = []
+    laws_by_date: list[str] = []
 
     def search_quotas(self) -> dict[str, int]:
         """The quotas a free search asks for: with a field, twice the core statutes it reads, so
@@ -177,6 +182,12 @@ def make_plan(
     # A model query the question already is, or a template query repeats, is no extra search.
     model = {_key(q) for q in search_queries} - {_key(question)}
     laws = [n for n in named_laws(question) if not is_core(n)]
+    by_date: list[str] = []
+    # An event date the intake found is the plan's date and brings a repealed law in through
+    # `as_of` (task 27e); without one, the dates the question writes do (task 27e2).
+    if facts.event_date is None and (dates := question_dates(question, today)):
+        by_date = [n for n in repealed_after(min(dates)) if n not in laws and not is_core(n)]
+        laws += by_date
     return Plan(
         as_of=facts.event_date or today,
         as_of_assumed=facts.event_date is None,
@@ -200,4 +211,5 @@ def make_plan(
         domain=domain if domain in get_args(Domain) else None,
         laws=laws[:MAX_NAMED_LAWS],
         laws_ignored=laws[MAX_NAMED_LAWS:],
+        laws_by_date=by_date,
     )

@@ -12,6 +12,8 @@ from hukuk_models.statute_groups import (
     named_group,
     named_group_law,
     named_laws,
+    question_dates,
+    repealed_after,
     statute_group,
 )
 
@@ -92,3 +94,56 @@ def test_a_named_list_key_names_its_law() -> None:
 )
 def test_the_laws_a_text_names(text: str, laws: list[str]) -> None:
     assert named_laws(text) == laws
+
+
+TODAY = date(2026, 12, 3)
+Y2005 = date(2005, 1, 1)
+
+
+@pytest.mark.parametrize(
+    ("text", "dates"),
+    [
+        # Full dates (task 27e2).
+        ("12.03.2005 tarihinde kaza", [date(2005, 3, 12)]),
+        ("12/03/2005 tarihinde kaza", [date(2005, 3, 12)]),
+        ("12 Mart 2005 günü kaza", [date(2005, 3, 12)]),
+        ("12 MART 2005'te kaza", [date(2005, 3, 12)]),  # the year is the date's, not 1.1.
+        ("1 Ağustos 2007’de", [date(2007, 8, 1)]),
+        ("31.02.2005 tarihinde", []),  # no such day
+        # Years with Turkish year context: a year is its first day.
+        ("2005 yılında iş kazası", [Y2005]),
+        ("2005 yılı içinde", [Y2005]),
+        ("2005 YILINDA", [Y2005]),
+        ("2005 senesinde", [Y2005]),
+        ("2005'te", [Y2005]),
+        ("2005’te", [Y2005]),
+        ("2005'de", [Y2005]),
+        ("2005’den önce", [Y2005]),
+        ("2005 'ten bu yana", [Y2005]),
+        ("1999-2005 arası çalıştım", [date(1999, 1, 1), Y2005]),
+        ("1999 – 2005 yılları arasında", [date(1999, 1, 1), Y2005]),
+        ("2010 yılında ve 2005 yılında", [date(2010, 1, 1), Y2005]),
+        # Not dates: law numbers, genelge / decision numbers, articles, amounts, bare numbers.
+        ("5510 sayılı Kanun", []),
+        ("2022 sayılı Kanun", []),
+        ("2016/21 sayılı Genelge", []),
+        ("Yargıtay 9. HD E. 2006/121 K. 2007/15", []),
+        ("506 sayılı Kanun m.2005", []),
+        ("2005 TL ücret", []),
+        ("2.005 TL", []),
+        ("2005,50 TL", []),
+        ("2005 gün prim", []),
+        ("2005/1 yılı", []),
+        # A year after today is left out.
+        ("2030 yılında emekli olacağım", []),
+        ("12.03.2027 tarihinde", []),
+    ],
+)
+def test_the_dates_a_question_writes(text: str, dates: list[date]) -> None:
+    assert question_dates(text, TODAY) == dates
+
+
+def test_the_repealed_laws_in_force_on_a_day() -> None:
+    assert repealed_after(Y2005) == ["506"]
+    assert repealed_after(date(2008, 9, 30)) == ["506"]
+    assert repealed_after(date(2008, 10, 1)) == []

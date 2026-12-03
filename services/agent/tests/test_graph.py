@@ -3006,6 +3006,48 @@ async def test_the_search_dates_a_repealed_law_by_the_event_date() -> None:
     assert "506 m.60" not in reads[None]
 
 
+LIVE_2005_QUESTION = (
+    "2005 yılında iş kazası geçiren bir sigortalıya o tarihte geçici iş göremezlik ödeneği hangi "
+    "kanuna göre ve kazadan sonraki kaçıncı günden itibaren ödenirdi?"
+)
+
+
+async def test_a_year_before_the_repeal_written_in_the_question_reads_the_repealed_law(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Task 27e2 (live, 03.12): the intake leaves the event date empty for a year alone; the year
+    still brings 506 in as a named law, while the plan's date stays today."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    old = _law("506", "34", "Geçici iş göremezliği halinde günlük ödenek verilir")
+    kb = FakeKb([*labour_law_hits(), old])
+    intake: dict[str, Any] = {
+        "topic": "genel",
+        "title": "Geçici iş göremezlik",
+        "question_type": "bilgi",
+        "event_date": None,
+        "facts": [],
+    }
+    script = Script(
+        intake=intake,
+        holding={"rows": [row("statute:5510:m102", M102_5)]},
+        drafts=[general_draft()],
+    )
+    graph = make_graph(script, kb)
+    thread = unique_thread()
+    await turn(graph, RunRequest(thread_id=thread, text=LIVE_2005_QUESTION))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+
+    out = _node_outputs(caplog)
+    assert out["node plan"]["laws"] == ["506"]
+    assert out["node plan"]["laws_by_date"] == ["506"]
+    assert {c["as_of"] for c in kb.grouped_calls} == {TODAY}
+    assert all(c["laws"] == ["506"] for c in kb.grouped_calls)
+    assert "506 m.34" in [s["ref"] for s in state["read"]]
+
+
 class _NamedLawsKb(FakeKb):
     """The worst case of a turn (review of 27e): every list of every query full, new sources each
     time, every source longer than the holding map shows of it."""
