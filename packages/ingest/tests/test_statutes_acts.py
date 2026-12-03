@@ -151,12 +151,19 @@ def test_registry_rejects_inconsistent_entries(extra: str) -> None:
         parse_acts(tomllib.loads(PARTIAL + extra))
 
 
+RG = "https://www.resmigazete.gov.tr/"
+
+
 def test_an_exception_read_from_a_statutes_text_links_that_text() -> None:
     """An exception sourced from an article of a statute's own text ("6331 md. 38") names the
     URL of that text: the act's `source_url` may be another law's table (6331 sits under the
     4857 table)."""
     for act in load_acts().acts.values():
         for exc in act.exceptions:
+            if exc.source.startswith(RG):
+                # the amending act's own in-force article, on the act's Resmî Gazete page
+                assert exc.source.split()[0] == act.source_url, (act.law, exc.source)
+                continue
             if " md. " not in exc.source:
                 continue
             own = f"/1.5.{exc.statute}.pdf"
@@ -230,3 +237,50 @@ def test_dates_read_from_a_law_s_in_force_table_are_in_that_table(number: str) -
 def test_every_in_force_table_has_entries() -> None:
     # 6735: its one row (KHK/703, 9/7/2018) matches the date already registered.
     assert {n for n in TABLE_LAWS if _table_entries(n)} == set(TABLE_LAWS) - {"6735"}
+
+
+# Dates the 506 list gives as a rule, computed from it ("hesaplanmış"): (law, date) -> its wording.
+WORDED_506 = {
+    ("4958", date(2003, 9, 1)): "86 Yayımını takip eden ay başından itibaren",
+    ("4958", date(2004, 2, 6)): "96 Yayımı tarihinden altı ay sonra",
+    ("4842", date(2003, 5, 1)): "33,34 24/4/2003 tarihini izleyen aybaşında",
+    ("5458", date(2006, 4, 1)): "4/3/2006 tarihini takip eden ayın ilk gününde",
+}
+
+
+def test_dates_entered_for_506_are_in_its_list() -> None:
+    """Every 506 article date under an amending act, and that act's number, appears in the list
+    printed at the end of the 506 text (mevzuat.gov.tr), RG-sourced rows included."""
+    table = _table("506")
+    entries = [
+        (act.law, exc.yururluk)
+        for act in load_acts().acts.values()
+        if act.law != "506"
+        for exc in act.exceptions
+        if exc.statute == "506" and exc.yururluk
+    ]
+    assert len(entries) > 100
+    for law, day in entries:
+        cell = law.replace("KHK-", "KHK/")
+        assert re.search(rf"(?<!\d){re.escape(cell)}(?!\d)", table), law
+        worded = WORDED_506.get((law, day))
+        if worded:
+            assert _norm(worded) in table, (law, day)
+        else:
+            assert re.search(_dmy(day), table), (law, day)
+
+
+# Resmî Gazete date and issue of the acts checked against the RG itself (task 27f).
+RG_CHECKED = {
+    ("4958", date(2003, 7, 29)): (date(2003, 8, 6), "25191"),
+    ("KHK-674", date(2016, 8, 15)): (date(2016, 9, 1), "29818 (2. Mükerrer)"),
+    ("KHK-674", date(2016, 7, 15)): (date(2016, 9, 1), "29818 (2. Mükerrer)"),  # alias
+    ("AYM", date(2009, 6, 18)): (date(2009, 11, 26), "27418"),
+    ("6462", date(2013, 4, 25)): (date(2013, 5, 3), "28636"),
+}
+
+
+def test_rg_checked_acts_carry_the_rg_date_and_issue() -> None:
+    acts = load_acts().acts
+    for key, rg in RG_CHECKED.items():
+        assert (acts[key].rg_tarihi, acts[key].rg_sayisi) == rg, key
