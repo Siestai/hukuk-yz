@@ -2821,11 +2821,17 @@ yururluk = 2003-06-25
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
 note = "yürürlük tablosu (4447 güncel metin): md. 46, 50, 51, 52, 53, 54"
 
+# kaynak: https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm (RG 6/8/2003, 25191; 4958 md. 58 yürürlük)
+# Görev 27f: RG alanları, 506 ve 2829 istisnaları eklendi. Genel yürürlük yine yazılmadı (4857 / 5510 çıktısı
+# değişmesin); md. 58: 25 ve 36 1/1/2004, 38 izleyen ayın sonundan, 40 izleyen aybaşı, 43 altı ay sonra, diğerleri
+# yayımı tarihinde.
 [[act]]
 law = "4958"
 kabul_tarihi = 2003-07-29
-source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
-note = "yürürlük tablosu (4447 güncel metin): md. 59; genel yürürlük tarihi yazılmadı (notu 506 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna). 2829 tablosu 4958 için '6/8/2000' yazıyor (kabul tarihinden önce): 2829 md. 5 girilmedi"
+rg_tarihi = 2003-08-06
+rg_sayisi = "25191"
+source_url = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm"
+note = "RG 6/8/2003 25191, md. 58. 4447 tablosu md. 59; 506 listesi (506 numarasıyla) RG ile uyumlu. 2829 tablosundaki '6/8/2000' yazım hatası (doğrusu 6/8/2003). 506 md. 139 notu (4958/51) girilmedi: yerel metinde numara kayması şüphesi"
 
 [[act.exception]]
 statute = "4447"
@@ -2833,6 +2839,216 @@ article = "59"
 scope = ""
 yururluk = 2003-08-06
 source = "yürürlük tablosu: 4447 güncel metin"
+
+[[act.exception]]
+statute = "506"
+article = "2"
+scope = "4958 md. 25 / 36: 1/1/2004'ten itibaren (md. 58 a)"
+yururluk = 2004-01-01
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "77"
+scope = "4958 md. 25 / 36: 1/1/2004'ten itibaren (md. 58 a)"
+yururluk = 2004-01-01
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "86"
+scope = "4958 md. 40: yayımını takip eden aybaşından itibaren (hesaplanmış)"
+yururluk = 2003-09-01
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "96"
+scope = "4958 md. 43: yayımı tarihinden altı ay sonra (hesaplanmış)"
+yururluk = 2004-02-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "3"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "8"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "18"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "26"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "43"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "46"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "49"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "53"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "60"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "79"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "85"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "93"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "104"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "106"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "110"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "121"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "129"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 3"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 43"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 44"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 45"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 46"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 47"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 86"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 87"
+scope = "md. 58 (b): diğer maddeleri yayımı tarihinde"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
+
+[[act.exception]]
+statute = "2829"
+article = "5"
+scope = "4958 md. 55; md. 58 (b): yayımı tarihinde. 2829 tablosundaki '6/8/2000' yazım hatası"
+yururluk = 2003-08-06
+source = "https://www.resmigazete.gov.tr/eskiler/2003/08/20030806.htm md. 58"
 
 [[act]]
 law = "5335"
@@ -2848,10 +3064,13 @@ yururluk = 2013-04-18
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
 note = "yürürlük tablosu (4447 güncel metin): md. 49, Geçici 11"
 
+# kaynak: https://www.resmigazete.gov.tr/eskiler/2013/05/20130503-1.htm (RG 3/5/2013, 28636; görev 27f: RG alanları; tablo tarihleri: istisnaların source alanındaki yürürlük tabloları)
 [[act]]
 law = "6462"
 kabul_tarihi = 2013-04-25
-source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4447.pdf"
+rg_tarihi = 2013-05-03
+rg_sayisi = "28636"
+source_url = "https://www.resmigazete.gov.tr/eskiler/2013/05/20130503-1.htm"
 note = "yürürlük tablosu (4447 güncel metin): 4447 md. 60; aynı tarih 3/5/2013: 854 (md. 13, 14, 50), 6331 (md. 3), 3713 (md. 21) tabloları; genel yürürlük tarihi yazılmadı (notu 4857 ve 5510 metninde de geçiyor; tarih yalnız tablodaki maddeler için istisna)"
 
 [[act.exception]]
@@ -3193,12 +3412,22 @@ yururluk = 2016-07-27
 source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
 note = "yürürlük tablosu (3713 güncel metin): Ek 1, Geçici 15"
 
+# kaynak: https://www.resmigazete.gov.tr/eskiler/2016/09/20160901M2-2.htm (RG 1/9/2016, 29818 2. Mükerrer)
+# Görev 27f: 3713 Ek 1 dipnotundaki '15/7/2016' kabul tarihi yazım hatası (Bakanlar Kurulu kararı 15/8/2016); alias.
 [[act]]
 law = "KHK-674"
 kabul_tarihi = 2016-07-15
+alias_of = 2016-08-15
+
+# kaynak: https://www.resmigazete.gov.tr/eskiler/2016/09/20160901M2-2.htm
+[[act]]
+law = "KHK-674"
+kabul_tarihi = 2016-08-15
+rg_tarihi = 2016-09-01
+rg_sayisi = "29818 (2. Mükerrer)"
 yururluk = 2016-09-01
-source_url = "https://www.mevzuat.gov.tr/mevzuatmetin/1.5.3713.pdf"
-note = "yürürlük tablosu (3713 güncel metin): Ek 1; kabul tarihi Ek 1 dipnotundaki yazım ('15/7/2016 tarihli ve 674 sayılı KHK'), doğrulanmadı"
+source_url = "https://www.resmigazete.gov.tr/eskiler/2016/09/20160901M2-2.htm"
+note = "Bakanlar Kurulunca 15/8/2016 kararlaştırıldı; md. 51: 3713 ek 1 beşinci fıkra; md. 52 (b): yayımı tarihinde"
 
 [[act]]
 law = "KHK-671"
@@ -3309,3 +3538,923 @@ article = "7"
 scope = ""
 yururluk = 2024-03-12
 source = "yürürlük tablosu: 3713 güncel metin"
+
+# Görev 27f: 506'nın ve 3713'ün low maddeleri için doğrulanmış satırlar (araştırma 2026-12-02). 506 satırlarının
+# kaynağı (ayrıca belirtilmedikçe) https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf sonundaki "506 sayılı Kanuna ek ve
+# değişiklik getiren mevzuatın yürürlüğe giriş tarihini gösterir liste"; liste eski kanunlarda değiştiren kanunun kendi
+# madde numarasını, 4958'den sonra 506'nın numarasını kullanır. Kabul tarihleri 506 metnindeki değişiklik notlarından.
+# Geriye etkili hükümlerde 4571 emsali: yururluk = geçerlilik tarihi, yayım tarihi scope'ta. 506 md. 139, Ek 5, Ek 34-36,
+# Geçici 21, 22, 93 ve 4447 md. 51 (AYM 31/10/2000) belirsiz olduğu için girilmedi.
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "1186"
+kabul_tarihi = 1969-10-23
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 1/3/1969; kanun numarası düzeni değil tek tarih. 506 md. 64 (1186/9) girilmedi: ayrıştırıcı md. 64'ü md. 63 ile birleştiriyor, çıktıda md. 64 yok"
+
+[[act.exception]]
+statute = "506"
+article = "20"
+scope = "listede 1/3/1969 (kabulden önce; geriye etkili)"
+yururluk = 1969-03-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "24"
+scope = "listede 1/3/1969 (kabulden önce; geriye etkili)"
+yururluk = 1969-03-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "107"
+scope = "listede 1/3/1969 (kabulden önce; geriye etkili)"
+yururluk = 1969-03-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "1517"
+kabul_tarihi = 1972-02-07
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 19/2/1972"
+
+[[act.exception]]
+statute = "506"
+article = "123"
+scope = ""
+yururluk = 1972-02-19
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "1753"
+kabul_tarihi = 1973-06-21
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 2/7/1973"
+
+[[act.exception]]
+statute = "506"
+article = "23"
+scope = ""
+yururluk = 1973-07-02
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "68"
+scope = ""
+yururluk = 1973-07-02
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "71"
+scope = ""
+yururluk = 1973-07-02
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "1912"
+kabul_tarihi = 1975-06-16
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: md. 96, geçici 1-3 1/7/1974, diğerleri 1/7/1975"
+
+[[act.exception]]
+statute = "506"
+article = "42"
+scope = "1912/3 ve 1912/5: listede 'diğer maddeleri'"
+yururluk = 1975-07-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "90"
+scope = "1912/3 ve 1912/5: listede 'diğer maddeleri'"
+yururluk = 1975-07-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "2100"
+kabul_tarihi = 1977-08-11
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 24/11/1977"
+
+[[act.exception]]
+statute = "506"
+article = "3"
+scope = ""
+yururluk = 1977-11-24
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "2167"
+kabul_tarihi = 1978-06-29
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: Ek 7, 8 ve geçici 18 (506 eski numarası) 1/7/1978, diğerleri 11/7/1978"
+
+[[act.exception]]
+statute = "506"
+article = "23"
+scope = "listede 'diğer maddeleri'"
+yururluk = 1978-07-11
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "100"
+scope = "listede 'diğer maddeleri'"
+yururluk = 1978-07-11
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "102"
+scope = "listede 'diğer maddeleri'"
+yururluk = 1978-07-11
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 2"
+scope = "listede 'diğer maddeleri'"
+yururluk = 1978-07-11
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 8"
+scope = "listede 'diğer maddeleri'"
+yururluk = 1978-07-11
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "2422"
+kabul_tarihi = 1981-03-06
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste 2422'nin kendi madde numaralarıyla (dipnot 9: geçici 3, 4 -> 506 geçici 52, 53): md. 1-4, 6, 8, 10-13, 15, 16, geçici 3, 4 1/4/1981; md. 5, 7, 9 1/1/1982; diğerleri 1/3/1981. Ortak teyidi gerekir (numara okuması)."
+
+[[act.exception]]
+statute = "506"
+article = "33"
+scope = "2422 md. 1, 2, 3, 4, 8, 10, 11, 13"
+yururluk = 1981-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "36"
+scope = "2422 md. 1, 2, 3, 4, 8, 10, 11, 13"
+yururluk = 1981-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "40"
+scope = "2422 md. 1, 2, 3, 4, 8, 10, 11, 13"
+yururluk = 1981-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "54"
+scope = "2422 md. 1, 2, 3, 4, 8, 10, 11, 13"
+yururluk = 1981-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "66"
+scope = "2422 md. 1, 2, 3, 4, 8, 10, 11, 13"
+yururluk = 1981-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "73"
+scope = "2422 md. 1, 2, 3, 4, 8, 10, 11, 13"
+yururluk = 1981-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "78"
+scope = "2422 md. 1, 2, 3, 4, 8, 10, 11, 13"
+yururluk = 1981-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "82"
+scope = "2422 md. 1, 2, 3, 4, 8, 10, 11, 13"
+yururluk = 1981-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "67"
+scope = "2422 md. 9"
+yururluk = 1982-01-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "96"
+scope = "2422 md. 14 ve 17: 'diğer maddeleri'"
+yururluk = 1981-03-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 20"
+scope = "2422 md. 14 ve 17: 'diğer maddeleri'"
+yururluk = 1981-03-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 21"
+scope = "2422 md. 14 ve 17: 'diğer maddeleri'"
+yururluk = 1981-03-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 22"
+scope = "2422 md. 14 ve 17: 'diğer maddeleri'"
+yururluk = 1981-03-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 23"
+scope = "2422 md. 14 ve 17: 'diğer maddeleri'"
+yururluk = 1981-03-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "2564"
+kabul_tarihi = 1981-12-11
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste 2564 numarasıyla: md. 2 1/1/1982, md. 3 ile eklenen ek 1 1/2/1982, diğerleri 15/12/1981"
+
+[[act.exception]]
+statute = "506"
+article = "60"
+scope = "2564 md. 1: 'diğer maddeleri'"
+yururluk = 1981-12-15
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "2795"
+kabul_tarihi = 1983-01-28
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste 2795 numarasıyla: md. 1 1/2/1983, diğerleri 1/1/1983"
+
+[[act.exception]]
+statute = "506"
+article = "73"
+scope = "2795 md. 6: 'diğer maddeleri'; kabulden önce (geriye etkili)"
+yururluk = 1983-01-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "2934"
+kabul_tarihi = 1983-10-24
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste 2934 numarasıyla (dipnot 10: geçici 1, 3 -> 506 geçici 55, 57): md. 1, 2, geçici 1, 3 1/1/1984; md. 4 1/1/1985; diğerleri 26/10/1983. Ortak teyidi gerekir (numara okuması)."
+
+[[act.exception]]
+statute = "506"
+article = "3"
+scope = "2934 md. 1"
+yururluk = 1984-01-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "3168"
+kabul_tarihi = 1985-03-20
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste 3168 numarasıyla (dipnot 11: geçici 4 -> 506 geçici 63): md. 4, 7, geçici 4 1/5/1985; diğerleri 27/3/1985. Ortak teyidi gerekir (numara okuması)."
+
+[[act.exception]]
+statute = "506"
+article = "23"
+scope = "3168 md. 1, 2, 3, 5, 6: 'diğer maddeleri'"
+yururluk = 1985-03-27
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "68"
+scope = "3168 md. 1, 2, 3, 5, 6: 'diğer maddeleri'"
+yururluk = 1985-03-27
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "71"
+scope = "3168 md. 1, 2, 3, 5, 6: 'diğer maddeleri'"
+yururluk = 1985-03-27
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "101"
+scope = "3168 md. 1, 2, 3, 5, 6: 'diğer maddeleri'"
+yururluk = 1985-03-27
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "98"
+scope = "3168 md. 4"
+yururluk = 1985-05-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "3279"
+kabul_tarihi = 1986-04-29
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 6/5/1986"
+
+[[act.exception]]
+statute = "506"
+article = "3"
+scope = ""
+yururluk = 1986-05-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "63"
+scope = ""
+yururluk = 1986-05-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "72"
+scope = ""
+yururluk = 1986-05-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "99"
+scope = ""
+yururluk = 1986-05-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "106"
+scope = ""
+yururluk = 1986-05-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "3395"
+kabul_tarihi = 1987-06-20
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: md. 8 ve 13 9/7/1987'yi takip eden dönem başında (belirsiz; 506 ek 5 girilmedi), diğerleri 9/7/1987. Ortak teyidi gerekir (numara okuması 3395'in kendi numarası)."
+
+[[act.exception]]
+statute = "506"
+article = "3"
+scope = "3395 md. 1, 3, 5, 6, 7, 10, 15: 'diğer maddeler'"
+yururluk = 1987-07-09
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "32"
+scope = "3395 md. 1, 3, 5, 6, 7, 10, 15: 'diğer maddeler'"
+yururluk = 1987-07-09
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "79"
+scope = "3395 md. 1, 3, 5, 6, 7, 10, 15: 'diğer maddeler'"
+yururluk = 1987-07-09
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "81"
+scope = "3395 md. 1, 3, 5, 6, 7, 10, 15: 'diğer maddeler'"
+yururluk = 1987-07-09
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "83"
+scope = "3395 md. 1, 3, 5, 6, 7, 10, 15: 'diğer maddeler'"
+yururluk = 1987-07-09
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "96"
+scope = "3395 md. 1, 3, 5, 6, 7, 10, 15: 'diğer maddeler'"
+yururluk = 1987-07-09
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 24"
+scope = "3395 md. 1, 3, 5, 6, 7, 10, 15: 'diğer maddeler'"
+yururluk = 1987-07-09
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "3522"
+kabul_tarihi = 1989-02-16
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste; 4571 emsali: geçerlilik tarihi yazıldı"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 75"
+scope = "29/12/1988'den geçerli olmak üzere 24/2/1989'da (geriye etkili)"
+yururluk = 1988-12-29
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "3702"
+kabul_tarihi = 1991-03-07
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste; 4571 emsali"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 76"
+scope = "1/1/1991'den geçerli olmak üzere 22/3/1991'de (geriye etkili)"
+yururluk = 1991-01-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 77"
+scope = "1/1/1991'den geçerli olmak üzere 22/3/1991'de (geriye etkili)"
+yururluk = 1991-01-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "3786"
+kabul_tarihi = 1992-03-05
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 14/3/1992"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 78"
+scope = ""
+yururluk = 1992-03-14
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "3917"
+kabul_tarihi = 1993-12-01
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 8/12/1993"
+
+[[act.exception]]
+statute = "506"
+article = "80"
+scope = ""
+yururluk = 1993-12-08
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "3995"
+kabul_tarihi = 1994-06-01
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 7/6/1994"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 24"
+scope = ""
+yururluk = 1994-06-07
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "4410"
+kabul_tarihi = 1999-07-14
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 18/7/1999"
+
+[[act.exception]]
+statute = "506"
+article = "9"
+scope = ""
+yururluk = 1999-07-18
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "4759"
+kabul_tarihi = 2002-05-23
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 1/6/2002"
+
+[[act.exception]]
+statute = "506"
+article = "60"
+scope = ""
+yururluk = 2002-06-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 38"
+scope = ""
+yururluk = 2002-06-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 81"
+scope = ""
+yururluk = 2002-06-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "4842"
+kabul_tarihi = 2003-04-09
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste 4842 numarasıyla: md. 33, 34 24/4/2003'ü izleyen aybaşında, md. 32 24/4/2003"
+
+[[act.exception]]
+statute = "506"
+article = "80"
+scope = "4842 md. 32"
+yururluk = 2003-04-24
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "85"
+scope = "4842 md. 33, 34: 24/4/2003'ü izleyen aybaşında (hesaplanmış)"
+yururluk = 2003-05-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 85"
+scope = "4842 md. 33, 34: 24/4/2003'ü izleyen aybaşında (hesaplanmış)"
+yururluk = 2003-05-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "5035"
+kabul_tarihi = 2003-12-25
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: geçici 88 2/1/2004"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 88"
+scope = ""
+yururluk = 2004-01-02
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.resmigazete.gov.tr/eskiler/2004/01/20040128.htm
+[[act]]
+law = "5073"
+kabul_tarihi = 2004-01-22
+rg_tarihi = 2004-01-28
+rg_sayisi = "25360"
+source_url = "https://www.resmigazete.gov.tr/eskiler/2004/01/20040128.htm"
+note = "RG metni ve 506 listesi uyumlu"
+
+[[act.exception]]
+statute = "506"
+article = "37"
+scope = "5073 md. 8 ve 17: yayımı tarihinde"
+yururluk = 2004-01-28
+source = "https://www.resmigazete.gov.tr/eskiler/2004/01/20040128.htm md. 18 (h) ve md. 17"
+
+[[act.exception]]
+statute = "506"
+article = "60"
+scope = "5073 md. 8 ve 17: yayımı tarihinde"
+yururluk = 2004-01-28
+source = "https://www.resmigazete.gov.tr/eskiler/2004/01/20040128.htm md. 18 (h) ve md. 17"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 3"
+scope = "5073 md. 12"
+yururluk = 2004-02-01
+source = "https://www.resmigazete.gov.tr/eskiler/2004/01/20040128.htm md. 18 (d)"
+
+[[act.exception]]
+statute = "506"
+article = "79"
+scope = "5073 md. 10, 11"
+yururluk = 2004-05-01
+source = "https://www.resmigazete.gov.tr/eskiler/2004/01/20040128.htm md. 18 (e)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 42"
+scope = "5073 md. 10, 11"
+yururluk = 2004-05-01
+source = "https://www.resmigazete.gov.tr/eskiler/2004/01/20040128.htm md. 18 (e)"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 89"
+scope = "5073 md. 13: 1/1/2004'ten geçerli olmak üzere yayımı (28/1/2004) tarihinde (geriye etkili)"
+yururluk = 2004-01-01
+source = "https://www.resmigazete.gov.tr/eskiler/2004/01/20040128.htm md. 18 (b)"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 90"
+scope = "5073 md. 13: 1/1/2004'ten geçerli olmak üzere yayımı (28/1/2004) tarihinde (geriye etkili)"
+yururluk = 2004-01-01
+source = "https://www.resmigazete.gov.tr/eskiler/2004/01/20040128.htm md. 18 (b)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "5198"
+kabul_tarihi = 2004-06-24
+rg_tarihi = 2004-07-06
+rg_sayisi = "25514"
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste (506 numarasıyla): 85 6/7/2004'ü takip eden aybaşı; 8, 79, 80, 83, 117, 118, 120, 121, 140, ek 48 6/7/2004; 78 1/7/2004. 506 md. 139 notu (5198/18) RG'de 140'a ait: girilmedi"
+
+[[act.exception]]
+statute = "506"
+article = "8"
+scope = ""
+yururluk = 2004-07-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "83"
+scope = ""
+yururluk = 2004-07-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "117"
+scope = ""
+yururluk = 2004-07-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "118"
+scope = ""
+yururluk = 2004-07-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 48"
+scope = ""
+yururluk = 2004-07-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "78"
+scope = ""
+yururluk = 2004-07-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "5264"
+kabul_tarihi = 2004-12-02
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 11/12/2004"
+
+[[act.exception]]
+statute = "506"
+article = "32"
+scope = ""
+yururluk = 2004-12-11
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 49"
+scope = ""
+yururluk = 2004-12-11
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "5378"
+kabul_tarihi = 2005-07-01
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: ek 37 1/6/2006"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 37"
+scope = ""
+yururluk = 2006-06-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "5386"
+kabul_tarihi = 2005-07-02
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 9/7/2005"
+
+[[act.exception]]
+statute = "506"
+article = "121"
+scope = ""
+yururluk = 2005-07-09
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 91"
+scope = ""
+yururluk = 2005-07-09
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "5454"
+kabul_tarihi = 2006-02-08
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 140, ek 24, geçici 92 15/2/2006"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 24"
+scope = ""
+yururluk = 2006-02-15
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Geçici 92"
+scope = ""
+yururluk = 2006-02-15
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "5458"
+kabul_tarihi = 2006-02-22
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 4/3/2006 tarihini takip eden ayın ilk gününde"
+
+[[act.exception]]
+statute = "506"
+article = "80"
+scope = "4/3/2006'yı takip eden ayın ilk günü (hesaplanmış)"
+yururluk = 2006-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 50"
+scope = "4/3/2006'yı takip eden ayın ilk günü (hesaplanmış)"
+yururluk = 2006-04-01
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.resmigazete.gov.tr/eskiler/2006/12/20061216-1.htm
+[[act]]
+law = "5561"
+kabul_tarihi = 2006-12-12
+rg_tarihi = 2006-12-16
+rg_sayisi = "26378"
+source_url = "https://www.resmigazete.gov.tr/eskiler/2006/12/20061216-1.htm"
+note = "RG md. 1: 506 md. 66 (c); 506 listesindeki '26' yazım hatası. Geçici 93 girilmedi (yerel metinde ek geçici 1-3 ile birleşik)"
+
+[[act.exception]]
+statute = "506"
+article = "66"
+scope = "18/10/2006'dan geçerli olmak üzere yayımı (16/12/2006) tarihinde (geriye etkili)"
+yururluk = 2006-10-18
+source = "https://www.resmigazete.gov.tr/eskiler/2006/12/20061216-1.htm md. 4"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "5698"
+kabul_tarihi = 2007-10-16
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: 23/10/2007"
+
+[[act.exception]]
+statute = "506"
+article = "58"
+scope = ""
+yururluk = 2007-10-23
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "63"
+scope = ""
+yururluk = 2007-10-23
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "KHK-572"
+kabul_tarihi = 1997-05-30
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: KHK/572 6/6/1997"
+
+[[act.exception]]
+statute = "506"
+article = "32"
+scope = ""
+yururluk = 1997-06-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 32"
+scope = ""
+yururluk = 1997-06-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 37"
+scope = ""
+yururluk = 1997-06-06
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf
+[[act]]
+law = "KHK-578"
+kabul_tarihi = 1999-09-29
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.506.pdf"
+note = "liste: KHK/578 30/9/1999"
+
+[[act.exception]]
+statute = "506"
+article = "80"
+scope = ""
+yururluk = 1999-09-30
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+[[act.exception]]
+statute = "506"
+article = "Ek 42"
+scope = ""
+yururluk = 1999-09-30
+source = "506 yürürlük listesi (mevzuat.gov.tr 506 metni sonu)"
+
+# kaynak: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.3713.pdf
+[[act]]
+law = "AYM"
+kabul_tarihi = 1992-03-31
+rg_tarihi = 1993-01-27
+yururluk = 1993-07-27
+source_url = "https://www.mevzuat.gov.tr/MevzuatMetin/1.5.3713.pdf"
+note = "E. 1991/18 K. 1992/20; 3713 geçici 2 (dipnot 35), 4 (dipnot 36), 9 (dipnot 37): RG 27/1/1993'ten başlayarak altı ay sonra (hesaplanmış). RG sayısı doğrulanmadı (1993 arşivi taranmış PDF). Dipnot 35'in işareti geçici 2'de, metni geçici 3'ün altında basılı (dipnot kayması, ayrıştırıcı işi): geçici 3 için tarih yazılmadı"
+
+[[act.exception]]
+statute = "3713"
+article = "Geçici 3"
+scope = "karar geçici 3'e dokunmaz; ayrıştırıcı geçici 2'deki dipnot 35'i geçici 3'e bağlıyor (dipnot kayması). Tarih bilerek boş: yanlış tarih üretmesin"
+source = "3713 dipnot 35 (mevzuat.gov.tr 3713 metni; işaret geçici 2'de)"
+
+# kaynak: https://www.resmigazete.gov.tr/eskiler/2009/11/20091126-14.htm
+[[act]]
+law = "AYM"
+kabul_tarihi = 2009-06-18
+rg_tarihi = 2009-11-26
+rg_sayisi = "27418"
+yururluk = 2009-11-26
+source_url = "https://www.resmigazete.gov.tr/eskiler/2009/11/20091126-14.htm"
+note = "E. 2006/121 K. 2009/90; 3713 md. 6 dördüncü fıkra 'sahipleri ve' ibaresi iptal; kararda erteleme yok, RG tarihinde"
