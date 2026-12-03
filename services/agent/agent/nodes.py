@@ -68,7 +68,7 @@ from agent.llm_schemas import (
     RuleMapDraft,
     draft_output_type,
 )
-from agent.plan import Plan, make_plan, statute_first
+from agent.plan import NAMED_LAW_QUOTA, Plan, make_plan, statute_first
 from agent.sources import (
     MAX_NAMED_SOURCE_CHARS,
     MAX_SOURCE_CHARS,
@@ -98,7 +98,12 @@ from hukuk_models.chat import (
 )
 from hukuk_models.document_kunye import document_kunye
 from hukuk_models.law_domain import LawDomain
-from hukuk_models.statute_groups import STATUTE_GROUP, STATUTE_NAMED_QUOTA, STATUTE_RELATED_GROUP
+from hukuk_models.statute_groups import (
+    STATUTE_GROUP,
+    STATUTE_NAMED_QUOTA,
+    STATUTE_RELATED_GROUP,
+    named_group_law,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -117,10 +122,15 @@ SEARCH_LIMIT = 8
 # on a source already read costs nothing either. The per-type quotas of one query are in `plan.py`.
 # The cap is split per source type (`kb.GROUP_CATEGORIES`, task 27c: each type its own), so the
 # raw-question query (the first, and the one that finds most) cannot starve the topic queries
-# after it; within a type the read order is kept. A statute of a law added after the core list or
-# of a named law counts as a statute, here and in `TOTAL_READ_CAP` (task 27e), and is read after
-# the core statutes of the same query (`statute_first`).
+# after it; within a type the read order is kept. Task 27e (review; the rule of 27c, each list its
+# own quota): the core statutes have `FREE_PER_CATEGORY`, each law the question names that is not
+# core (at most `plan.MAX_NAMED_LAWS`) its own `FREE_PER_NAMED_LAW` and the laws added after the
+# core list their own `FREE_STATUTE_RELATED`, so neither starves the core statutes of the topic
+# queries nor is starved by them. All are statutes in `cap_sources` (after the core statutes of
+# the same query, `statute_first`), and `TOTAL_READ_CAP` binds them all.
 FREE_PER_CATEGORY = 5
+FREE_PER_NAMED_LAW = NAMED_LAW_QUOTA
+FREE_STATUTE_RELATED = 2
 FREE_SEARCH_SOURCES = len(GROUP_CATEGORIES) * FREE_PER_CATEGORY
 # The sources that reach the holding map in one turn, whatever brought them in (task 25d; after
 # 25c, IB-001 still read 34: must_read, named sources and their parent sections are outside the free
@@ -137,6 +147,28 @@ _FREE_TIERS = {
 }
 _FREE_PARENT_TIER = _FREE_TIERS["admin_act"] + 1
 _LAST_TIER = max(_FREE_TIERS.values())
+
+
+def free_list(hit: KbHit) -> str:
+    """The free read budget a hit counts against (`FREE_PER_CATEGORY`): its type, or for a
+    statute of a named law or of the later laws, that list (task 27e)."""
+    if hit.category == "statute" and hit.group is not None and hit.group != STATUTE_GROUP:
+        return hit.group
+    return hit.category
+
+
+def free_budget(key: str) -> int:
+    """The sources a turn's free searches may add to the read from one list (`free_list`)."""
+    if named_group_law(key) is not None:
+        return FREE_PER_NAMED_LAW
+    return FREE_STATUTE_RELATED if key == STATUTE_RELATED_GROUP else FREE_PER_CATEGORY
+
+
+def free_search_cap(laws: Sequence[str]) -> int:
+    """All the free budgets of a turn whose plan names `laws`."""
+    return FREE_SEARCH_SOURCES + FREE_STATUTE_RELATED + FREE_PER_NAMED_LAW * len(laws)
+
+
 # The sections of a genelge named as a whole ("2020/8") that are read, of those the search finds.
 WHOLE_ACT_SECTIONS = 6
 # The parent sections read in one retrieval, whatever the number of hits: a parent is context, not a
@@ -687,6 +719,10 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             rec.output = {
                 "as_of": made.as_of,
                 "must_read": [r.ref for r in made.must_read],
+                # The laws the question names that are searched each in its own list, and those
+                # over `MAX_NAMED_LAWS` that are not (task 27e).
+                "laws": made.laws,
+                "laws_ignored": made.laws_ignored,
                 "queries": len(made.queries),
                 "model_queries": len(made.model_queries),
             }
@@ -742,6 +778,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 missing += [m for m in not_read if m not in missing]
                 read = merge(read, sources)
             free: dict[str, ReadSource] = {}
+            # The budget (`free_list`) each free source was counted against.
+            free_lists: dict[str, str] = {}
             per_query = []
             for number, query in enumerate(made.queries):
                 hits = await deps.kb.search_grouped(
@@ -766,16 +804,16 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     named=made.quotas.get(STATUTE_NAMED_QUOTA, 0),
                 )
                 found = []
-                for source in (as_read_source(h) for h in hits):
+                for h in hits:
+                    source = as_read_source(h)
                     if source is None:
                         continue
                     if source.source_id not in have | free.keys():
-                        if (
-                            sum(f.category == source.category for f in free.values())
-                            >= FREE_PER_CATEGORY
-                        ):
+                        key = free_list(h)
+                        if sum(k == key for k in free_lists.values()) >= free_budget(key):
                             continue
                         free[source.source_id] = source
+                        free_lists[source.source_id] = key
                     found.append(source)
                 read = merge(read, found)
                 read = merge(
@@ -806,8 +844,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             rec.output = {
                 "read": [s.ref for s in read],
                 "free_search": dict(Counter(s.category for s in free.values())),
+                "free_search_by_list": dict(Counter(free_lists.values())),
                 "queries": per_query,
-                "free_search_cap": FREE_SEARCH_SOURCES,
+                "free_search_cap": free_search_cap(made.laws),
                 "read_cap": TOTAL_READ_CAP,
                 # A unit read in parts counts once, as against the cap.
                 "read_by_category": dict(

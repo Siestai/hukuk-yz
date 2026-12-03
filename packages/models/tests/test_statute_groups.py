@@ -71,9 +71,21 @@ def test_a_named_list_key_names_its_law() -> None:
         ("506 m.70 ve 5510 m.28", ["506", "5510"]),
         ("6098 SK m. 438", ["6098"]),
         ("4447 s. Kanun", ["4447"]),
+        # A number written as a law right before a name: the number wins, the name is not
+        # matched apart (review of 27e), also for a law not loaded.
+        ("5510 sayılı Sosyal Sigortalar Kanunu", ["5510"]),
+        ("5510 sayılı Sosyal Sigortalar Kanunu ve 506 sayılı Kanun", ["5510", "506"]),
+        ("818 sayılı Borçlar Kanunu m.332", ["818"]),
+        ("4857 sayılı İş Kanunu ve Borçlar Kanunu", ["4857", "6098"]),
+        # An ASCII "I" typed for "İ".
+        ("IŞ KANUNU m.17", ["4857"]),
+        ("SOSYAL SIGORTALAR KANUNU", ["506"]),
+        ("SOSYAL SIGORTALAR VE GENEL SAĞLIK SIGORTASI KANUNU", ["5510"]),
+        ("DENIZ IŞ KANUNU", ["854"]),
         # Not a law of the knowledge base, or not written as a law.
         ("2020/8 sayılı Genelge", []),
         ("3245 sayılı Cumhurbaşkanı Kararı", []),
+        ("818 sayılı Kanun", []),  # not loaded and no name: not a law of the knowledge base
         ("506 gün prim", []),
         ("İşten çıkarıldım, tazminat alır mıyım?", []),
     ],

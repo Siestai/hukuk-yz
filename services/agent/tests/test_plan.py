@@ -299,6 +299,9 @@ def test_a_template_without_required_citations_demands_none() -> None:
         ("Türk Borçlar Kanunu m.438 ve 4857 sayılı İş Kanunu m.17 ihbar", ["6098"]),
         ("Sosyal Sigortalar ve Genel Sağlık Sigortası Kanunu m.28 yaşlılık", []),
         ("506 sayılı Sosyal Sigortalar Kanunu ve Deniz İş Kanunu", ["506", "854"]),
+        # The number before the name wins (review of 27e): 5510 is core, no 506 list.
+        ("5510 sayılı Sosyal Sigortalar Kanunu m.28", []),
+        ("818 sayılı Borçlar Kanunu m.332", ["818"]),
         ("İşten çıkarıldım, tazminat alabilir miyim?", []),
     ],
 )
@@ -339,3 +342,11 @@ def test_each_statute_list_is_cut_to_its_own_quota_after_the_core_ones() -> None
         "6331 m.4",
         "2020/8 m.3.1",
     ]
+
+
+def test_at_most_three_named_laws_are_searched_apart() -> None:
+    question = "Borçlar Kanunu, İşsizlik Sigortası Kanunu, Deniz İş Kanunu, Basın İş Kanunu"
+    plan = make_plan(get_topic("genel"), question, EMPTY, TODAY)
+
+    assert plan.laws == ["6098", "4447", "854"]
+    assert plan.laws_ignored == ["5953"]

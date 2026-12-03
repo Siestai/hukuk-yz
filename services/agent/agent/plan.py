@@ -31,6 +31,10 @@ from hukuk_models.statute_groups import (
 STATUTE_QUOTA = 3
 STATUTE_RELATED_QUOTA = 1
 NAMED_LAW_QUOTA = 3
+# The named laws (not core) a question is searched in, each its own list (task 27e review): the
+# first ones the question names; the rest are not searched apart (`Plan.laws_ignored`, traced).
+# Bounds the searches of a query and the holding map's sources (`nodes.free_search_cap`).
+MAX_NAMED_LAWS = 3
 REGULATION_QUOTA = 2
 ADMIN_ACT_QUOTA = 3
 GENERAL_LETTER_QUOTA = 1
@@ -73,8 +77,10 @@ class Plan(BaseModel):
     # searched and puts the statutes of its own laws first (`statute_first`).
     quotas: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_QUOTAS))
     domain: Domain | None = None
-    # The laws the question names that are not core (task 27e): each searched in its own list.
+    # The laws the question names that are not core (task 27e): each searched in its own list,
+    # the first `MAX_NAMED_LAWS`; the others named are in `laws_ignored`.
     laws: list[str] = []
+    laws_ignored: list[str] = []
 
     def search_quotas(self) -> dict[str, int]:
         """The quotas a free search asks for: with a field, twice the core statutes it reads, so
@@ -170,6 +176,7 @@ def make_plan(
     queries = _unique([question, *search_queries, *template])
     # A model query the question already is, or a template query repeats, is no extra search.
     model = {_key(q) for q in search_queries} - {_key(question)}
+    laws = [n for n in named_laws(question) if not is_core(n)]
     return Plan(
         as_of=facts.event_date or today,
         as_of_assumed=facts.event_date is None,
@@ -191,5 +198,6 @@ def make_plan(
         model_queries=[q for q in queries if _key(q) in model],
         quotas={**DEFAULT_QUOTAS, "decision": NARROW_DECISION_QUOTA if narrow else DECISION_QUOTA},
         domain=domain if domain in get_args(Domain) else None,
-        laws=[n for n in named_laws(question) if not is_core(n)],
+        laws=laws[:MAX_NAMED_LAWS],
+        laws_ignored=laws[MAX_NAMED_LAWS:],
     )

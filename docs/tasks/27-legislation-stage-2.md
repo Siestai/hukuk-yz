@@ -39,6 +39,7 @@ Neden: 27b'nin 9 kanunu kanun listesine girince kanun tür içi R@5 0,583 → 0,
 4. Mülga kanun varsayılan aramada yok (gruplu ve gruplanmamış); adı geçince ya da `as_of` mülga tarihinden önceyse girer.
 5. Düz `results` sırası listelerin geliş sırası: statute, admin_act, decision, regulation, general_letter, statute_related, sonra adı geçen kanunlar (`KB_RESULT_ORDER`).
 6. Ajan sorgu başına: çekirdek kanun 3, sonradan eklenen 1, adı geçen kanun 3; okuma bütçesinde kanun sayılır, aynı sorgunun çekirdek kanunlarından sonra okunur. Listelerin iki sorgusu ve embedding paralel.
+7. İnceleme düzeltmesi: numara + ad ("5510 sayılı Sosyal Sigortalar Kanunu") yalnız numarayı verir. Ajan `laws_from_query=false` gönderir. Okuma bütçesi listelere göre: çekirdek 5, adı geçen her kanun 3 (soru başına en çok 3 kanun), sonradan eklenenler 2; `TOTAL_READ_CAP` 30 bağlar. Bir arama en çok 6 bağlantı tutar; kanun numaraları 60 sn önbellekte.
 
 ## Yükleme ve kabul (canlı, Themis)
 - Her yükleme öncesi yedek, önce kuru koşu, sonra parti parti; her partiden sonra embedding sayısı ve hata (> %2 ise dur).

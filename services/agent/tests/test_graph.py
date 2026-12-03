@@ -1847,7 +1847,8 @@ async def test_a_free_search_adds_at_most_five_sources_of_each_type_after_the_re
     out = _node_outputs(caplog)
     per_type = {c: 5 for c in GROUP_CATEGORIES} | {"general_letter": letters}
     assert out["node retrieve"]["free_search"] == per_type
-    assert out["node retrieve"]["free_search_cap"] == 25
+    # The types' 25 and the later laws' own 2 (review of 27e); no law named.
+    assert out["node retrieve"]["free_search_cap"] == 25 + 2
     assert out["node retrieve"]["read_by_category"] == per_type | {"statute": 7}
 
 
@@ -2951,9 +2952,18 @@ async def test_a_later_law_is_read_after_the_core_statutes_of_its_query() -> Non
 
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
     free = [s["ref"] for s in state["read"] if s["source_id"].startswith("lat-")]
-    # One later-law article per query (its quota), after the two core ones; five statutes in all
-    # (`FREE_PER_CATEGORY`), so the second query brings the last two core articles only.
-    assert free == ["4857 m.100", "4857 m.101", "4447 m.190", "4857 m.200", "4857 m.201"]
+    # One later-law article per query (its quota), after the two core ones. The later laws have
+    # their own budget (`FREE_STATUTE_RELATED`, 2; review of 27e), so they do not take the core
+    # statutes' five (`FREE_PER_CATEGORY`): the third query brings the fifth core article only.
+    assert free == [
+        "4857 m.100",
+        "4857 m.101",
+        "4447 m.190",
+        "4857 m.200",
+        "4857 m.201",
+        "4447 m.290",
+        "4857 m.300",
+    ]
     assert all(s["category"] == "statute" for s in state["read"])
 
 
@@ -2994,3 +3004,81 @@ async def test_the_search_dates_a_repealed_law_by_the_event_date() -> None:
         reads[event_date] = [s["ref"] for s in state["read"]]
     assert "506 m.60" in reads["2005-03-01"]
     assert "506 m.60" not in reads[None]
+
+
+class _NamedLawsKb(FakeKb):
+    """The worst case of a turn (review of 27e): every list of every query full, new sources each
+    time, every source longer than the holding map shows of it."""
+
+    async def search_grouped(
+        self,
+        q: str,
+        *,
+        quotas: Mapping[str, int],
+        as_of: date | None = None,
+        domain: Domain | None = None,
+        laws: Sequence[str] = (),
+    ) -> list[KbHit]:
+        self.grouped_calls.append({"q": q, "quotas": dict(quotas), "laws": list(laws)})
+        n = len(self.grouped_calls)
+        long = "k" * 20_000
+
+        def some(group: str, category: str, quota: int) -> list[KbHit]:
+            return [
+                hit(
+                    f"wc-{group}-{n}-{i}", f"{group} {n}.{i}", group, long, category=category
+                ).model_copy(update={"group": group})
+                for i in range(quota)
+            ]
+
+        lists: list[tuple[str, str, int]] = [(c, c, quotas.get(c, 0)) for c in GROUP_CATEGORIES]
+        lists += [("statute_related", "statute", quotas.get("statute_related", 0))]
+        lists += [(f"statute:{law}", "statute", quotas.get("statute_named", 0)) for law in laws]
+        return [h for group, category, quota in lists for h in some(group, category, quota)]
+
+
+async def test_three_named_laws_keep_their_own_budgets_and_the_holding_map_its_tokens(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    from agent.holding import HOLDING_INPUT_TOKENS
+    from agent.nodes import TOTAL_READ_CAP
+
+    caplog.set_level(logging.INFO)
+    kb = _NamedLawsKb()
+    graph = make_graph(Script(intake=INTAKE_SB001), kb)
+    thread = unique_thread()
+    question = (
+        "Türk Borçlar Kanunu, İşsizlik Sigortası Kanunu, Deniz İş Kanunu ve Basın İş Kanunu "
+        "bakımından işe iade şartları nelerdir?"
+    )
+    await turn(graph, RunRequest(thread_id=thread, text=question))
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+
+    out = _node_outputs(caplog)
+    # At most three named laws are searched apart; the fourth is traced, not searched.
+    assert out["node plan"]["laws"] == ["6098", "4447", "854"]
+    assert out["node plan"]["laws_ignored"] == ["5953"]
+    assert len(kb.grouped_calls) > 2
+    assert all(c["laws"] == ["6098", "4447", "854"] for c in kb.grouped_calls)
+    retrieve = out["node retrieve"]
+    # Each list its own budget (the rule of 27c): the core statutes keep their five.
+    letters = min(len(kb.grouped_calls), 5)
+    decisions = min(len(kb.grouped_calls) * kb.grouped_calls[0]["quotas"]["decision"], 5)
+    assert retrieve["free_search_by_list"] == {
+        "statute": 5,
+        "statute:6098": 3,
+        "statute:4447": 3,
+        "statute:854": 3,
+        "statute_related": 2,
+        "regulation": 5,
+        "admin_act": 5,
+        "general_letter": letters,
+        "decision": decisions,
+    }
+    assert retrieve["free_search_cap"] == 25 + 2 + 3 * 3
+    # The cap of the turn binds them all, and the holding map stays within its tokens.
+    assert sum(retrieve["read_by_category"].values()) <= TOTAL_READ_CAP
+    assert retrieve["over_cap"]
+    assert out["node holding_map"]["input_tokens_est"] <= HOLDING_INPUT_TOKENS

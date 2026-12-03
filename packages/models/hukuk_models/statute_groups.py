@@ -134,30 +134,48 @@ _NAMES = sorted(
     ((name, law.number) for law in LAW_REGISTRY for name in law.names),
     key=lambda item: -len(item[0]),
 )
-_NAME_RES = [
-    (re.compile(rf"(?<!\w){re.escape(name[:-1] if name.endswith('u') else name)}"), number)
-    for name, number in _NAMES
-]
+
+
+def _name_pattern(name: str) -> str:
+    """A name as a pattern: the last "u" of "kanunu" optional (so "kanun", "kanununun" match),
+    and every "i" also an "ı", the fold of an ASCII "I" typed for "İ" ("IŞ KANUNU")."""
+    stem = name[:-1] if name.endswith("u") else name
+    return "".join("[iı]" if c == "i" else re.escape(c) for c in stem)
+
+
+_NAME_RES = [(re.compile(rf"(?<!\w){_name_pattern(name)}"), number) for name, number in _NAMES]
 _ABBREVIATION_RE = re.compile(rf"(?<!\w)({'|'.join(_ABBREVIATIONS)})(?!\w)")
 
 
 def named_laws(text: str) -> list[str]:
-    """The registered laws `text` names, in order of first mention, each once. A name is matched
-    longest first, so "Sosyal Sigortalar ve Genel Sağlık Sigortası Kanunu" is 5510 and not 506, and
-    "Deniz İş Kanunu" is 854 and not 4857. A number is a law only when it is written as one and is
-    registered (a "3245 sayılı Cumhurbaşkanı Kararı" is no law of the knowledge base)."""
+    """The laws `text` names, in order of first mention, each once. A name is matched longest
+    first, so "Sosyal Sigortalar ve Genel Sağlık Sigortası Kanunu" is 5510 and not 506, and
+    "Deniz İş Kanunu" is 854 and not 4857. A number is a law when it is written as one and is
+    registered (a "3245 sayılı Cumhurbaşkanı Kararı" is no law of the knowledge base), or when a
+    law's name follows it right away: then the number wins and the name is not matched apart
+    ("5510 sayılı Sosyal Sigortalar Kanunu" is 5510, not 506 too; "818 sayılı Borçlar Kanunu" is
+    818, a law not loaded, not 6098)."""
     folded = fold(text)
     found: list[tuple[int, str]] = []
+    # Where a law number written as a law ends (spaces after it skipped): a name there is its name.
+    numbered: dict[int, tuple[int, str]] = {}
+    for m in _NUMBER_RE.finditer(folded):
+        end = m.end()
+        while end < len(folded) and folded[end].isspace():
+            end += 1
+        numbered[end] = (m.start(), m.group(1))
     taken: list[tuple[int, int]] = []
     for pattern, number in _NAME_RES:
         for m in pattern.finditer(folded):
             if any(m.start() < end and start < m.end() for start, end in taken):
                 continue
             taken.append((m.start(), m.end()))
-            found.append((m.start(), number))
-    for m in _NUMBER_RE.finditer(folded):
-        if m.group(1) in _BY_NUMBER:
-            found.append((m.start(), m.group(1)))
+            if m.start() not in numbered:
+                found.append((m.start(), number))
+    names_at = {start for start, _ in taken}
+    for end, (start, number) in numbered.items():
+        if number in _BY_NUMBER or end in names_at:
+            found.append((start, number))
     for m in _ABBREVIATION_RE.finditer(text):
         found.append((m.start(), _ABBREVIATIONS[m.group(1)]))
     return list(dict.fromkeys(number for _, number in sorted(found)))

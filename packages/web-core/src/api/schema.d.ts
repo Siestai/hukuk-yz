@@ -6578,6 +6578,8 @@ export interface operations {
                 limit_statute_named?: number;
                 /** @description Law numbers the question names, besides those written in `q`. A named law that is not core is its own list; a repealed one is searched only when named or before its repeal (`as_of`). */
                 laws?: string[] | null;
+                /** @description Also take the laws `q` names (by number or name). A caller that passes the question's laws itself (the agent) sends false, so the wording of a query it wrote opens no list of its own. */
+                laws_from_query?: boolean;
             };
             header?: never;
             path?: never;

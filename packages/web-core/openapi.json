@@ -11125,6 +11125,18 @@
               "description": "Law numbers the question names, besides those written in `q`. A named law that is not core is its own list; a repealed one is searched only when named or before its repeal (`as_of`).",
               "title": "Laws"
             }
+          },
+          {
+            "description": "Also take the laws `q` names (by number or name). A caller that passes the question's laws itself (the agent) sends false, so the wording of a query it wrote opens no list of its own.",
+            "in": "query",
+            "name": "laws_from_query",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Also take the laws `q` names (by number or name). A caller that passes the question's laws itself (the agent) sends false, so the wording of a query it wrote opens no list of its own.",
+              "title": "Laws From Query",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

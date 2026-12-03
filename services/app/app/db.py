@@ -7,10 +7,11 @@ from sqlalchemy.ext.asyncio import (
 
 CONNECT_TIMEOUT_SECONDS = 5
 # The connection pool of one process (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`). A grouped `/kb/search`
-# runs up to two queries per list at once (task 27e: its full-text and vector rankings in
-# parallel; 6 lists by default, 12 connections, 2 more per named law), each on a short session
-# that never waits for a second connection while it holds one. So 10 + 20 serve two such searches
-# in full parallel; beyond that a step waits for a free connection (`pool_timeout` 30 s).
+# runs its lists and their full-text and vector rankings in parallel (task 27e), each step on a
+# short session that never waits for a second connection while it holds one, and holds at most
+# `app.search.GROUP_MAX_CONNECTIONS` (6) at a time. So 10 + 20 serve 4 concurrent agent searches
+# (24) and the rest of the app without waiting; beyond that a step waits for a free connection
+# (`pool_timeout` 30 s).
 DEFAULT_POOL_SIZE = 10
 DEFAULT_MAX_OVERFLOW = 20
 

@@ -222,7 +222,13 @@ class HttpKbClient:
         domain: Domain | None = None,
         laws: Sequence[str] = (),
     ) -> list[KbHit]:
-        params: dict[str, str | int | list[str]] = {"q": q, "group_by_category": "true"}
+        # The plan's laws are the question's (`laws`): the app does not read laws from `q`, a
+        # query the intake model may have written (review of 27e).
+        params: dict[str, str | int | list[str]] = {
+            "q": q,
+            "group_by_category": "true",
+            "laws_from_query": "false",
+        }
         for key in QUOTA_KEYS:
             params[f"limit_{key}"] = quotas.get(key, 0)
         if as_of is not None:

@@ -112,6 +112,7 @@ async def test_a_grouped_search_without_a_domain_sends_none() -> None:
     assert set(seen[0].url.params) == {
         "q",
         "group_by_category",
+        "laws_from_query",
         "limit_statute",
         "limit_regulation",
         "limit_admin_act",
@@ -485,6 +486,8 @@ async def test_a_grouped_search_sends_the_laws_and_reads_the_lists_by_type() -> 
 
     params = seen[0].url.params
     assert params.get_list("laws") == ["6098"]
+    # The laws are the plan's: the app does not read them from the query too.
+    assert params["laws_from_query"] == "false"
     assert (params["limit_statute_related"], params["limit_statute_named"]) == ("1", "3")
     # The core statutes, the named law, the later laws, then the types in K10 order (the
     # flat answer keeps the order the lists were introduced in; the agent reads by type).
