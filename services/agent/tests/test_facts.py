@@ -115,6 +115,90 @@ def test_only_unknown_critical_facts_are_asked_in_the_order_of_the_template() ->
     assert clarification.questions[0].source_refs == []
 
 
+def test_only_the_needed_facts_of_the_question_analysis_are_asked() -> None:
+    """Task 154a: the analysis names the facts that change this answer; the template's critical
+    unknown facts bound them (a key the template has not, or one that is not critical, adds
+    nothing), and the order stays the template's."""
+    facts = build(TOPIC, intake(KIDEM), None)
+    everything = critical_unknown(TOPIC, facts)
+
+    needed = ["bildirim_tarihi", "isci_sayisi", "maas", "kidem"]
+    asked = critical_unknown(TOPIC, facts, needed)
+
+    assert asked == ["isci_sayisi", "bildirim_tarihi"]
+    assert set(asked) < set(everything)
+    clarification = clarification_for(TOPIC, facts, {}, needed=needed)
+    assert clarification is not None
+    assert [q.fact_key for q in clarification.questions] == asked
+
+
+def test_an_empty_analysis_asks_nothing_and_no_analysis_asks_as_before() -> None:
+    facts = build(TOPIC, intake(KIDEM), None)
+
+    assert critical_unknown(TOPIC, facts, []) == []
+    assert clarification_for(TOPIC, facts, {}, needed=[]) is None
+    # No `needed_facts` (an intake recorded before task 154a, an old fake): every critical
+    # unknown fact, as before.
+    assert critical_unknown(TOPIC, facts, None) == critical_unknown(TOPIC, facts)
+    assert IntakeOutput(topic="ise_iade", title="t", facts=[]).needed_facts is None
+
+
+def test_a_follow_up_asks_only_the_needed_facts_its_branch_opens() -> None:
+    from agent.facts import follow_up
+
+    topic = get_topic("kidem_ihbar")
+    facts = build(
+        topic,
+        IntakeOutput(
+            topic=topic.id,
+            title="Kıdem",
+            facts=[IntakeFact(key="soru_konusu", option="kidem_hakki", status="known")],
+        ),
+        None,
+    )
+    first = clarification_for(topic, facts, {}, needed=["fesih_nedeni", "sevk_tarihi"])
+    assert first is not None and [q.fact_key for q in first.questions] == ["fesih_nedeni"]
+    answered = apply_answers(
+        topic,
+        first,
+        [ClarificationAnswer(question_id="q1", value="askerlik")],
+        facts,
+        today=TODAY,
+    )
+
+    more = follow_up(topic, first, answered, {}, needed=["fesih_nedeni", "sevk_tarihi"])
+
+    assert more is not None and [q.fact_key for q in more.questions] == ["sevk_tarihi"]
+
+
+def test_a_new_question_built_without_the_thread_carries_nothing_of_it() -> None:
+    """Task 154a: the intake builds a `yeni` question's facts with no previous facts; what an
+    earlier turn gave is neither known nor shown."""
+    first = build(TOPIC, intake(KIDEM), None)
+
+    carried = build(TOPIC, intake(), first)
+    alone = build(TOPIC, intake(), None)
+
+    assert statuses(carried)["kidem"] == "known"
+    assert statuses(alone)["kidem"] == "unknown"
+    assert [f for f in alone.facts if f.status != "unknown"] == []
+
+
+def test_the_scope_is_the_one_source_of_the_models_type() -> None:
+    """`question_type` of an intake recorded before task 154a is read as the scope it means."""
+    legacy = IntakeOutput.model_validate(
+        {"topic": "ise_iade", "title": "t", "facts": [], "question_type": "bilgi"}
+    )
+    unset = IntakeOutput(topic="ise_iade", title="t", facts=[])
+
+    assert (legacy.scope, legacy.question_type) == ("genel", "bilgi")
+    assert (unset.scope, unset.question_type) == ("somut", "olay")
+    assert "question_type" not in IntakeOutput.model_json_schema()["properties"]
+    assert {"scope", "relation", "needed_facts"} <= set(
+        IntakeOutput.model_json_schema()["properties"]
+    )
+
+
 def test_nothing_is_asked_when_every_critical_fact_is_known() -> None:
     every = [
         IntakeFact(

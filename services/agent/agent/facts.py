@@ -6,7 +6,7 @@ its question completes.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, date, datetime
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
@@ -344,13 +344,21 @@ def status_order(topic: Topic, facts: CaseFacts) -> list[str]:
     return reasons
 
 
-def critical_unknown(topic: Topic, facts: CaseFacts) -> list[str]:
-    """The keys of the critical facts that are still unknown, in the branch the facts are in."""
+def critical_unknown(
+    topic: Topic, facts: CaseFacts, needed: Collection[str] | None = None
+) -> list[str]:
+    """The keys of the critical facts that are still unknown, in the branch the facts are in.
+    `needed`: the facts the question analysis says would change the answer to this question
+    (`IntakeOutput.needed_facts`, task 154a); only these count. The template bounds the list,
+    the analysis can only take from it. None: no analysis, every such fact counts (the behaviour
+    before task 154a). What this returns is asked of an `olay` question and, when still unknown,
+    a branch of its answer (`missing_info`)."""
     by_key = {f.key: f for f in facts.facts}
     return [
         tf.key
         for tf in topic.facts
         if tf.critical
+        and (needed is None or tf.key in needed)
         and (fact := by_key.get(tf.key)) is not None
         and fact.status == "unknown"
         and holds(topic, facts, tf.asked_when)
@@ -532,11 +540,12 @@ def clarification_for(
     sources: dict[str, CitationRef],
     *,
     today: date | None = None,
+    needed: Collection[str] | None = None,
 ) -> Clarification | None:
-    """One question per unknown critical fact, from the template; None when nothing is missing.
-    `sources` maps the künye of a basis to the citation the knowledge base resolved; a basis it
-    could not resolve is left out, never made up."""
-    return _questions(topic, critical_unknown(topic, facts), sources, today or today_tr())
+    """One question per unknown critical fact (of `needed`, see `critical_unknown`), from the
+    template; None when nothing is missing. `sources` maps the künye of a basis to the citation
+    the knowledge base resolved; a basis it could not resolve is left out, never made up."""
+    return _questions(topic, critical_unknown(topic, facts, needed), sources, today or today_tr())
 
 
 def follow_up(
@@ -546,11 +555,12 @@ def follow_up(
     sources: dict[str, CitationRef],
     *,
     today: date | None = None,
+    needed: Collection[str] | None = None,
 ) -> Clarification | None:
-    """The questions of the critical facts the answers to `asked` brought into the branch: still
-    unknown and not asked before. None when the answers opened no branch."""
+    """The questions of the critical facts (of `needed`) the answers to `asked` brought into the
+    branch: still unknown and not asked before. None when the answers opened no branch."""
     before = {q.fact_key for q in asked.questions}
-    keys = [k for k in critical_unknown(topic, facts) if k not in before]
+    keys = [k for k in critical_unknown(topic, facts, needed) if k not in before]
     return _questions(topic, keys, sources, today or today_tr())
 
 

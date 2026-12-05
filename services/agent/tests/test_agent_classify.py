@@ -8,14 +8,17 @@ from agent.classify import (
     Aspects,
     Classified,
     asked_aspects,
+    asks_of_its_own,
     classify,
     code_aspects,
     code_signal,
+    gives_facts_only,
     personal_facts,
     statute_numbers,
     weak_aspects,
 )
 from agent.eval_types import DEFAULT_FILE, code_layer, evaluate, load_questions
+from agent.llm_schemas import ThreadRelation
 from agent.topics import get_topic
 from hukuk_models.chat import AskedAspect, CaseFacts, Fact, QuestionType
 from hukuk_models.law_domain import LawDomain
@@ -29,8 +32,8 @@ IB001 = (
 @pytest.mark.parametrize(
     ("question", "signal"),
     [
-        ("İşverenim beni 15.03.2026'da çıkardı, kıdem alır mıyım?", "date"),
-        ("İşyerimi 3 Mart 2026'da açtım", "date"),
+        ("İşverenim beni 15.03.2026'da çıkardı, kıdem alır mıyım?", "first_person_question"),
+        ("İşyerimi 3 Mart 2026'da açtım", "first_person_past"),
         (
             "3 yıl çalışan işçiyi bildirimsiz çıkardım, ihbar tazminatı ne kadar",
             "first_person_past",
@@ -99,6 +102,36 @@ def test_a_personal_trace_keeps_code_from_calling_a_question_a_rule_question(
     assert trace in found.signals
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        # Task 154a (#154): the date is the scope of the rule (an entry date, a date from which a
+        # rule applies), not the day of the user's case.
+        "3.4.2006 da işe başlayan kişi emeklilik nedeniyle kıdem tazminatına hangi şartlarda "
+        "hak kazanır",
+        "01.01.2026 tarihinden sonra işe giriş bildirgesini süresinde vermeyen işverene hangi "
+        "idari para cezası uygulanır?",
+        # A date alone, with nothing else of a case.
+        "Olay tarihi 01.12.2026",
+        "15 Mart 2026 itibarıyla asgari ücret desteği nedir?",
+    ],
+)
+def test_a_date_alone_decides_nothing(question: str) -> None:
+    """A full date is a personal trace: it keeps code from calling the question a rule question
+    and leaves the type to the model's analysis; it never makes a case by itself."""
+    found = code_signal(question)
+
+    assert found.question_type is None
+    assert "date" in found.signals
+
+
+def test_a_date_with_a_first_person_story_is_still_a_case() -> None:
+    found = code_signal("3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım")
+
+    assert found.question_type == "olay"
+    assert "first_person_past" in found.signals and "date" not in found.signals
+
+
 def test_a_question_with_no_signal_is_left_to_the_model() -> None:
     assert code_signal("Emekliliği hesaplar mısın") == (None, ())
 
@@ -118,6 +151,7 @@ def _run(
     earlier: CaseFacts | None = None,
     model_domain: LawDomain | None = None,
     earlier_type: QuestionType | None = None,
+    relation: ThreadRelation | None = None,
 ) -> Classified:
     template = get_topic(topic)
     return classify(
@@ -129,6 +163,7 @@ def _run(
         earlier_topic=template if earlier is not None else None,
         earlier_type=earlier_type,
         general=template.id == "genel",
+        relation=relation,
     )
 
 
@@ -190,6 +225,108 @@ def test_a_former_olay_turn_keeps_code_from_calling_the_follow_up_a_rule_questio
     assert after_rule == ("bilgi", "sosyal_guvenlik", "code_rule")
 
 
+def test_a_new_question_is_judged_without_the_facts_of_the_former_one() -> None:
+    """Task 154a: a personal fact of an earlier turn makes a case of a message that continues
+    that turn's question, not of a new question of its own (#154: a penalty question after a
+    severance case)."""
+    topic = get_topic("olum_yaslilik_aylik")
+    date_fact = Fact(key="ilk_sigortalilik_tarihi", label="x", value="01.02.2008", status="known")
+    question = "İşyeri bildirgesi vermemenin cezası nedir"
+
+    new = _run(question, topic=topic.id, earlier=_facts(date_fact), relation="yeni")
+    going_on = _run(question, topic=topic.id, earlier=_facts(date_fact), relation="devam")
+    unknown = _run(question, topic=topic.id, earlier=_facts(date_fact))
+
+    assert (new.question_type, new.decided_by) == ("bilgi", "code_rule")
+    assert going_on == unknown == ("olay", "sosyal_guvenlik", "code_case")
+
+
+def test_a_date_given_to_a_rule_question_does_not_make_its_follow_up_a_case() -> None:
+    """QF-014: "Olay tarihi ..." added to a rule question is its applicable date; a follow-up of
+    that thread is typed as any other, not made a case by that date."""
+    date_fact = Fact(key="olay_tarihi", label="x", value="01.12.2026", status="known")
+    question = "Peki çıraklar için koşullar nelerdir?"
+
+    after_rule = _run(
+        question, topic="genel", earlier=_facts(date_fact), earlier_type="bilgi", relation="devam"
+    )
+    after_case = _run(
+        question, topic="genel", earlier=_facts(date_fact), earlier_type="olay", relation="devam"
+    )
+
+    assert (after_rule.question_type, after_rule.decided_by) == ("bilgi", "code_rule")
+    assert (after_case.question_type, after_case.decided_by) == ("olay", "code_case")
+
+
+def test_a_former_olay_turn_stays_a_trace_for_a_new_question() -> None:
+    """The safe side (26b): after a case turn, code does not call a new question `bilgi`; the
+    model's analysis does."""
+    question = "İşyeri bildirgesi vermemenin cezası nedir"
+
+    assert _run(question, model="bilgi", earlier_type="olay", relation="yeni") == (
+        "bilgi",
+        "is_hukuku",
+        "model",
+    )
+    assert _run(question, model="olay", earlier_type="olay", relation="yeni").question_type == (
+        "olay"
+    )
+
+
+@pytest.mark.parametrize("former", ["bilgi", "olay"])
+def test_a_message_that_only_continues_the_former_question_keeps_its_type(
+    former: QuestionType,
+) -> None:
+    """A date added to the former question ("Olay tarihi 01.12.2026") answers it again, as what
+    it was, whatever the model's scope says (#154, 02.12)."""
+    other: QuestionType = "olay" if former == "bilgi" else "bilgi"
+    found = _run(
+        "Olay tarihi 01.12.2026",
+        model=other,
+        topic="genel",
+        earlier=_facts(),
+        earlier_type=former,
+        relation="devam",
+    )
+
+    assert (found.question_type, found.decided_by) == (former, "code_thread")
+
+
+def test_a_continuing_message_that_tells_a_case_is_a_case() -> None:
+    """The costly error is never code's: a case told after a rule question is a case."""
+    found = _run(
+        "10.10.2026'da işten çıkarıldım",
+        model="bilgi",
+        earlier=_facts(),
+        earlier_type="bilgi",
+        relation="devam",
+    )
+
+    assert (found.question_type, found.decided_by) == ("olay", "code_case")
+
+
+@pytest.mark.parametrize(
+    ("message", "own", "facts_only"),
+    [
+        ("Olay tarihi 01.12.2026", False, True),
+        ("4/a", False, True),
+        ("3 yıl", False, True),
+        ("Fesih tarihi 10.10.2026 değil 12.10.2026", False, True),
+        ("Soruyu tekrar düzgün algıla", False, False),
+        ("Peki 2008 sonrası için koşullar nelerdir", True, False),
+        ("2026 yılında ceza ne kadar?", True, False),
+        ("Kıdem alabilir miyim 2026", True, False),
+        ("Bunu 2026 için açıkla", True, False),
+        ("01.12.2026 tarihinde işyerinde 12 işçi çalışmaktaydı ve denetim yapıldı", False, False),
+    ],
+)
+def test_a_message_that_only_gives_facts_asks_nothing_and_is_short(
+    message: str, own: bool, facts_only: bool
+) -> None:
+    assert asks_of_its_own(message) is own
+    assert gives_facts_only(message) is facts_only
+
+
 @pytest.mark.parametrize(
     ("question", "model_domain", "expected"),
     [
@@ -217,15 +354,22 @@ def test_statute_numbers_are_three_or_four_digits_not_part_of_a_date_or_a_sectio
     assert statute_numbers("01.02.2008 tarihinde, 2020/8 genelge") == set()
 
 
-# Offline acceptance of the code layer (docs/tasks/26, 26b item 7).
-MIN_CODE_ACCURACY = 0.97
-MIN_CODE_SHARE = 0.60
+# Offline acceptance of the code layer (docs/tasks/154, 154a): on the questions it decides it is
+# always right, never takes a case for a rule question, and decides more than half of the set.
+# (26b: accuracy ≥ 97% and share ≥ 60%; a date is no case signal since 154a, which took four
+# questions out of the code layer's decisions and its one error.)
+MIN_CODE_ACCURACY = 1.0
+MIN_CODE_SHARE = 0.55
 
 
 def test_the_code_layer_meets_the_offline_acceptance_on_the_labelled_set() -> None:
     questions = load_questions(DEFAULT_FILE)
     report = evaluate(questions, code_layer)
+    decided = [(q, got) for q in questions if (got := code_layer(q.question)).type is not None]
 
+    assert len(questions) == 101
+    assert report.code_decided == len(decided)
+    assert [q.id for q, got in decided if got.type != q.type] == []
     assert report.code_olay_to_bilgi == 0
     assert report.code_accuracy is not None and report.code_accuracy >= MIN_CODE_ACCURACY
     assert report.code_share is not None and report.code_share >= MIN_CODE_SHARE
@@ -270,6 +414,14 @@ ASPECT_CASES = [
     ("Emekli olmak için ne kadar prim günü şartı var?", ["kosul"]),
     ("Kıdem tazminatı ne zaman zamanaşımına uğrar?", ["sure"]),
     ("Fazla çalışma ücreti ne kadar, nasıl hesaplanır?", ["tutar"]),
+    # A comparison (task 154a); "farklı" alone is no comparison.
+    (
+        "Çıraklık sigortası ve 4 a sigortalılığı açısından sağlanan hakların farkı nedir",
+        ["karsilastirma"],
+    ),
+    ("4/a ile 4/b arasındaki farklar nelerdir?", ["karsilastirma"]),
+    ("İki statüyü karşılaştırır mısın?", ["karsilastirma"]),
+    ("Farklı işyerlerinde geçen süreler birleştirilir mi?", ["sure"]),
     # No aspect named: the code leaves it to the model.
     ("Kıdem tazminatı nedir?", []),
     ("Belirli süreli iş sözleşmesi nedir?", []),
