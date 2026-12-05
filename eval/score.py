@@ -16,6 +16,12 @@ clarification may be asked, against the clarification).
 
 The eval runner (`python -m agent.eval`) puts one row per case into the acceptance table of
 `render_table`; `acceptance` checks the thresholds of task 19 over those rows.
+
+Task 154a adds the question-first set (`eval/question_first.yaml`): `load_question_first` reads
+its cases (each a list of turns of one conversation; a `case:` turn takes its question and its
+expectations from `eval/cases/<id>.yaml`), `score_turn` scores one turn from the record a runner
+makes of it (`question_type`, the `asked` fact keys, the `answer` JSON or None) and
+`render_turns` gives the table and its totals.
 """
 
 import argparse
@@ -473,6 +479,238 @@ def render(case_id: str, metrics: list[Metric]) -> str:
         value = "n/a" if m.value is None else f"{m.value:.2f}"
         lines.append(f"  {m.name:<18}{value:>5}  {m.detail}".rstrip())
     lines.append(f"  {'score':<18}{total(metrics):>5.2f}")
+    return "\n".join(lines)
+
+
+# The question-first set (task 154a).
+TURN_KEYS = {
+    "question",
+    "case",
+    "type",
+    "asks",
+    "must_not_ask",
+    "must_cite",
+    "must_not",
+    "must_contain",
+    "no_fallback",
+}
+TURN_LISTS = ("must_not_ask", "must_cite", "must_not", "must_contain")
+TURN_ASKS = ("none", "any")
+# A case's `expected.asks` as a turn's.
+CASE_ASKS = {"none": "none", "some": "any"}
+
+
+def _resolve_turn(turn: dict[str, Any], cases_dir: Path, where: str) -> dict[str, Any]:
+    """One turn with every expectation set: its own, else its case's (a `case:` turn)."""
+    unknown = set(turn) - TURN_KEYS
+    if unknown:
+        raise ValueError(f"{where}: unknown keys {sorted(unknown)}")
+    if ("question" in turn) == ("case" in turn):
+        raise ValueError(f"{where}: a turn has a question or a case, one of them")
+    for key in TURN_LISTS:
+        items = turn.get(key, [])
+        if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
+            raise ValueError(f"{where}: {key} is a list of text")
+    expected: dict[str, Any] = {}
+    question = turn.get("question")
+    if "case" in turn:
+        case = load_case(cases_dir / f"{turn['case']}.yaml")
+        question, expected = case["question"], case["expected"]
+    missing = {canonical_ref(m) for m in expected.get("missing_in_kb", [])}
+    resolved = {
+        "question": question,
+        "case": turn.get("case"),
+        "type": turn.get("type", expected.get("question_type")),
+        "asks": turn.get("asks", CASE_ASKS.get(expected.get("asks", ""))),
+        "must_not_ask": list(turn.get("must_not_ask", [])),
+        "must_cite": list(
+            turn.get(
+                "must_cite",
+                [m for m in expected.get("must_cite", []) if canonical_ref(m) not in missing],
+            )
+        ),
+        "must_not": list(turn.get("must_not", expected.get("must_not", []))),
+        "must_contain": list(turn.get("must_contain", [])),
+        "headline_contains": list(expected.get("headline_contains", [])),
+        "no_fallback": turn.get("no_fallback", False),
+    }
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError(f"{where}: empty question")
+    if resolved["type"] not in LABELS["question_type"]:
+        raise ValueError(f"{where}: type is one of {', '.join(LABELS['question_type'])}")
+    if resolved["asks"] not in TURN_ASKS:
+        raise ValueError(f"{where}: asks is one of {', '.join(TURN_ASKS)}")
+    if not isinstance(resolved["no_fallback"], bool):
+        raise ValueError(f"{where}: no_fallback is true or false")
+    return resolved
+
+
+def load_question_first(path: Path, cases_dir: Path | None = None) -> list[dict[str, Any]]:
+    """The cases of the question-first set, checked, their turns resolved (`_resolve_turn`):
+    `{"id", "turns": [{"question", "case", "type", "asks", "must_not_ask", "must_cite",
+    "must_not", "must_contain", "headline_contains", "no_fallback"}]}`. `cases_dir`: where the
+    `case:` turns are, by default `cases` next to the set."""
+    loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(loaded, dict) or not isinstance(loaded.get("cases"), list):
+        raise ValueError(f"{path.name}: a `cases` list")
+    cases_dir = cases_dir or path.parent / "cases"
+    cases = []
+    for item in loaded["cases"]:
+        case_id = item.get("id")
+        turns = item.get("turns")
+        if not isinstance(case_id, str) or not isinstance(turns, list) or not turns:
+            raise ValueError(f"{path.name}: every case has an id and turns")
+        unknown = set(item) - {"id", "source", "note", "turns"}
+        if unknown:
+            raise ValueError(f"{case_id}: unknown keys {sorted(unknown)}")
+        resolved = [
+            _resolve_turn(t, cases_dir, f"{case_id} turn {n}") for n, t in enumerate(turns, 1)
+        ]
+        cases.append({"id": case_id, "turns": resolved})
+    ids = [c["id"] for c in cases]
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"{path.name}: ids must be unique")
+    return cases
+
+
+def _alternatives_in(item: str, text: str) -> bool:
+    """`item` ("a|b": one of them) starts a word of `text`, both normalized."""
+    return any(re.search(r"(?<!\w)" + re.escape(normalize(a)), text) for a in item.split("|"))
+
+
+def score_turn(turn: dict[str, Any], record: dict[str, Any]) -> list[Metric]:
+    """A turn of the question-first set against what the run did: `record["question_type"]`,
+    `record["asked"]` (the fact keys of every clarification round of the turn) and
+    `record["answer"]` (the answer JSON; None: no answer). A metric is None where the turn sets
+    no expectation of it."""
+    answer = record.get("answer")
+    asked = list(record.get("asked", []))
+    got = record.get("question_type")
+    metrics = [Metric("type", float(got == turn["type"]), f"{got} (expected {turn['type']})")]
+    if turn["asks"] == "none":
+        metrics.append(Metric("asks", float(not asked), ", ".join(asked)))
+    else:
+        metrics.append(Metric("asks", None, "any"))
+    wrong = [k for k in turn["must_not_ask"] if k in asked]
+    metrics.append(
+        Metric(
+            "must_not_ask",
+            _fraction(len(turn["must_not_ask"]) - len(wrong), len(turn["must_not_ask"]))
+            if turn["must_not_ask"]
+            else None,
+            ", ".join(wrong),
+        )
+    )
+    if turn["must_cite"]:
+        cited = must_cite_metric(answer or {}, {"expected": {"must_cite": turn["must_cite"]}})
+        metrics.append(cited)
+    else:
+        metrics.append(Metric("must_cite", None, "no expectation"))
+    own = normalize(" ".join(strings(_own_wording(answer), QUOTED_KEYS))) if answer else ""
+    found = [m for m in turn["must_not"] if normalize(m) in own]
+    metrics.append(
+        Metric(
+            "must_not",
+            _fraction(len(turn["must_not"]) - len(found), len(turn["must_not"]))
+            if turn["must_not"] and answer is not None
+            else None,
+            ", ".join(found),
+        )
+    )
+    for name, items, text in (
+        ("must_contain", turn["must_contain"], own),
+        (
+            "headline_contains",
+            turn["headline_contains"],
+            normalize((answer or {}).get("headline", "")),
+        ),
+    ):
+        lacking = [i for i in items if not _alternatives_in(i, text)]
+        metrics.append(
+            Metric(
+                name,
+                _fraction(len(items) - len(lacking), len(items)) if items else None,
+                ", ".join(lacking),
+            )
+        )
+    fell_back = answer is None or answer.get("source_gap") is not None
+    metrics.append(
+        Metric(
+            "no_fallback",
+            float(not fell_back) if turn["no_fallback"] else None,
+            "fallback" if fell_back else "",
+        )
+    )
+    return metrics
+
+
+TURN_METRICS = (
+    "type",
+    "asks",
+    "must_not_ask",
+    "must_cite",
+    "must_not",
+    "must_contain",
+    "headline_contains",
+    "no_fallback",
+)
+
+
+def turn_totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The totals of the scored turns (`{"metrics": {name: value}}` each): the type accuracy,
+    the `asks: none` turns that asked something, the `must_not_ask` turns violated, the
+    `no_fallback` turns that fell back, the mean of each other metric."""
+    measured = {
+        name: [r["metrics"][name] for r in rows if r["metrics"].get(name) is not None]
+        for name in TURN_METRICS
+    }
+    return {
+        "turns": len(rows),
+        "type_accuracy": _mean(measured["type"]),
+        "asks_none_turns": len(measured["asks"]),
+        "asks_none_violations": sum(v < 1 for v in measured["asks"]),
+        "must_not_ask_violations": sum(v < 1 for v in measured["must_not_ask"]),
+        "fallbacks": sum(v < 1 for v in measured["no_fallback"]),
+        **{
+            f"{name}_mean": _mean(measured[name])
+            for name in ("must_cite", "must_not", "must_contain", "headline_contains")
+        },
+    }
+
+
+def render_turns(rows: list[dict[str, Any]]) -> str:
+    """The table of the scored turns (`case_id`, `turn`, `question_type`, `asked`, `metrics`)
+    and its totals."""
+    lines = [
+        "| vaka | tur | tür | sorulan | " + " | ".join(TURN_METRICS) + " |",
+        "|---" * (4 + len(TURN_METRICS)) + "|",
+    ]
+    for r in rows:
+        cells = [
+            r["case_id"],
+            str(r["turn"]),
+            r.get("question_type") or "-",
+            ", ".join(r.get("asked", [])) or "-",
+            *(
+                "-" if (v := r["metrics"].get(name)) is None else f"{v:.2f}"
+                for name in TURN_METRICS
+            ),
+        ]
+        lines.append(_line(cells))
+    totals = turn_totals(rows)
+    lines += [
+        "",
+        f"- Tur: {totals['turns']}; tür doğruluğu: {_percent(totals['type_accuracy'])}",
+        f"- `asks: none` turunda soru sorulan: {totals['asks_none_violations']}/"
+        f"{totals['asks_none_turns']}",
+        f"- `must_not_ask` ihlali: {totals['must_not_ask_violations']}",
+        f"- Geri dönüş (`no_fallback`): {totals['fallbacks']}",
+        "- Ortalama: "
+        + ", ".join(
+            f"{name} {_percent(totals[f'{name}_mean'])}"
+            for name in ("must_cite", "must_not", "must_contain", "headline_contains")
+        ),
+    ]
     return "\n".join(lines)
 
 
