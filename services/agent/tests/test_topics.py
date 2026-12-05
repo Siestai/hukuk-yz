@@ -241,6 +241,15 @@ STATED: dict[str, dict[str, str]] = {
     "IB-006": {"fiil": "isyeri_bildirgesi"},
     # The amount of the notice pay ("ne kadar") rests on the wage as well: the branch is not given.
     "IB-007": {"fesih_tarihi": "10.10.2026", "fesih_nedeni": "isveren", "hizmet_suresi": "3 yıl"},
+    # Task 154a: the hire declaration found missing at an inspection, given on the employer's own
+    # motion before the report: the act and the own-motion fact are stated.
+    "IB-008": {"fiil": "ise_giris_tespit", "kendiliginden": "kendiliginden"},
+    # "emeklilik nedeniyle": the reason of the leaving; the entry date is the rule's scope (the
+    # template has no fact of it).
+    "IB-009": {"soru_konusu": "kidem_hakki", "fesih_nedeni": "isci_emeklilik"},
+    "IB-010": {"soru_konusu": "ihbar"},
+    # No template covers the minimum wage support: the general template, nothing stated of it.
+    "IB-011": {},
 }
 # Asked beyond the case's must_ask, and why it is not out of place.
 ALSO_ASKED: dict[str, set[str]] = {
@@ -264,6 +273,13 @@ ALSO_ASKED: dict[str, set[str]] = {
     "IB-003": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
     "IB-004": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi", "yardim_niteligi"},
     "IB-005": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi", "yardim_niteligi"},
+    # Task 154a: rule questions too (`asks: none`); the template asks a case these, the question
+    # analysis drops them (`needed_facts`), the type asks nothing of a bilgi question.
+    "IB-009": {"fesih_tarihi", "hizmet_suresi"},
+    "IB-010": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi", "yardim_niteligi"},
+    # A case on the template-free path: the general template asks any case its date and status;
+    # neither changes this answer, and the question analysis drops both (task 154a).
+    "IB-011": {"olay_tarihi", "statu"},
     # The same for the bilgi cases whose must_ask task 26b emptied (the facts they asked are now
     # what the answer says varies): the template still asks them of a case.
     "SB-002": {"ilk_sigortalilik_tarihi"},

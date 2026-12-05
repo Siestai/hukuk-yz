@@ -11,6 +11,7 @@ import pytest
 from agent_fakes import (
     INTAKE_SB001,
     INTAKE_SB016,
+    M17_4,
     M18_1,
     M18_4,
     M102_5,
@@ -3124,3 +3125,243 @@ async def test_three_named_laws_keep_their_own_budgets_and_the_holding_map_its_t
     assert sum(retrieve["read_by_category"].values()) <= TOTAL_READ_CAP
     assert retrieve["over_cap"]
     assert out["node holding_map"]["input_tokens_est"] <= HOLDING_INPUT_TOKENS
+
+
+# Task 154a (#154): the question analysis decides what is asked, and the thread.
+
+KIDEM_RULE_DRAFT = general_draft(
+    headline="Kıdem şartı altı aylık kıdemdir.", source_id="statute:4857:m18", quote=M18_1
+)
+# The general conditions question of the partner (IB-009): its date is the rule's scope.
+ENTRY_DATE_QUESTION = (
+    "3.4.2006 da işe başlayan kişi emeklilik nedeniyle kıdem tazminatına hangi şartlarda hak "
+    "kazanır"
+)
+
+
+def _asked(events: list[Any]) -> list[str]:
+    return [
+        q.fact_key
+        for e in events
+        if isinstance(e, ClarificationEvent)
+        for q in e.clarification.questions
+    ]
+
+
+async def test_a_general_conditions_question_with_a_date_asks_nothing_and_is_answered_general(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    script = Script(
+        intake={
+            "topic": "kidem_ihbar",
+            "title": "Emeklilik nedeniyle kıdem",
+            "scope": "genel",
+            "facts": [
+                {"key": "soru_konusu", "option": "kidem_hakki", "status": "known"},
+                {"key": "fesih_nedeni", "option": "isci_emeklilik", "status": "known"},
+            ],
+            "needed_facts": [],
+        },
+        drafts=[KIDEM_RULE_DRAFT],
+    )
+    graph = make_graph(script)
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=ENTRY_DATE_QUESTION))
+
+    assert _asked(events) == []
+    assert only(events, FactsEvent).question_type == "bilgi"
+    assert only(events, AnswerEvent).answer.status == "general"
+    assert script.of("ask_guard") == []
+    intake = _trace_outputs(caplog)["node intake"]
+    # The date is a trace: the model's scope decided, code did not make it a case.
+    assert (intake["decided_by"], intake["scope"], intake["asked"]) == ("model", "genel", [])
+
+
+async def test_a_question_no_template_covers_asks_no_template_fact() -> None:
+    """IB-011: the template-free path (`genel`); a case, but neither its date nor the status
+    changes the answer: nothing is asked and no branch is required of them."""
+    script = Script(
+        intake={
+            "topic": "genel",
+            "title": "Elden ücret ve destek",
+            "scope": "somut",
+            "facts": [],
+            "needed_facts": [],
+            "search_queries": ["işçinin kıdemi şartı"],
+        },
+        drafts=[draft("definite", missing=False, topic_id="genel")],
+    )
+    graph = make_graph(script)
+    text = (
+        "İşçilerime elden ücret verdiğim denetimle tespit edildi. Asgari ücret desteği ve "
+        "teşvikler açısından sıkıntı yaşar mıyım?"
+    )
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=text))
+
+    assert _asked(events) == []
+    assert only(events, FactsEvent).question_type == "olay"
+    answer = only(events, AnswerEvent).answer
+    assert (answer.status, answer.source_gap) == ("definite", None)
+    assert all(c.status != "unknown" for c in answer.fact_chips)
+
+
+async def test_the_counter_case_still_asks_the_missing_fact_that_changes_its_outcome() -> None:
+    """A real case (IB-007) the model wrongly calls `genel`: code keeps it a case, and of the
+    facts not given it asks the one the analysis says changes the amount."""
+    script = Script(
+        intake={
+            "topic": "kidem_ihbar",
+            "title": "İhbar tazminatı",
+            "scope": "genel",
+            "facts": [
+                {"key": "soru_konusu", "option": "ihbar", "status": "known"},
+                {"key": "fesih_tarihi", "value": "10.10.2026", "status": "known"},
+                {"key": "fesih_nedeni", "option": "isveren", "status": "known"},
+                {"key": "hizmet_suresi", "value": "3 yıl", "status": "known"},
+            ],
+            "needed_facts": ["fesih_tarihi", "yardim_niteligi"],
+        },
+        drafts=[draft(topic_id="kidem_ihbar")],
+    )
+    graph = make_graph(script)
+    text = "3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, ihbar tazminatı ne kadar"
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=text))
+
+    assert only(events, FactsEvent).question_type == "olay"
+    assert _asked(events) == ["yardim_niteligi"]
+
+
+async def test_a_new_question_after_a_case_asks_nothing_and_shows_no_earlier_fact(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """QF-013: turn 1 tells a case, turn 2 asks a rule of its own: the facts of turn 1 are
+    neither carried, nor shown, nor do they make turn 2 a case."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    script = Script(
+        intake={
+            "topic": "kidem_ihbar",
+            "title": "İhbar tazminatı",
+            "scope": "somut",
+            "facts": [
+                {"key": "fesih_tarihi", "value": "10.10.2026", "status": "known"},
+                {"key": "hizmet_suresi", "value": "3 yıl", "status": "known"},
+            ],
+        },
+        drafts=[
+            draft(topic_id="kidem_ihbar"),
+            general_draft(
+                headline="Bildirim şartına uyulmaması ihbar tazminatı gerektirir.",
+                source_id="statute:4857:m17",
+                quote=M17_4,
+            ),
+        ],
+    )
+    graph = make_graph(script)
+    thread = unique_thread()
+    first = await turn(
+        graph,
+        RunRequest(
+            thread_id=thread,
+            text="3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, ihbar ne kadar",
+        ),
+    )
+    assert _asked(first)
+    await turn(graph, RunRequest(thread_id=thread, skip=True))
+    script.intake = {
+        "topic": "kidem_ihbar",
+        "title": "İhbar koşulları",
+        "scope": "genel",
+        "relation": "yeni",
+        "facts": [{"key": "soru_konusu", "option": "ihbar", "status": "known"}],
+        "needed_facts": [],
+    }
+    script.holding = {"rows": [row("statute:4857:m17", M17_4)]}
+    caplog.clear()
+
+    second = await turn(
+        graph,
+        RunRequest(thread_id=thread, text="İhbar tazminatına hak kazanma koşulları nelerdir?"),
+    )
+
+    assert _asked(second) == []
+    facts = only(second, FactsEvent)
+    assert facts.question_type == "bilgi"
+    assert [f.key for f in facts.facts.facts if f.status != "unknown"] == ["soru_konusu"]
+    assert only(second, AnswerEvent).answer.status == "general"
+    # The model saw the former question to judge the relation; code then dropped its facts.
+    assert "Önceki soru" in script.of("intake")[-1]
+    intake = _trace_outputs(caplog)["node intake"]
+    assert (intake["relation"], intake["relation_by"], intake["decided_by"]) == (
+        "yeni",
+        "model",
+        "model",
+    )
+
+
+async def test_a_message_that_only_gives_a_date_answers_the_former_question_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """QF-014 (02.12): after a rule question, "Olay tarihi ..." alone continues it whatever the
+    model says: the former question is answered on that date, nothing is asked, no fallback."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    first_question = (
+        "Çıraklık sigortası ve 4 a sigortalılığı açısından sağlanan hakların farkı nedir"
+    )
+    script = Script(
+        intake={
+            "topic": "genel",
+            "title": "Çıraklık ve 4/a farkı",
+            "scope": "genel",
+            "facts": [],
+            "needed_facts": [],
+            "search_queries": ["işçinin kıdemi şartı"],
+        },
+        drafts=[KIDEM_RULE_DRAFT],
+    )
+    graph = make_graph(script)
+    thread = unique_thread()
+    first = await turn(graph, RunRequest(thread_id=thread, text=first_question))
+    assert only(first, AnswerEvent).answer.status == "general"
+    # A model that takes the date for a new case of another template, with nothing to search.
+    script.intake = {
+        "topic": "kidem_ihbar",
+        "title": "Olay tarihi",
+        "scope": "somut",
+        "relation": "yeni",
+        "event_date": "2026-09-01",
+        "facts": [{"key": "olay_tarihi", "value": "01.09.2026", "status": "known"}],
+    }
+    caplog.clear()
+
+    second = await turn(graph, RunRequest(thread_id=thread, text="Olay tarihi 01.09.2026"))
+
+    assert _asked(second) == []
+    assert only(second, FactsEvent).question_type == "bilgi"
+    answer = only(second, AnswerEvent).answer
+    assert (answer.status, answer.source_gap) == ("general", None)
+    assert answer.applied_law_date == date(2026, 9, 1)
+    # The question answered is the former one with the date after it.
+    assert first_question in script.of("holding")[-1]
+    assert first_question in script.of("draft")[-1]
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert state["topic"] == "genel"
+    assert state["asked_question"] == f"{first_question}\nOlay tarihi 01.09.2026"
+    intake = _trace_outputs(caplog)["node intake"]
+    assert (intake["relation"], intake["relation_by"], intake["continues"]) == (
+        "devam",
+        "code",
+        True,
+    )
+    assert intake["decided_by"] == "code_thread"
+    # The user's words stay out of the trace (KVKK md.31).
+    traced = json.dumps(_trace_outputs(caplog), ensure_ascii=False, default=str)
+    assert "Çıraklık" not in traced and "Olay tarihi" not in traced

@@ -30,7 +30,11 @@ expected:
     - 4857 m.24
     - 4857 m.25
   must_ask: []
-  must_not: []
+  must_not:
+    # Görev 154 (ortak geri bildirimi, 05.12.2026; aynı soru, KB `eval/ibrahim-test-seti-taslak.md` T5):
+    # cevap 1475 m.14'ün eski madde göndermesini kopyalamaz ("17. maddenin II numaralı bendi dışındaki
+    # işveren feshi"), hukukçu terimiyle yazar (haklı / haksız fesih). Atıf alıntısı birebir kalır.
+    - numaralı bendi dışındaki
   traps:
     - Bilgi sorusudur; fesih tarihi, fesih nedeni ve çalışma süresi sorulmaz, koşullar genel kural olarak sayılır.
     - İşverenin 4857 m.25/II kapsamındaki haklı feshinde kıdem tazminatı doğmaz; m.25'in öteki bentlerinde doğar.

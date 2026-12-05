@@ -1,14 +1,19 @@
 """The question's type (`bilgi` | `olay`) and field of law, in two layers (task 26b, #133).
 
-1. Code. A **case signal** makes the question `olay` whatever the model says: a full date; a
-   first-person form that tells what happened or how one stands ("çıkardım", "çalıştığım",
-   "alabilir miyim", "vermeliyim", "12 işçimizin"); a personal fact a former turn of the thread
-   gave. A **rule signal** makes it `bilgi`: a generic interrogative ("nedir", "nelerdir", "hangi",
-   "kaç", "nasıl", "... mı") in a question with no case signal and no **personal trace**, in a
-   thread whose former turn was not `olay`.
-2. The intake model's label decides everything else.
+1. Code. A **case signal** makes the question `olay` whatever the model says: a first-person
+   form that tells what happened or how one stands ("çıkardım", "çalıştığım", "alabilir miyim",
+   "vermeliyim", "12 işçimizin"); a personal fact a former case turn of the thread gave, when
+   the message continues that turn's question (task 154a). A **rule signal** makes it `bilgi`: a
+   generic interrogative ("nedir", "nelerdir", "hangi", "kaç", "nasıl", "... mı") in a question
+   with no case signal and no **personal trace**, in a thread whose former turn was not `olay`.
+   A message that continues the former question, asks nothing of its own and carries no trace but
+   a date or a number with its unit keeps that question's type (`code_thread`).
+2. The intake model's analysis decides everything else: its scope (`genel` is `bilgi`, `somut`
+   is `olay`).
 
-A personal trace is a weaker sign of a case: a first-person form that can also be something else
+A personal trace is a weaker sign of a case: a full date (task 154a: a date is often the scope of
+a rule, "1.2.2006'da işe başlayan biri", "01.01.2026 tarihinden sonra"), a first-person form that
+can also be something else
 (a request to the assistant, "diyelim ki" before a first-person story), a story told in the past
 or the progressive ("işveren bildirmiş", "işçiler greve gitti", "denetmen bordro alıyor"), a number
 with a unit ("5 ay kıdem", "beş yıldır") or a singular possessive ("250 günüm"; also "5 dönem"), a
@@ -34,17 +39,19 @@ condition/procedure rule of the gate off (the behaviour before task 26d).
 import re
 from typing import Literal, NamedTuple
 
+from agent.llm_schemas import ThreadRelation
 from agent.topics import Topic
 from hukuk_models.chat import AskedAspect, CaseFacts, QuestionType
 from hukuk_models.law_domain import LawDomain, statutes_domain
 
-Layer = Literal["code_case", "code_rule", "model"]
+Layer = Literal["code_case", "code_rule", "code_thread", "model"]
 
 
 class Classified(NamedTuple):
     question_type: QuestionType
     domain: LawDomain | None
-    # Who decided the type: a code signal of a case or of a rule, or the model's label.
+    # Who decided the type: a code signal of a case or of a rule, the former question a message
+    # continues (`code_thread`), or the model's analysis.
     decided_by: Layer
 
 
@@ -72,12 +79,6 @@ _CLAUSE_END = r"(?=\s*(?:[.,;:!?]|$|\s(?:ve|ama|fakat|ancak|sonra|sonrasında)\b
 
 # Case signals: each one alone makes the question `olay`.
 _CASE = {
-    # "10.10.2026", "2026-03-15", "3 Mart 2026": the day of something that happened.
-    "date": re.compile(
-        rf"(?<![\d.])\d{{1,2}}\s*[./-]\s*\d{{1,2}}\s*[./-]\s*\d{{4}}(?!\d)"
-        rf"|(?<!\d)\d{{4}}-\d{{1,2}}-\d{{1,2}}(?!\d)"
-        rf"|(?<!\d)\d{{1,2}}\s+(?:{_MONTHS})\s+\d{{4}}(?!\d)"
-    ),
     # First person past at the end of a clause: "çıkardım,", "istifa ettim ama", "çalıştık."
     "first_person_past": re.compile(rf"\w+[dt][{_HIGH}][mk]{_CLAUSE_END}"),
     # A participle of one's own: "çalıştığım işyeri", "aldığımız ücret".
@@ -100,8 +101,18 @@ _CASE = {
 # are a trace, not a case signal.
 _SUPPOSED = re.compile(r"diyelim|varsayalım|farz ed|düşünelim|(?<!\w)düşün(?!\w)|varsayımıyla")
 
+# A full date: "10.10.2026", "2026-03-15", "3 Mart 2026".
+_DATE = re.compile(
+    rf"(?<![\d.])\d{{1,2}}\s*[./-]\s*\d{{1,2}}\s*[./-]\s*\d{{4}}(?!\d)"
+    rf"|(?<!\d)\d{{4}}-\d{{1,2}}-\d{{1,2}}(?!\d)"
+    rf"|(?<!\d)\d{{1,2}}\s+(?:{_MONTHS})\s+\d{{4}}(?!\d)"
+)
+
 # Personal traces: none makes a case, each keeps code from calling the question `bilgi`.
 _TRACE = {
+    # A full date: the day of an event, or the scope of a rule ("2006'da işe başlayan biri",
+    # "01.01.2026 tarihinden sonra"); which one, the model's analysis says (task 154a).
+    "date": _DATE,
     # Any first- or second-person form or pronoun, also in a request to the assistant ("sorayım",
     # "istiyorum", "ben", "bize"), and a word ending like a first-person possessive ("kazancım";
     # nouns such as "ölüm", "durum" end so too, which only costs code a decision).
@@ -148,6 +159,14 @@ _RULE = re.compile(
 )
 
 
+# A question of the message's own, beyond the generic interrogatives of `_RULE`: a question mark,
+# a person-marked question particle ("miyim", "mısınız"), a request to the assistant ("açıkla").
+_PARTICLE = re.compile(rf"(?<!\w)m[{_HIGH}](?:y[{_HIGH}][mz]|s[{_HIGH}]n(?:[{_HIGH}]z)?)(?!\w)")
+_REQUEST = re.compile(r"(?<!\w)(?:açıkla|anlat|söyle|belirt|hesapla|değerlendir|yorumla)\w*")
+# A message that only gives facts is short: a date, a number or a status with its label.
+FACT_ONLY_WORDS = 6
+
+
 def _found(patterns: dict[str, re.Pattern[str]], text: str) -> list[str]:
     return [name for name, pattern in patterns.items() if pattern.search(text)]
 
@@ -158,10 +177,8 @@ def code_signal(question: str) -> CodeSignal:
     text = _norm(question)
     case = _found(_CASE, text)
     if case and _SUPPOSED.search(text):
-        # In a supposition only a date is a case signal; its first-person story is a trace.
-        if "date" not in case:
-            return CodeSignal(None, ("supposed",))
-        case = ["date", "supposed"]
+        # A first-person story told as a supposition is a trace.
+        return CodeSignal(None, ("supposed",))
     if case:
         return CodeSignal("olay", tuple(case))
     if traces := _found(_TRACE, text):
@@ -169,6 +186,33 @@ def code_signal(question: str) -> CodeSignal:
     if _RULE.search(text):
         return CodeSignal("bilgi", ("interrogative",))
     return CodeSignal(None, ())
+
+
+def asks_of_its_own(message: str) -> bool:
+    """`message` asks something itself: a question mark, an interrogative, a question particle
+    or a request to the assistant."""
+    text = _norm(message)
+    return "?" in text or any(p.search(text) for p in (_RULE, _PARTICLE, _REQUEST))
+
+
+# The traces a message that only gives a fact may carry and still keep the former question's
+# type: a date or a number with its unit. A first-person, possessive or narrative trace tells
+# (part of) a case, which the model judges (task 154a review).
+FACT_TRACES = frozenset({"date", "number_unit"})
+
+
+def gives_facts_only(message: str) -> bool:
+    """`message` asks nothing of its own and only gives facts: at most `FACT_ONLY_WORDS` words,
+    with a full date or a number with its unit in them ("Olay tarihi 01.12.2026", "3 yıl"). A
+    bare number is no such fact: a year or a statute's number names a question's subject ("2026
+    asgari ücret tutarı", "4447 sayılı Kanun"). Right after a turn, such a message continues that
+    turn's question, whatever the model says (task 154a)."""
+    text = _norm(message)
+    return (
+        not asks_of_its_own(message)
+        and 0 < len(text.split()) <= FACT_ONLY_WORDS
+        and any(_TRACE[name].search(text) for name in FACT_TRACES)
+    )
 
 
 def personal_facts(topic: Topic, facts: CaseFacts | None) -> list[str]:
@@ -203,17 +247,40 @@ def classify(
     earlier_topic: Topic | None,
     earlier_type: QuestionType | None,
     general: bool,
+    relation: ThreadRelation | None = None,
 ) -> Classified:
     """The question's type and field. `earlier`: the facts the thread held before this message,
     given in the template `earlier_topic`; `earlier_type`: the type of the thread's former turn
     (None: there is none); `general`: `topic` is the general template, which has no field of its
-    own."""
+    own; `relation`: the message's relation to the former question, after the code guard (task
+    154a; None: not known, and the earlier facts count as before). `model_type`: the type of the
+    model's analysis (`IntakeOutput.question_type`)."""
     signal = code_signal(question)
     domain = domain_of(question, topic, model_domain, general)
-    if earlier_topic is not None and personal_facts(earlier_topic, earlier):
+    # A new question of its own is judged alone: the facts of another question tell nothing of it.
+    # The facts given to a rule question (a `bilgi` turn) are its scope or its applicable date,
+    # not a case (task 154a).
+    if (
+        relation != "yeni"
+        and earlier_type != "bilgi"
+        and earlier_topic is not None
+        and personal_facts(earlier_topic, earlier)
+    ):
         return Classified("olay", domain, "code_case")
     if signal.question_type == "olay":
         return Classified("olay", domain, "code_case")
+    # A message that continues the former question, asks nothing itself and only gives a date or
+    # a number with its unit: the former question is answered again, as what it was. Any other
+    # trace (a first-person or possessive form, a story) may tell a case, and the model decides,
+    # as before task 154a: code never takes a case for a rule question.
+    if (
+        relation == "devam"
+        and earlier_type is not None
+        and not asks_of_its_own(question)
+        and signal.signals
+        and set(signal.signals) <= FACT_TRACES
+    ):
+        return Classified(earlier_type, domain, "code_thread")
     # A former `olay` turn is a trace: its case may rest on options alone ("4/a'lıyım, kadınım"),
     # which are no personal fact, so a follow-up ("Kaç gün prim gerekir?") is left to the model.
     if signal.question_type == "bilgi" and earlier_type != "olay":
@@ -254,6 +321,11 @@ _ASPECTS: dict[AskedAspect, re.Pattern[str]] = {
     ),
     "yaptirim": re.compile(
         r"(?<!\w)(?:ceza\w*|yaptırım\w*|müeyyide\w*|\w+(?:me|ma)menin|\w+(?:me|ma)manın)"
+    ),
+    # A comparison: "farkı nedir", "arasındaki farklar", "karşılaştırınız". "farklı" ("farklı
+    # işyerlerinde") is no comparison.
+    "karsilastirma": re.compile(
+        r"(?<!\w)(?:fark(?:ı|lar|ları|larını|lılık\w*)(?!\w)|karşılaştır\w*|kıyasla\w*)"
     ),
     "dayanak": re.compile(
         r"(?<!\w)(?:dayana[kğ]\w*|kaynağ\w*|mevzuat\w*|yasal\s+düzenleme\w*"

@@ -3,9 +3,11 @@ the eval cases, the report counts what a classifier got right and in which direc
 classifier is the code layer of `agent.classify`, and with `--llm` the intake model after it
 (task 26b)."""
 
+import asyncio
 import json
+from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import yaml
@@ -13,16 +15,21 @@ import yaml
 from agent.eval_types import (
     CODE_DOMAIN_NOTE,
     DEFAULT_FILE,
+    AskTurn,
     Classified,
     Labelled,
+    asks_layer,
     code_layer,
     counts,
     evaluate,
     load_questions,
+    load_turns,
     main,
     model_layer,
     render,
 )
+from agent.llm import Llm, Models, Tier
+from agent.llm_schemas import AskGuardOutput, IntakeOutput
 
 CASES = DEFAULT_FILE.parent / "cases"
 QUESTIONS = load_questions()
@@ -238,3 +245,234 @@ def test_main_with_llm_runs_the_intake_model_on_every_question(
 
     printed = capsys.readouterr().out
     assert "giriş modeli" in printed and "Katmanlar: code_rule 1, model 1" in printed
+
+
+# Task 154a: `--asks`, the intake's decision per turn.
+QUESTION_FIRST = DEFAULT_FILE.parent / "question_first.yaml"
+ASKS_TODAY = date(2026, 12, 5)
+
+
+def _a(topic: str, scope: str, *facts: dict[str, str], **more: Any) -> dict[str, Any]:
+    """An intake analysis: the template, the scope, the facts the question states."""
+    return {"topic": topic, "title": "t", "scope": scope, "facts": list(facts), **more}
+
+
+def _opt(key: str, option: str) -> dict[str, str]:
+    return {"key": key, "option": option, "value": option, "status": "known"}
+
+
+def _val(key: str, value: str) -> dict[str, str]:
+    return {"key": key, "value": value, "status": "known"}
+
+
+KIDEM_RULE = _a(
+    "kidem_ihbar",
+    "genel",
+    _opt("soru_konusu", "kidem_hakki"),
+    _opt("fesih_nedeni", "isci_emeklilik"),
+    needed_facts=[],
+)
+ENTRY_PENALTY = _a(
+    "idari_para_cezasi",
+    "somut",
+    _opt("fiil", "ise_giris_tespit"),
+    _opt("kendiliginden", "kendiliginden"),
+    needed_facts=[],
+)
+NOTICE_RULE = _a("kidem_ihbar", "genel", _opt("soru_konusu", "ihbar"), needed_facts=[])
+SEVERANCE_RULE = _a("kidem_ihbar", "genel", _opt("soru_konusu", "kidem_hakki"), needed_facts=[])
+NO_TEMPLATE_RULE = _a("genel", "genel", needed_facts=[])
+NO_TEMPLATE_CASE = _a("genel", "somut", needed_facts=[])
+# What a correct intake returns for each turn of `eval/question_first.yaml`: the template whose
+# scope covers the question (else `genel`), the scope, the relation, the facts the question
+# states and the facts that would change this answer and are not given. The code path is then
+# measured on them (task 154a acceptance: no question in an `asks: none` turn, no `must_not_ask`).
+ANALYSES: dict[str, list[dict[str, Any]]] = {
+    "IB-008": [ENTRY_PENALTY],
+    "IB-009": [KIDEM_RULE],
+    "IB-010": [NOTICE_RULE],
+    "IB-011": [NO_TEMPLATE_CASE],
+    "IB-003": [SEVERANCE_RULE],
+    "QF-001": [KIDEM_RULE],
+    "QF-002": [KIDEM_RULE],
+    "QF-003": [_a("idari_para_cezasi", "genel", _opt("fiil", "ise_giris_gec"), needed_facts=[])],
+    "QF-004": [ENTRY_PENALTY],
+    # The day count is given and the question asks when: no fact changes this answer.
+    "QF-005": [KIDEM_RULE | {"scope": "somut"}],
+    "QF-006": [NO_TEMPLATE_RULE],
+    "QF-007": [NO_TEMPLATE_RULE],
+    "QF-008": [NO_TEMPLATE_CASE],
+    # The amount of the notice pay rests on the wage items, which the question does not give.
+    "QF-009": [
+        _a(
+            "kidem_ihbar",
+            "somut",
+            _opt("soru_konusu", "ihbar"),
+            _val("fesih_tarihi", "10.10.2026"),
+            _opt("fesih_nedeni", "isveren"),
+            _val("hizmet_suresi", "3 yıl"),
+            needed_facts=["yardim_niteligi"],
+        )
+    ],
+    "QF-010": [
+        _a(
+            "kidem_ihbar",
+            "somut",
+            _opt("soru_konusu", "kidem_hakki"),
+            _opt("fesih_nedeni", "isci_istifa"),
+            _val("hizmet_suresi", "4 yıl"),
+            needed_facts=["fesih_tarihi"],
+        )
+    ],
+    "QF-011": [
+        SEVERANCE_RULE,
+        KIDEM_RULE | {"relation": "yeni"},
+        ENTRY_PENALTY | {"relation": "yeni"},
+    ],
+    "QF-012": [
+        _a(
+            "kidem_ihbar",
+            "somut",
+            _opt("soru_konusu", "kidem_hakki"),
+            _val("fesih_tarihi", "15.03.2026"),
+            _opt("fesih_nedeni", "isveren"),
+            _val("hizmet_suresi", "2 yıl 3 ay"),
+            needed_facts=[],
+        ),
+        _a(
+            "idari_para_cezasi",
+            "genel",
+            _opt("fiil", "isyeri_bildirgesi"),
+            relation="yeni",
+            needed_facts=[],
+        ),
+    ],
+    "QF-013": [
+        # No analysis of the facts (an intake as before task 154a): the template decides.
+        _a("idari_para_cezasi", "somut", _opt("fiil", "isyeri_bildirgesi")),
+        NOTICE_RULE | {"relation": "yeni"},
+    ],
+    "QF-014": [
+        NO_TEMPLATE_RULE,
+        _a(
+            "genel",
+            "genel",
+            _val("olay_tarihi", "01.12.2026"),
+            relation="devam",
+            event_date="2026-12-01",
+            needed_facts=[],
+        ),
+    ],
+}
+
+
+class QueuedIntake(Llm):
+    """The intake answers in order; the ask guard finds nothing stated."""
+
+    def __init__(self, outputs: list[dict[str, Any]]) -> None:
+        super().__init__(Models("queued", "queued"))
+        self.outputs = [IntakeOutput.model_validate(o) for o in outputs]
+
+    async def run[T](self, tier: Tier, output_type: type[T], instructions: str, prompt: str) -> T:
+        if output_type is AskGuardOutput:
+            return cast(T, AskGuardOutput(answers=[]))
+        assert output_type is IntakeOutput
+        return cast(T, self.outputs.pop(0))
+
+
+def test_every_case_of_the_question_first_set_has_its_analysis() -> None:
+    conversations = load_turns(QUESTION_FIRST)
+
+    assert {c[0].id: len(c) for c in conversations} == {k: len(v) for k, v in ANALYSES.items()}
+
+
+@pytest.mark.parametrize("turns", load_turns(QUESTION_FIRST), ids=lambda turns: turns[0].id)
+async def test_with_a_correct_analysis_no_turn_asks_what_the_set_forbids(
+    turns: list[AskTurn],
+) -> None:
+    """The offline acceptance of task 154a: with the analysis a correct intake returns, an
+    `asks: none` turn asks nothing in the code path, a `must_not_ask` fact is never asked, and
+    the type is the label."""
+    rows = await asks_layer([turns], QueuedIntake(ANALYSES[turns[0].id]), ASKS_TODAY)
+
+    for turn, got in zip(turns, rows, strict=True):
+        where = f"{turn.id}/{turn.turn}"
+        assert got.type == turn.type, where
+        if turn.asks == "none":
+            assert got.asked == [], where
+        assert not set(turn.must_not_ask) & set(got.asked), where
+
+
+def test_the_thread_of_a_conversation_is_fed_from_turn_to_turn() -> None:
+    by_id = {c[0].id: c for c in load_turns(QUESTION_FIRST)}
+
+    rows = asyncio.run(asks_layer([by_id["QF-014"]], QueuedIntake(ANALYSES["QF-014"]), ASKS_TODAY))
+
+    assert [(r.relation, r.decided_by) for r in rows] == [
+        ("-", "code_rule"),
+        ("devam (code)", "code_thread"),
+    ]
+    counter = asyncio.run(
+        asks_layer([by_id["QF-009"]], QueuedIntake(ANALYSES["QF-009"]), ASKS_TODAY)
+    )
+    # The counter case still asks the fact that changes its outcome.
+    assert counter[0].asked == ["yardim_niteligi"]
+
+
+def test_load_turns_reads_both_sets_and_refuses_a_case_turn_without_its_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent import eval_types
+
+    labelled = load_turns(DEFAULT_FILE)
+    first = load_turns(QUESTION_FIRST)
+
+    assert len(labelled) == len(QUESTIONS) and all(len(c) == 1 for c in labelled)
+    assert all(c[0].asks is None for c in labelled)
+    ib009 = next(c[0] for c in first if c[0].id == "IB-009")
+    assert (ib009.type, ib009.asks, ib009.topic) == ("bilgi", "none", "kidem_ihbar")
+    copied = tmp_path / "set.yaml"
+    copied.write_text(QUESTION_FIRST.read_text(encoding="utf-8"), "utf-8")
+    # Copied alone, the repository's cases are found ...
+    assert len(load_turns(copied)) == len(first)
+    # ... but not in a container, where there are none: `--cases` or `cases/` next to the file.
+    monkeypatch.setattr(eval_types, "DEFAULT_CASES", tmp_path / "absent")
+    with pytest.raises(ValueError, match="--cases"):
+        load_turns(copied)
+    assert len(load_turns(copied, CASES)) == len(first)
+    (tmp_path / "cases").mkdir()
+    for case in CASES.glob("IB-*.yaml"):
+        (tmp_path / "cases" / case.name).write_text(case.read_text(encoding="utf-8"), "utf-8")
+    assert len(load_turns(copied)) == len(first)
+
+
+def test_main_asks_prints_the_turns_and_the_totals_and_writes_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "asks.json"
+
+    assert main(["--asks", "--file", str(QUESTION_FIRST), "--json", str(out)]) == 0
+
+    printed = capsys.readouterr().out
+    assert "LabelIntake" in printed and "| QF-014 | 2 | bilgi | bilgi | code_thread |" in printed
+    assert "- `asks: none` turunda soru soran: 0 /" in printed
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert written["classifier"] == "label_intake"
+    assert written["totals"]["asks_none_asked"] == []
+    assert written["totals"]["must_not_ask_violations"] == []
+    assert len(written["turns"]) == sum(len(v) for v in ANALYSES.values())
+
+
+def test_main_asks_with_llm_uses_the_live_models(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent import eval_types
+
+    monkeypatch.setattr(
+        eval_types, "live_llm", lambda: QueuedIntake([NO_TEMPLATE_RULE, NO_TEMPLATE_RULE])
+    )
+    path = _write(tmp_path, _item("Q1", question="İhbar süresi kaç hafta?"), _item("Q2"))
+
+    assert main(["--asks", "--llm", "--file", str(path)]) == 0
+
+    assert "giriş modeli" in capsys.readouterr().out

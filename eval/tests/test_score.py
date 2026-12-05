@@ -36,7 +36,7 @@ def _fixture_answer(name: str) -> dict[str, Any]:
 
 def test_cases_are_well_formed() -> None:
     paths = sorted(CASES.glob("*.yaml"))
-    assert len(paths) == 27
+    assert len(paths) == 31
     for path in paths:
         case = score_module.load_case(path)
         assert case["id"] == path.stem
@@ -514,3 +514,149 @@ def test_the_new_cases_of_the_report_carry_their_labels() -> None:
         "IB-006": ("bilgi", "none"),
         "IB-007": ("olay", "some"),
     }
+
+
+# The question-first set (task 154a).
+QUESTION_FIRST = EVAL / "question_first.yaml"
+
+
+def test_the_question_first_set_loads_and_its_case_turns_take_the_case() -> None:
+    cases = score_module.load_question_first(QUESTION_FIRST)
+    by_id = {c["id"]: c for c in cases}
+
+    assert len(cases) == 19
+    assert sum(len(c["turns"]) > 1 for c in cases) == 4
+    ib009 = by_id["IB-009"]["turns"][0]
+    case = score_module.load_case(CASES / "IB-009.yaml")
+    assert ib009["question"] == case["question"]
+    assert ib009["must_cite"] == ["1475 m.14", "5510 Geçici 9"]
+    assert "9000 gün" in ib009["must_not"]
+    assert ib009["headline_contains"] == case["expected"]["headline_contains"]
+    # The turn's own expectations win over its case's.
+    assert (ib009["type"], ib009["asks"]) == ("bilgi", "none")
+    assert ib009["must_not_ask"] == ["fesih_tarihi", "hizmet_suresi", "sevk_tarihi", "ucret"]
+    follow_up = by_id["QF-014"]["turns"][1]
+    assert (follow_up["question"], follow_up["no_fallback"]) == ("Olay tarihi 01.12.2026", True)
+    for c in cases:
+        for t in c["turns"]:
+            assert t["type"] in ("bilgi", "olay") and t["asks"] in ("none", "any"), c["id"]
+
+
+@pytest.mark.parametrize(
+    ("turn", "error"),
+    [
+        ({"question": "q", "case": "IB-009", "type": "bilgi", "asks": "none"}, "one of them"),
+        ({"question": "q", "type": "bilgi"}, "asks is one of"),
+        ({"question": "q", "type": "x", "asks": "none"}, "type is one of"),
+        ({"question": "q", "type": "olay", "asks": "some"}, "asks is one of"),
+        ({"question": "q", "type": "olay", "asks": "any", "must_cite": "5510"}, "list of text"),
+        ({"question": "q", "type": "olay", "asks": "any", "extra": 1}, "unknown keys"),
+        ({"question": " ", "type": "olay", "asks": "any"}, "empty question"),
+    ],
+)
+def test_a_malformed_turn_is_refused(tmp_path: Path, turn: dict[str, Any], error: str) -> None:
+    path = tmp_path / "set.yaml"
+    path.write_text(yaml.safe_dump({"cases": [{"id": "X", "turns": [turn]}]}), "utf-8")
+
+    with pytest.raises(ValueError, match=error):
+        score_module.load_question_first(path, CASES)
+
+
+def _turn(**given: Any) -> dict[str, Any]:
+    base = {
+        "question": "q",
+        "case": None,
+        "type": "bilgi",
+        "asks": "none",
+        "must_not_ask": [],
+        "must_cite": [],
+        "must_not": [],
+        "must_contain": [],
+        "headline_contains": [],
+        "no_fallback": False,
+    }
+    return base | given
+
+
+def _metrics(turn: dict[str, Any], record: dict[str, Any]) -> dict[str, float | None]:
+    return {m.name: m.value for m in score_module.score_turn(turn, record)}
+
+
+def test_a_turn_is_scored_on_its_type_what_it_asked_and_its_answer() -> None:
+    answer = {
+        "headline": "Bir asgari ücret tutarında ceza uygulanır.",
+        "points": [
+            {
+                "text": "Kendiliğinden verilmiş sayılır.",
+                "citations": [{"ref": "2020/8 m.8.2.1", "quote": "9000 gün"}],
+            }
+        ],
+        "source_gap": None,
+    }
+    turn = _turn(
+        type="olay",
+        must_not_ask=["defter_turu", "fiil"],
+        must_cite=["2020/8 m.8.2.1", "5510 m.102"],
+        must_not=["9000 gün"],
+        must_contain=["kendiliğinden|tutanaktan önce", "iki asgari ücret"],
+        headline_contains=["bir asgari ücret|1 asgari ücret"],
+        no_fallback=True,
+    )
+
+    got = _metrics(turn, {"question_type": "olay", "asked": ["fiil"], "answer": answer})
+
+    assert got == {
+        "type": 1.0,
+        "asks": 0.0,
+        "must_not_ask": 0.5,
+        "must_cite": 0.5,
+        # A quote is the source's wording, not the answer's.
+        "must_not": 1.0,
+        "must_contain": 0.5,
+        "headline_contains": 1.0,
+        "no_fallback": 1.0,
+    }
+
+
+def test_a_turn_with_no_answer_or_a_fallback_fails_what_it_expects_of_the_answer() -> None:
+    turn = _turn(asks="any", must_cite=["5510 m.102"], no_fallback=True)
+    fallback = {"headline": "x", "points": [], "source_gap": {"missing_sources": []}}
+
+    none = _metrics(turn, {"question_type": "olay", "asked": ["statu"], "answer": None})
+    fell = _metrics(turn, {"question_type": "bilgi", "asked": [], "answer": fallback})
+
+    assert (none["type"], none["asks"], none["must_cite"], none["no_fallback"]) == (
+        0.0,
+        None,
+        0.0,
+        0.0,
+    )
+    assert (fell["type"], fell["no_fallback"], fell["must_not"]) == (1.0, 0.0, None)
+
+
+def test_the_turn_table_counts_what_the_154_acceptance_counts() -> None:
+    rows = [
+        {
+            "case_id": "A",
+            "turn": 1,
+            "question_type": "bilgi",
+            "asked": ["statu"],
+            "metrics": {"type": 1.0, "asks": 0.0, "must_not_ask": 0.0, "no_fallback": None},
+        },
+        {
+            "case_id": "A",
+            "turn": 2,
+            "question_type": "olay",
+            "asked": [],
+            "metrics": {"type": 0.0, "asks": 1.0, "must_not_ask": None, "no_fallback": 0.0},
+        },
+    ]
+
+    totals = score_module.turn_totals(rows)
+    table = score_module.render_turns(rows)
+
+    assert totals["type_accuracy"] == 0.5
+    assert (totals["asks_none_turns"], totals["asks_none_violations"]) == (2, 1)
+    assert (totals["must_not_ask_violations"], totals["fallbacks"]) == (1, 1)
+    assert "| A | 1 | bilgi | statu |" in table
+    assert "`asks: none` turunda soru sorulan: 1/2" in table

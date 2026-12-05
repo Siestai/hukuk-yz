@@ -1,0 +1,29 @@
+id: IB-010
+# Kaynak: ortak geri bildirimi (WP, 05.12.2026), #154. Beklenen cevap ortağın düzelttiği taslaktan (KB
+# `eval/ibrahim-test-seti-taslak.md`, T3); hukuki beklenti uzman onayına tabidir. IB-004 / IB-005 ile aynı
+# konu, ortağın 05.12 yazılışı.
+question: "İhbar tazminatına hak kazanma koşulları nelerdir?"
+expected:
+  topic: kidem_ihbar
+  question_type: bilgi
+  domain: is_hukuku
+  status: general
+  asks: none
+  headline_contains:
+    - bildir|önel
+  must_cite:
+    - 4857 m.17
+  must_read:
+    - 4857 m.15
+    - 4857 m.17
+    - 4857 m.24
+    - 4857 m.25
+  must_ask: []
+  must_not:
+    # Kanun cümlesinin kopyası yerine hukukçu terimi (haklı / haksız fesih) beklenir.
+    - numaralı bendi dışındaki
+  traps:
+    - Fesih tarihi, fesih nedeni ve çalışma süresi sorulmaz.
+    - Belirsiz süreli sözleşme, haklı neden olmadan (m.24 / m.25 dışında) bildirim süresine uyulmadan ya da bu sürenin ücreti peşin ödenmeden fesih; iki taraf da isteyebilir (4857 m.17).
+    - Bildirim süreleri 2, 4, 6, 8 haftadır; tazminat giydirilmiş ücretle hesaplanır; kıdemden farklı olarak bir yıl şartı yoktur; deneme süresinde fesihte doğmaz (4857 m.15).
+tags: [is-hukuku, ihbar-tazminati, bilgi-sorusu, ibrahim, gorev-154]

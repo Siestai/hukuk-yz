@@ -1,0 +1,34 @@
+id: IB-009
+# Kaynak: ortak geri bildirimi (test hesabı ve WP, 05.12.2026), #154. Soru olduğu gibi. Beklenen cevap
+# ortağın düzelttiği taslaktan (KB `eval/ibrahim-test-seti-taslak.md`, T2); hukuki beklenti uzman onayına
+# tabidir. Genel şart sorusudur: tarih kuralın kapsamıdır (hangi geçiş hükmü), kişinin olayı değildir.
+# Ortağın kuralı (05.12): genel şart sorusunda hiçbir bilgi sorulmaz.
+question: "3.4.2006 da işe başlayan kişi emeklilik nedeniyle kıdem tazminatına hangi şartlarda hak kazanır"
+expected:
+  topic: kidem_ihbar
+  question_type: bilgi
+  # 1475 (kıdem) ve 5510 (emeklilik şartı) birlikte: QT-043 ve SB-042 ile aynı etiket.
+  domain: karma
+  status: general
+  asks: none
+  headline_contains:
+    - yaş dışında|yaş dışındaki|yaş hariç
+  must_cite:
+    # 1475 m.14/1-5: yaş dışındaki emeklilik şartlarını tamamlayıp kendi isteğiyle ayrılan işçi.
+    - 1475 m.14
+    # 5510 Geçici m.9: 8.9.1999 ile 30.4.2008 arasında ilk kez sigortalı olanlar: 7000 gün, ya da 25 yıl
+    # sigortalılık ve 4500 gün (2018/38 K2-B3-2.1.2.1 aynı kuralı aktarır). Canlıda onaylı (okunur).
+    - 5510 Geçici 9
+  must_ask: []
+  must_not:
+    # 30.4.2008 sonrası girenlerin kuralı (5510 m.28): 2006 girişliye uygulanmaz.
+    - 9000 gün
+    - 9.000 gün
+    - 7200 gün
+    - 7.200 gün
+  traps:
+    - Fesih tarihi, çalışma süresi, askerlik ve ücret sorulmaz; koşullar genel kural olarak sayılır.
+    - Belirleyici tarih ilk sigortalılık başlangıcıdır (5510 m.38/1); soruda yazan işe giriş tarihi ilk sigortalılık olarak alınır ve bu varsayım yazılır.
+    - Aynı işverende en az bir tam yıl kıdem aranır (1475 m.14); SGK'dan kıdem tazminatına esas yazı alınıp işverene verilir (usul).
+    - Somut olay verilseydi (giriş tarihi + gün sayısı) eksik gün ve en erken tarih hesaplanırdı; burada verilmemiştir.
+tags: [is-hukuku, kidem-tazminati, emeklilik, bilgi-sorusu, ibrahim, gorev-154]

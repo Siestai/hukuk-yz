@@ -2,6 +2,7 @@
 words; everything else of an `Answer` (read sources, citations, chips, dates, disclaimer) is
 written by code from these."""
 
+from collections.abc import Collection
 from datetime import date
 from typing import Annotated, Any, Literal, Self, get_args
 
@@ -75,24 +76,66 @@ def _row_aspect(value: Any) -> Any:
     return value if value in get_args(RowAspect) else None
 
 
+# The question analysis of the intake (task 154a). `genel`: the question asks the rule (its
+# conditions, amount rule, period, sanction, procedure, a comparison of rules); a date, a status,
+# an entry year or a generic subject in it is the rule's scope. `somut`: it asks the outcome of a
+# case it gives.
+QuestionScope = Literal["genel", "somut"]
+# How a message stands to the thread's previous question: `devam` continues it (corrects it,
+# adds a fact to it, asks it again); `yeni` asks a legal question of its own.
+ThreadRelation = Literal["yeni", "devam"]
+
+
+def _needed_facts(value: Any) -> Any:
+    """The fact keys, each once, in the order given; None stays None (no analysis given)."""
+    if not isinstance(value, list):
+        return value
+    return list(dict.fromkeys(k for k in value if isinstance(k, str) and k))
+
+
 class IntakeOutput(LlmModel):
+    # What the question asks of the rule (task 26d); counts only where the code patterns of
+    # `agent.classify.asked_aspects` find none. Empty: no aspect, no aspect rule.
+    asked_aspects: Annotated[list[AskedAspect], BeforeValidator(_asked_aspects)] = []
+    # The question's scope (task 154a), the model's side of the type: `genel` is `bilgi`,
+    # `somut` is `olay` (`question_type`); it decides only where the code signals of
+    # `agent.classify` do not. Unset, the question is taken as a case, the safe side.
+    scope: QuestionScope = "somut"
+    # The message's relation to the thread's previous question (task 154a); None: not given, or
+    # there is no previous question. Only `yeni` keeps the earlier facts out of this question.
+    relation: ThreadRelation | None = None
     topic: str
     title: str
     event_date: date | None = None
-    # The model's label of the question (task 26b): it decides only where the code signals of
-    # `agent.classify` do not. Unset, the question is taken as a case, the safe side.
-    question_type: QuestionType = "olay"
     # The field of law; it counts only for the general template, which has none of its own.
     domain: LawDomain | None = None
     facts: list[IntakeFact]
+    # The keys of the chosen template's facts that would change the answer to this question and
+    # are given neither in the message nor (for `devam`) in the thread (task 154a). Only these
+    # may be asked; the template's critical facts bound the list. None: the model gave no
+    # analysis (an intake recorded before task 154a), and every critical unknown fact counts.
+    needed_facts: Annotated[list[str] | None, BeforeValidator(_needed_facts)] = None
     # The question rewritten in the language of the statutes and genelges, searched after the
     # question itself (task 26c); none when the question already speaks that language.
     search_queries: Annotated[
         list[str], BeforeValidator(_search_queries), Field(max_length=MAX_SEARCH_QUERIES)
     ] = []
-    # What the question asks of the rule (task 26d); counts only where the code patterns of
-    # `agent.classify.asked_aspects` find none. Empty: no aspect, no aspect rule.
-    asked_aspects: Annotated[list[AskedAspect], BeforeValidator(_asked_aspects)] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_question_type(cls, data: Any) -> Any:
+        """An intake recorded before task 154a labelled the type itself (`question_type`): it
+        is read as the scope it means, so the scope stays the one source of the model's type."""
+        if isinstance(data, dict) and "question_type" in data:
+            data = dict(data)
+            legacy = data.pop("question_type")
+            data.setdefault("scope", "genel" if legacy == "bilgi" else "somut")
+        return data
+
+    @property
+    def question_type(self) -> QuestionType:
+        """The model's type of the question: its scope, named as the graph names types."""
+        return "bilgi" if self.scope == "genel" else "olay"
 
 
 class GuardFact(LlmModel):
@@ -198,6 +241,7 @@ def draft_output_type(
     *,
     question_type: QuestionType = "olay",
     original: DraftOutput | None = None,
+    needed: Collection[str] | None = None,
 ) -> type[DraftOutput]:
     """Request-local key vocabulary and coverage; rewrite may change generated words only.
 
@@ -207,7 +251,8 @@ def draft_output_type(
 
     A `bilgi` question judges no case: its draft is `general`, and no unknown fact must have a
     branch (its branches are what varies with the case, optional). An `olay` draft is `definite`
-    or `conditional`, with a branch for every unknown critical fact.
+    or `conditional`, with a branch for every unknown critical fact (of `needed`, the facts the
+    question analysis says change this answer: `facts.critical_unknown`).
     """
     from agent.facts import critical_unknown
 
@@ -228,7 +273,7 @@ def draft_output_type(
     missing_type = create_model(
         "RequestMissingDraft", __base__=MissingDraft, fact_key=(key_type, None)
     )
-    required = frozenset() if general else frozenset(critical_unknown(topic, facts))
+    required = frozenset() if general else frozenset(critical_unknown(topic, facts, needed))
     frozen = _rewrite_structure(original) if original is not None else None
 
     class RequestDraftOutput(DraftOutput):
@@ -252,7 +297,7 @@ def draft_output_type(
                 __base__=MissingDraft,
                 fact_key=(Annotated[Literal[key], Field(json_schema_extra={"enum": [key]})], ...),
             )
-            for key in critical_unknown(topic, facts)
+            for key in critical_unknown(topic, facts, needed)
         }
         critical_fields: dict[str, Any] = {
             key: (entry, ...) for key, entry in critical_types.items()

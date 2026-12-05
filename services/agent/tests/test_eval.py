@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+import yaml
 from agent_fakes import INTAKE_SB016, FailingKb, Script, draft, row, scripted
 
 from agent.eval import (
@@ -515,3 +516,140 @@ def test_a_case_states_its_branch_fact_so_the_branch_follow_up_opens(case_id: st
 
     assert more is not None
     assert {q.fact_key for q in more.questions} == set(case["expected"]["must_ask"])
+
+
+# Task 154a: a set of conversations (`--set`).
+RULE_TURNS = {
+    "cases": [
+        {
+            "id": "QF-X",
+            "turns": [
+                {
+                    "question": "Çıraklık ve 4 a sigortalılığı açısından hakların farkı nedir",
+                    "type": "bilgi",
+                    "asks": "none",
+                },
+                {
+                    "question": "Olay tarihi 01.09.2026",
+                    "type": "bilgi",
+                    "asks": "none",
+                    "must_not_ask": ["statu", "olay_tarihi"],
+                    "no_fallback": True,
+                },
+            ],
+        }
+    ]
+}
+
+
+def _rule_script() -> Script:
+    from agent_fakes import M18_1, general_draft
+
+    return Script(
+        intake={
+            "topic": "genel",
+            "title": "Çıraklık ve 4/a",
+            "scope": "genel",
+            "facts": [],
+            "needed_facts": [],
+            "search_queries": ["işçinin kıdemi şartı"],
+        },
+        holding={"rows": [row("statute:4857:m18", M18_1, sub="1")]},
+        drafts=[
+            general_draft(headline="Kıdem şartı vardır.", source_id="statute:4857:m18", quote=M18_1)
+        ],
+    )
+
+
+async def test_the_turns_of_a_conversation_run_in_one_thread_and_are_scored(
+    tmp_path: Path,
+) -> None:
+    from agent_fakes import FakeKb
+
+    from agent.eval import run_set
+
+    path = tmp_path / "set.yaml"
+    path.write_text(yaml.safe_dump(RULE_TURNS, allow_unicode=True), "utf-8")
+    score = load_score_module(CASES)
+    model = scripted(_rule_script())
+    llm = EvalLlm(Models(model, model))
+    graph = build_eval_graph(llm, FakeKb())
+    rows: list[dict[str, object]] = []
+
+    not_run = await run_set(
+        graph, llm, Tracing(), score, score.load_question_first(path, CASES), rows
+    )
+
+    assert not_run == []
+    assert [(r["case_id"], r["turn"]) for r in rows] == [("QF-X", 1), ("QF-X", 2)]
+    second = rows[1]
+    assert (second["question_type"], second["asked"], second["error"]) == ("bilgi", [], None)
+    assert second["metrics"] == {
+        "type": 1.0,
+        "asks": 1.0,
+        "must_not_ask": 1.0,
+        "must_cite": None,
+        "must_not": None,
+        "must_contain": None,
+        "headline_contains": None,
+        "no_fallback": 1.0,
+    }
+
+
+async def test_a_clarification_of_a_turn_is_skipped_and_what_it_asked_is_recorded(
+    tmp_path: Path,
+) -> None:
+    from agent.eval import run_set
+
+    path = tmp_path / "set.yaml"
+    turns = {
+        "cases": [
+            {
+                "id": "QF-Y",
+                "turns": [
+                    {
+                        "question": "Belge 30 günde verildi, ceza nedir",
+                        "type": "olay",
+                        "asks": "any",
+                        "must_not_ask": ["fiil"],
+                    }
+                ],
+            }
+        ]
+    }
+    path.write_text(yaml.safe_dump(turns, allow_unicode=True), "utf-8")
+    score = load_score_module(CASES)
+    model = scripted(SB016_SCRIPT)
+    llm = EvalLlm(Models(model, model))
+    graph = build_eval_graph(llm, FixtureKb())
+    rows: list[dict[str, object]] = []
+
+    await run_set(graph, llm, Tracing(), score, score.load_question_first(path, CASES), rows)
+
+    [only_turn] = rows
+    assert "fiil" in only_turn["asked"]  # type: ignore[operator]
+    assert only_turn["answer"] is not None
+    assert only_turn["metrics"]["must_not_ask"] == 0.0  # type: ignore[index]
+
+
+async def test_the_set_cli_writes_the_turn_table(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "set.yaml"
+    path.write_text(yaml.safe_dump(RULE_TURNS, allow_unicode=True), "utf-8")
+    model = scripted(_rule_script())
+    monkeypatch.setattr("agent.eval.Models", lambda fast, strong: Models(model, model))
+    monkeypatch.setattr("agent.eval.Tracing.from_settings", lambda settings: Tracing())
+    results = tmp_path / "results"
+
+    code = await amain(
+        [str(CASES), "--set", str(path), "--kb", "fixtures", "--tag", "qf"]
+        + ["--results", str(results)]
+    )
+
+    [saved_path] = results.glob("*-qf.json")
+    saved = json.loads(saved_path.read_text())
+    assert [t["turn"] for t in saved["turns"]] == [1, 2]
+    assert saved["totals"]["asks_none_violations"] == 0
+    assert code == 0
+    assert "| QF-X | 2 | bilgi | - |" in capsys.readouterr().out

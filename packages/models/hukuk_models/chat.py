@@ -49,8 +49,9 @@ HoldingResult = Literal["met", "not_met", "not_applicable", "unknown"]
 # What a holding row says of the right (task 26d): `kosul` what the right needs to arise, `usul`
 # the acts to use it or start payment, `tutar` the amount, `sure` a period, `yaptirim` a sanction.
 RowAspect = Literal["kosul", "usul", "tutar", "sure", "yaptirim"]
-# What a question asks of the rule: the row aspects, and `dayanak` (which provision).
-AskedAspect = Literal["kosul", "usul", "tutar", "sure", "yaptirim", "dayanak"]
+# What a question asks of the rule: the row aspects, `dayanak` (which provision) and
+# `karsilastirma` (how two rules, statuses or rights differ; task 154a).
+AskedAspect = Literal["kosul", "usul", "tutar", "sure", "yaptirim", "dayanak", "karsilastirma"]
 FeedbackKind = Literal["wrong_source", "wrong_conclusion", "missing", "unclear", "other"]
 # Why a source the topic must read was not read: `unmapped` (the künye names no record),
 # `not_found`, `gap` (no text on file for the date), `not_in_force`, `truncated` (not shown whole).

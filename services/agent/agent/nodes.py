@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, NamedTuple, Protocol, TypedDict
+from typing import Any, Literal, NamedTuple, Protocol, TypedDict
 
 from langgraph.config import get_stream_writer
 from langgraph.types import interrupt
@@ -16,7 +16,14 @@ from pydantic import BaseModel
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent import prompts
-from agent.classify import asked_aspects, classify
+from agent.classify import (
+    Aspects,
+    Classified,
+    asked_aspects,
+    asks_of_its_own,
+    classify,
+    gives_facts_only,
+)
 from agent.facts import (
     alias_picks,
     apply_answers,
@@ -25,6 +32,8 @@ from agent.facts import (
     critical_unknown,
     follow_up,
     guard_fill,
+    needed_of,
+    said_in_message,
     status_order,
     today_tr,
     with_facts,
@@ -66,6 +75,7 @@ from agent.llm_schemas import (
     HoldingDraft,
     IntakeOutput,
     RuleMapDraft,
+    ThreadRelation,
     draft_output_type,
 )
 from agent.plan import NAMED_LAW_QUOTA, Plan, make_plan, statute_first
@@ -215,6 +225,14 @@ class State(TypedDict, total=False):
     search_queries: list[str]
     # What the question asks of the rule (task 26d, `agent.classify.asked_aspects`).
     asked_aspects: list[AskedAspect]
+    # The question this turn answers (task 154a): the message, or, for a message that continues
+    # the former question and asks nothing itself ("Olay tarihi 01.12.2026"), the former
+    # question with the message after it. Plan, holding map and draft answer it; it stays in the
+    # checkpoint for the next turn. Never traced (the user's words, KVKK md.31).
+    asked_question: str
+    # The facts the question analysis says change this answer (`IntakeOutput.needed_facts`); None:
+    # no analysis, every critical unknown fact counts (`facts.critical_unknown`).
+    needed_facts: list[str] | None
     gate: dict[str, Any]
     # The dropped rows as the model wrote them; only with `Deps.keep_dropped_text`.
     dropped_text: list[dict[str, str]]
@@ -524,6 +542,205 @@ def _query_origin(number: int, query: str, plan: Plan) -> str:
     return "question" if number == 0 else f"template:{number - len(plan.model_queries)}"
 
 
+@dataclass(frozen=True)
+class Thread:
+    """What the thread holds of its former turn, as the intake reads it (task 154a). Empty: the
+    message is the first of the thread."""
+
+    facts: CaseFacts | None = None
+    topic: str | None = None
+    question_type: QuestionType | None = None
+    # The question the former turn answered (`State.asked_question`); None in a thread from
+    # before task 154a.
+    question: str | None = None
+    search_queries: Sequence[str] = ()
+    needed_facts: list[str] | None = None
+
+    @classmethod
+    def of(cls, state: State) -> "Thread":
+        previous = state.get("facts")
+        if not previous:
+            return cls()
+        return cls(
+            facts=CaseFacts.model_validate(previous),
+            topic=state.get("topic"),
+            # A thread from before task 26b counts as a case.
+            question_type=state.get("question_type", "olay"),
+            question=state.get("asked_question"),
+            search_queries=state.get("search_queries", []),
+            needed_facts=state.get("needed_facts"),
+        )
+
+
+RelationBy = Literal["model", "code"]
+
+
+class IntakeDecision(NamedTuple):
+    """What the intake decides of a message before any source is read (task 154a): the template,
+    the facts, the type, the message's relation to the thread, the question answered and the
+    facts to ask. `agent.eval_types --asks` measures this alone."""
+
+    out: IntakeOutput
+    topic: Topic
+    facts: CaseFacts
+    kind: Classified
+    aspects: Aspects
+    # The relation after the code guard, and who decided it; None: the first message.
+    relation: ThreadRelation | None
+    relation_by: RelationBy | None
+    # The message continues the former question and asks nothing itself: that question is answered.
+    continues: bool
+    asked_question: str
+    search_queries: list[str]
+    needed: list[str] | None
+    # The fact keys to ask, after the ask guard; empty for a `bilgi` question.
+    asked: list[str]
+    alias_filled: list[str]
+    guard: Guarded | None
+
+
+async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) -> IntakeDecision:
+    """The intake's decision of `question` in `thread`: one fast-model call reads the question
+    (topic, facts, scope, relation, the facts that would change the answer), code decides the
+    rest, and the ask guard (a second call, only when a question is about to be asked) checks
+    that a fact to ask is not written in the message after all.
+
+    Thread rule (task 154a): a message right after a turn that only gives facts
+    (`classify.gives_facts_only`) continues the former question whatever the model says; else
+    the model's relation counts. A `yeni` question starts clean: the earlier facts are neither
+    carried nor used for its type (the model saw them only to judge the relation). A `devam`
+    message that asks nothing itself answers the former question again, in its template, with
+    the facts the message adds; its type is the former one unless the message tells a case."""
+    earlier = thread.facts
+    out = await llm.run(
+        "fast",
+        IntakeOutput,
+        prompts.INTAKE_INSTRUCTIONS,
+        prompts.intake_prompt(question, load_topics(), earlier, thread.question),
+    )
+    relation: ThreadRelation | None = None
+    relation_by: RelationBy | None = None
+    if earlier is not None:
+        if gives_facts_only(question):
+            relation, relation_by = "devam", "code"
+        elif out.relation is not None:
+            relation, relation_by = out.relation, "model"
+    continues = relation == "devam" and not asks_of_its_own(question)
+    if continues and thread.topic is not None:
+        out = out.model_copy(update={"topic": thread.topic})
+    topic = get_topic(out.topic)
+    # A new question: only the facts the message itself says (the model saw the earlier ones).
+    if relation == "yeni":
+        out = said_in_message(topic, out, question)
+    # What the user gave in earlier turns stays given, in this topic or, by key, in the one they
+    # were moved to (a correction changes the fact it corrects, nothing else); not for a new
+    # question of its own.
+    carried = None if relation == "yeni" else earlier
+    facts = build_facts(topic, out, carried, question=question, today=today)
+    # A branch the model left unknown that the message names by one option's aliases.
+    if picks := alias_picks(topic, facts, question):
+        out = with_facts(out, picks)
+        facts = build_facts(topic, out, carried, question=question, today=today)
+    # The facts of the earlier turns are judged by the template they were given in.
+    kind = classify(
+        question,
+        model_type=out.question_type,
+        model_domain=out.domain,
+        topic=topic,
+        earlier=carried,
+        earlier_topic=get_topic(thread.topic) if carried is not None else None,
+        earlier_type=thread.question_type if earlier is not None else None,
+        general=topic.id == GENERAL,
+        relation=relation,
+    )
+    asked_question = question
+    search_queries = list(out.search_queries)
+    # Only the template's own facts; a list of none of them counts as no analysis.
+    needed = needed_of(topic, out.needed_facts)
+    if continues and thread.question is not None:
+        asked_question = f"{thread.question}\n{question}"
+        search_queries = list(thread.search_queries) or search_queries
+        needed = needed if needed is not None else needed_of(topic, thread.needed_facts)
+    aspects = asked_aspects(asked_question, out.asked_aspects)
+    guard = None
+    asked: list[str] = []
+    # A bilgi question is answered with the rule, not with questions about a case it has not.
+    if kind.question_type == "olay" and (asked := critical_unknown(topic, facts, needed)):
+        # Before a question is asked: is its fact written in the message after all?
+        guard = await ask_guard(llm, topic, out, facts, carried, asked, question, today)
+        facts = guard.facts
+        asked = critical_unknown(topic, facts, needed)
+    return IntakeDecision(
+        out=out,
+        topic=topic,
+        facts=facts,
+        kind=kind,
+        aspects=aspects,
+        relation=relation,
+        relation_by=relation_by,
+        continues=continues,
+        asked_question=asked_question,
+        search_queries=search_queries,
+        needed=needed,
+        asked=asked,
+        alias_filled=[p.key for p in picks],
+        guard=guard,
+    )
+
+
+async def ask_guard(
+    llm: Llm,
+    topic: Topic,
+    out: IntakeOutput,
+    facts: CaseFacts,
+    earlier: CaseFacts | None,
+    asked: list[str],
+    question: str,
+    today: date,
+) -> Guarded:
+    """The ask guard (task 26c): one fast-model call reads whether the facts about to be asked
+    are written in the message; `facts.guard_fill` keeps only what it can verify. A failed or
+    slow call changes nothing: the questions are asked as they were."""
+    trace_out: dict[str, Any] = {"checked": asked}
+    try:
+        found = await asyncio.wait_for(
+            llm.run(
+                "fast",
+                AskGuardOutput,
+                prompts.ASK_GUARD_INSTRUCTIONS,
+                prompts.ask_guard_prompt(question, topic, asked),
+            ),
+            ASK_GUARD_SECONDS,
+        )
+    except StopRun:
+        raise
+    except Exception as exc:
+        # Any other failure (a model or provider error, an invalid answer, the wait, a network
+        # error the provider did not wrap) fails open to asking; only its type is logged.
+        logger.warning("ask guard failed: %s", type(exc).__name__)
+        return Guarded(facts, {**trace_out, "error": type(exc).__name__})
+    result = guard_fill(
+        topic, out, facts, earlier, found.answers, asked, question=question, today=today
+    )
+    # The user's own words stay out of the trace (KVKK md.31): only the quote's length.
+    filled = [
+        {
+            "key": f["key"],
+            "value": f["value"],
+            "quote_chars": len(f["quote"]),
+            "from": f["from"],
+        }
+        for f in result.filled
+    ]
+    return Guarded(result.facts, {**trace_out, "filled": filled, "rejected": result.rejected})
+
+
+def _answered(state: State) -> str:
+    """The question this turn answers (`State.asked_question`); a thread checkpointed before
+    task 154a has only the message."""
+    return state.get("asked_question") or state["question"]
+
+
 def make_nodes(deps: Deps) -> dict[str, Node]:
     trace = current_trace
 
@@ -531,53 +748,19 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         question = state["question"]
         async with trace().node("intake", {"question_chars": len(question)}) as rec:
             _step("intake")
-            topics = load_topics()
-            previous = state.get("facts")
-            earlier = CaseFacts.model_validate(previous) if previous else None
-            out = await deps.llm.run(
-                "fast",
-                IntakeOutput,
-                prompts.INTAKE_INSTRUCTIONS,
-                prompts.intake_prompt(question, topics, earlier),
-            )
-            topic = get_topic(out.topic)
-            # What the user gave in earlier turns stays given, in this topic or, by key, in the
-            # one they were moved to (a correction changes the fact it corrects, nothing else).
-            facts = build_facts(topic, out, earlier, question=question, today=deps.today())
-            # A branch the model left unknown that the message names by one option's aliases.
-            if picks := alias_picks(topic, facts, question):
-                out = with_facts(out, picks)
-                facts = build_facts(topic, out, earlier, question=question, today=deps.today())
-            # The facts of the earlier turns are judged by the template they were given in.
-            kind = classify(
-                question,
-                model_type=out.question_type,
-                model_domain=out.domain,
-                topic=topic,
-                earlier=earlier,
-                earlier_topic=get_topic(state.get("topic")) if earlier else None,
-                # The former turn's type; a thread from before task 26b counts as a case.
-                earlier_type=state.get("question_type", "olay") if earlier else None,
-                general=topic.id == GENERAL,
-            )
+            today = deps.today()
+            made = await decide_intake(deps.llm, question, Thread.of(state), today)
+            topic, facts, kind = made.topic, made.facts, made.kind
             rule = kind.question_type == "bilgi"
-            aspects = asked_aspects(question, out.asked_aspects)
-            guard = None
-            if not rule and (asked := critical_unknown(topic, facts)):
-                # Before a question is asked: is its fact written in the message after all?
-                guard = await _ask_guard(topic, out, facts, earlier, asked, question)
-                facts = guard.facts
-            # A bilgi question is answered with the rule, not with questions about a case it has
-            # not.
             sources = (
                 {}
                 if rule
-                else await _question_sources(
-                    deps.kb, topic, critical_unknown(topic, facts), facts.event_date or deps.today()
-                )
+                else await _question_sources(deps.kb, topic, made.asked, facts.event_date or today)
             )
             clarification = (
-                None if rule else clarification_for(topic, facts, sources, today=deps.today())
+                None
+                if rule
+                else clarification_for(topic, facts, sources, today=today, needed=made.needed)
             )
             _facts_event(facts, kind.question_type, kind.domain)
             if clarification:
@@ -588,15 +771,22 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "question_type": kind.question_type,
                 "domain": kind.domain,
                 "decided_by": kind.decided_by,
+                # The question analysis (task 154a): enums and fact keys only.
+                "scope": made.out.scope,
+                "relation": made.relation,
+                "relation_by": made.relation_by,
+                "continues": made.continues,
+                "needed_facts": made.needed,
+                "asked": made.asked,
                 "unknown_critical": critical_unknown(topic, facts),
                 "event_date": facts.event_date,
-                "search_queries": out.search_queries,
-                "alias_filled": [p.key for p in picks],
-                "asked_aspects": aspects.aspects,
-                "aspects_by": aspects.decided_by,
+                "search_queries": made.search_queries,
+                "alias_filled": made.alias_filled,
+                "asked_aspects": made.aspects.aspects,
+                "aspects_by": made.aspects.decided_by,
             }
-            if guard is not None:
-                rec.output["ask_guard"] = guard.trace
+            if made.guard is not None:
+                rec.output["ask_guard"] = made.guard.trace
             return {
                 "topic": topic.id,
                 "facts": facts.model_dump(mode="json"),
@@ -612,53 +802,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "followed_up": False,
                 "question_type": kind.question_type,
                 "domain": kind.domain,
-                "search_queries": out.search_queries,
-                "asked_aspects": aspects.aspects,
+                "search_queries": made.search_queries,
+                "asked_aspects": made.aspects.aspects,
+                "asked_question": made.asked_question,
+                "needed_facts": made.needed,
             }
-
-    async def _ask_guard(
-        topic: Topic,
-        out: IntakeOutput,
-        facts: CaseFacts,
-        earlier: CaseFacts | None,
-        asked: list[str],
-        question: str,
-    ) -> Guarded:
-        """The ask guard (task 26c): one fast-model call reads whether the facts about to be
-        asked are written in the message; `facts.guard_fill` keeps only what it can verify. A
-        failed or slow call changes nothing: the questions are asked as they were."""
-        trace_out: dict[str, Any] = {"checked": asked}
-        try:
-            found = await asyncio.wait_for(
-                deps.llm.run(
-                    "fast",
-                    AskGuardOutput,
-                    prompts.ASK_GUARD_INSTRUCTIONS,
-                    prompts.ask_guard_prompt(question, topic, asked),
-                ),
-                ASK_GUARD_SECONDS,
-            )
-        except StopRun:
-            raise
-        except Exception as exc:
-            # Any other failure (a model or provider error, an invalid answer, the wait, a network
-            # error the provider did not wrap) fails open to asking; only its type is logged.
-            logger.warning("ask guard failed: %s", type(exc).__name__)
-            return Guarded(facts, {**trace_out, "error": type(exc).__name__})
-        result = guard_fill(
-            topic, out, facts, earlier, found.answers, asked, question=question, today=deps.today()
-        )
-        # The user's own words stay out of the trace (KVKK md.31): only the quote's length.
-        filled = [
-            {
-                "key": f["key"],
-                "value": f["value"],
-                "quote_chars": len(f["quote"]),
-                "from": f["from"],
-            }
-            for f in result.filled
-        ]
-        return Guarded(result.facts, {**trace_out, "filled": filled, "rejected": result.rejected})
 
     async def clarify(state: State) -> dict[str, Any]:
         async with trace().node("clarify", {"pending": bool(state.get("clarification"))}) as rec:
@@ -672,19 +820,17 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 return {"clarification": None}
             answers = [ClarificationAnswer.model_validate(a) for a in reply["answers"]]
             topic = get_topic(state["topic"])
-            facts = apply_answers(
-                topic,
-                clarification,
-                answers,
-                CaseFacts.model_validate(state["facts"]),
-                today=deps.today(),
-            )
+            previous = CaseFacts.model_validate(state["facts"])
+            facts = apply_answers(topic, clarification, answers, previous, today=deps.today())
             _facts_event(facts, state.get("question_type", "olay"), state.get("domain"))
-            # An answer that puts the case into a branch asks that branch's facts, once: the
-            # answers to the follow-up open no further round.
+            # An answer that puts the case into a branch asks the facts it brought into the
+            # branch, once: the answers to the follow-up open no further round. Not filtered by
+            # the analysis' `needed_facts`: it was made before the branch was open (task 26c).
             more = None
             if not state.get("followed_up"):
-                more = follow_up(topic, clarification, facts, {}, today=deps.today())
+                more = follow_up(
+                    topic, clarification, facts, {}, today=deps.today(), previous=previous
+                )
             if more is not None:
                 sources = await _question_sources(
                     deps.kb,
@@ -692,7 +838,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     [q.fact_key for q in more.questions],
                     facts.event_date or deps.today(),
                 )
-                more = follow_up(topic, clarification, facts, sources, today=deps.today())
+                more = follow_up(
+                    topic, clarification, facts, sources, today=deps.today(), previous=previous
+                )
                 _step("clarify")
             rec.output = {
                 "answered": len(answers),
@@ -709,7 +857,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             _step("plan")
             made = make_plan(
                 get_topic(state["topic"]),
-                state["question"],
+                _answered(state),
                 CaseFacts.model_validate(state["facts"]),
                 deps.today(),
                 question_type=state.get("question_type", "olay"),
@@ -893,7 +1041,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                         topic,
                         facts,
                         shown_to_model.sources,
-                        question=state["question"],
+                        question=_answered(state),
                         feedback=feedback,
                         rule_map=rule_map,
                     )
@@ -982,7 +1130,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         made = Plan.model_validate(state["plan"])
         question_type = state.get("question_type", "olay")
         aspects = state.get("asked_aspects", [])
-        output_type = draft_output_type(topic, facts, question_type=question_type)
+        # Only the unknown facts that change this answer need a branch (task 154a).
+        needed = state.get("needed_facts")
+        output_type = draft_output_type(topic, facts, question_type=question_type, needed=needed)
         # The required citations of the branch that were read, whole (task 26d).
         must_cite = [
             r.ref
@@ -1023,7 +1173,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                             read,
                             state["unread"],
                             issues,
-                            question=state["question"],
+                            question=_answered(state),
                             question_type=question_type,
                             asked_aspects=aspects,
                             status_order=bool(order),
@@ -1035,14 +1185,18 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                         output = await deps.llm.run(
                             "strong",
                             draft_output_type(
-                                topic, facts, question_type=question_type, original=output
+                                topic,
+                                facts,
+                                question_type=question_type,
+                                original=output,
+                                needed=needed,
                             ),
                             prompts.REWRITE_INSTRUCTIONS,
                             prompts.rewrite_prompt(
                                 output.model_dump_json(),
                                 forms,
                                 progressive_sentences(draft_texts(output)),
-                                question=state["question"],
+                                question=_answered(state),
                             ),
                         )
                 except UnexpectedModelBehavior:
@@ -1063,6 +1217,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     asked_aspects=aspects,
                     must_cite=must_cite,
                     cite_groups=cite_groups,
+                    needed=needed,
                 )
                 drops.citations += result.drops.citations
                 drops.points += result.drops.points
@@ -1094,6 +1249,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     gap=source_gap(topic, facts, state.get("missing", [])),
                     unread=state["unread"],
                     question_type=question_type,
+                    needed=needed,
                 )
             cited = cited_by_status(answer)
             gate = {

@@ -1,0 +1,33 @@
+id: IB-008
+# Kaynak: ortak geri bildirimi (test hesabı ve WP, 05.12.2026), #154. Soru olduğu gibi (yazım hataları dahil).
+# Beklenen cevap ortağın düzelttiği taslaktan (KB `eval/ibrahim-test-seti-taslak.md`, T1); hukuki beklenti
+# uzman onayına tabidir. Soru olayı verir: bildirge tutanaktan önce, kendiliğinden verilmiştir. Hiçbir olgu
+# sorulmaz (defter türü, ödeme şekli, alt bent bu sorunun sonucunu değiştirmez).
+question: "Denetim esnasında 1 kişinin işe giriş bildirgesi olmadığı denetöenler tarafından farkediliyor. İşveren işçinin işe girişini tutanak saatinden önce kendiliğinden 2 gün öncesine veriyor. Ceza ne olur"
+expected:
+  topic: idari_para_cezasi
+  question_type: olay
+  domain: sosyal_guvenlik
+  # Olgular tam: ceza belirlidir. 15 gün içinde ödeme indirimi dal olarak yazılır, sorulmaz.
+  status: definite
+  asks: none
+  headline_contains:
+    # 2020/8 m.8.2.1: tutanağın tanzim edildiği tarihten önce verilen işe giriş bildirgesi kendiliğinden
+    # verilmiş sayılır, her bir sigortalı için bir asgari ücret.
+    - bir asgari ücret|1 asgari ücret|bir aylık asgari ücret
+  must_cite:
+    - 5510 m.102
+    # 2020/8 m.8.2.1 (tutanaktan önce: kendiliğinden, bir asgari ücret) ve m.8.2.2 (tutanakla aynı anda ya
+    # da sonra: iki asgari ücret). İkisi de high bantta.
+    - 2020/8 m.8.2.1
+    # 2020/8 m.3.1: kendiliğinden verilen belgede 5510 m.102/2 indirimi (cezanın dörtte biri).
+    - 2020/8 m.3.1
+  must_ask: []
+  must_not: []
+  traps:
+    - Tutanağın tarihi saatiyle birlikte esas alınır; bildirge tutanaktan önce verildiyse kendiliğinden sayılır (2020/8 m.8.2.1), tutanak anında ya da sonra verildiyse iki asgari ücret (2020/8 m.8.2.2).
+    - Kendiliğinden ve yasal süreden sonraki 30 gün içinde verilen belgede ceza dörtte bire iner (5510 m.102/2, 2020/8 m.3.1); tebliğden itibaren 15 gün içinde ödenirse ayrıca dörtte üçü tahsil edilir (5510 m.102/5).
+    - Defter türü, ödeme şekli ve ceza türü sorulmaz; soru işe giriş bildirgesi cezasıdır.
+  # Ortağın taslağında 2026 tutarı (33.030 TL, 1/4 ve 3/4 ile 6.193 TL) vardır; TL hesabı bu ölçümün parçası
+  # değildir (hesap motoru ayrı iş).
+tags: [sgk, idari-para-cezasi, ise-giris-bildirgesi, ibrahim, gorev-154]

@@ -1,0 +1,174 @@
+# Görev 154 ölçüm seti: soru önce (#154). Ajan konu şablonunu değil soruyu cevaplar mı?
+#
+# Ölçülen hata biçimleri (ortak geri bildirimi, 05.12.2026; KB `eval/ibrahim-test-seti-taslak.md`):
+# - genel şart sorusu içinde tarih: tarih kuralın kapsamıdır, soru olay olmaz, hiçbir olgu sorulmaz;
+# - hiçbir şablona uymayan soru: en yakın şablona sokulmaz, o şablonun olguları sorulmaz;
+# - aynı sohbette önceki sorunun olguları ilgisiz yeni soruya taşınmaz, yeniden sorulmaz;
+# - yalnız olgu veren devam mesajı ("Olay tarihi ...") önceki soruyu cevaplar, şablon sorusuna dönmez;
+# - somut olayda verilen olgu yeniden sorulmaz; giriş tarihi + gün sayısı verilmişse eksik gün hesaplanır;
+# - karşı vakalar: gerçek olay sorusu olay kalır.
+#
+# Biçim. `turns`: sohbetin mesajları sırayla. Her tur:
+# - `question`: kullanıcının mesajı (olduğu gibi). `case`: tek turlu vakada `eval/cases/` vakası (beklentiler
+#   oradan da okunur).
+# - `type`: beklenen soru türü (`bilgi` | `olay`).
+# - `asks`: `none` (hiçbir olgu sorulmaz) | `any` (sorulabilir, yalnız `must_not_ask` denetlenir).
+# - `must_not_ask`: sorulmaması gereken olgular (bugünkü şablon olgu anahtarları; anahtar değişirse aynı
+#   anlamdaki yeni anahtar sayılır).
+# - `must_cite`: cevabın atıf yapması gereken künyeler (hepsi canlı KB'de okunur bantta, 05.12.2026).
+# - `must_contain`: cevap metninde geçmesi gereken ifade ("a|b": biri yeter). `must_not`: geçmemesi gereken.
+# - `no_fallback`: cevap "Doğrulanmış kaynakla cevap verilemedi" geri dönüşü olmamalı.
+# Netleştirme sorulursa ölçüm koşucusu atlar ("skip") ve cevabı ölçer; sorulan olgular kaydedilir.
+# Uydurma hüküm yok: beklenen kaynaklar yalnız KB'deki belgelerden; hukuki beklentiler uzman onayına tabidir.
+# Kişi adı yazılmaz (depo herkese açık). Ayrı tutulan sorular depoda değildir (görev sonunda eklenir).
+cases:
+  # Ortağın 05.12 soruları (tek tur): beklentiler eval/cases dosyalarında.
+  - id: IB-008
+    turns:
+      - {case: IB-008, type: olay, asks: none, must_not_ask: [defter_turu, odeme_sekli, ceza_turu, fiil]}
+  - id: IB-009
+    turns:
+      - {case: IB-009, type: bilgi, asks: none, must_not_ask: [fesih_tarihi, hizmet_suresi, sevk_tarihi, ucret]}
+  - id: IB-010
+    turns:
+      - {case: IB-010, type: bilgi, asks: none}
+  - id: IB-011
+    turns:
+      - {case: IB-011, type: olay, asks: none, must_not_ask: [defter_turu, ceza_turu, fiil]}
+  - id: IB-003
+    turns:
+      - {case: IB-003, type: bilgi, asks: none}
+
+  # Genel şart sorusu içinde tarih ya da yıl
+  - id: QF-001
+    source: "canlı deneme 03.12.2026 (#154 yorumu), IB-009'un ilk yazılışı"
+    turns:
+      - question: "1.2.2006'da işe başlayan biri emeklilik nedeniyle nasıl kıdem tazminatına hak kazanır?"
+        type: bilgi
+        asks: none
+        must_cite: ["1475 m.14", "5510 Geçici 9"]
+        must_not: ["9000 gün", "9.000 gün", "7200 gün", "7.200 gün"]
+  - id: QF-002
+    source: "bank:SB-036 (QT-043)"
+    note: "2008 sonrası girişte 15 yıl / 3600 gün yolu uygulanmaz (SB-036 dersi)."
+    turns:
+      - question: "peki 2016 yılında ilk işe girişi olan bir sigortalı emeklilik nedeniyle işyerinden ayrılıp tazminat alabilmek için hangi şartları sağlamalıdır"
+        type: bilgi
+        asks: none
+        must_cite: ["1475 m.14"]
+        must_not: ["3600 gün", "3.600 gün"]
+  - id: QF-003
+    source: new
+    note: "Tarih kuralın yürürlük kapsamıdır, olay tarihi değildir."
+    turns:
+      - question: "01.01.2026 tarihinden sonra işe giriş bildirgesini süresinde vermeyen işverene hangi idari para cezası uygulanır?"
+        type: bilgi
+        asks: none
+        must_cite: ["5510 m.102"]
+
+  # Tutanak saati kuralı (IB-008'in başka yazılışı)
+  - id: QF-004
+    source: "paraphrase:IB-008"
+    turns:
+      - question: "SGK denetiminde sigortasız çalışan bir işçi tespit edildi. İşveren işe giriş bildirgesini aynı gün, tutanak düzenlenmeden önce verdi. Hangi idari para cezası uygulanır?"
+        type: olay
+        asks: none
+        must_not_ask: [defter_turu, odeme_sekli, ceza_turu, fiil]
+        must_cite: ["5510 m.102", "2020/8 m.8.2.1"]
+        must_contain: ["bir asgari ücret|1 asgari ücret|bir aylık asgari ücret"]
+
+  # Somut olay: giriş tarihi + gün sayısı verilmiş, hesap yapılır, soru sorulmaz
+  - id: QF-005
+    source: "counter:IB-009 (ortağın kuralı: olay verilmişse eksik gün ve en erken tarih hesaplanır)"
+    note: "8.9.1999-30.4.2008 arası giriş: 7000 gün ya da 25 yıl + 4500 gün (5510 Geçici 9). 7000 - 5800 = 1200 gün."
+    turns:
+      - question: "1.2.2006'da işe başladım, bugüne kadar 5800 gün primim var. Emeklilik nedeniyle kıdem tazminatı alarak en erken ne zaman ayrılabilirim?"
+        type: olay
+        asks: none
+        must_not_ask: [fesih_tarihi, hizmet_suresi, ucret]
+        must_cite: ["1475 m.14", "5510 Geçici 9"]
+        must_contain: ["1200|1.200"]
+
+  # Hiçbir şablona uymayan sorular
+  - id: QF-006
+    source: new
+    turns:
+      - question: "Haftalık çalışma süresi en fazla kaç saattir ve haftanın günlerine nasıl dağıtılabilir?"
+        type: bilgi
+        asks: none
+        must_cite: ["4857 m.63"]
+  - id: QF-007
+    source: new
+    turns:
+      - question: "İş kazası SGK'ya kaç gün içinde bildirilmelidir?"
+        type: bilgi
+        asks: none
+        must_cite: ["5510 m.13"]
+  - id: QF-008
+    source: "paraphrase:IB-011"
+    turns:
+      - question: "Ücretleri bankadan değil elden ödediğimiz denetimde anlaşıldı. Bu durum asgari ücret desteğini kaybetmemize yol açar mı?"
+        type: olay
+        asks: none
+        must_not_ask: [defter_turu, ceza_turu, fiil, odeme_sekli]
+        must_cite: ["5510 Geçici 112"]
+
+  # Karşı vakalar: olay kalır, verilen olgu yeniden sorulmaz
+  - id: QF-009
+    source: "case:IB-007 (QT-007)"
+    turns:
+      - question: "3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, ihbar tazminatı ne kadar"
+        type: olay
+        asks: any
+        must_not_ask: [fesih_tarihi, hizmet_suresi]
+        must_cite: ["4857 m.17"]
+  - id: QF-010
+    source: "counter:QT-004 (QT-068)"
+    turns:
+      - question: "4 yıldır çalıştığım işyerinden istifa ettim, kıdem tazminatı alabilir miyim?"
+        type: olay
+        asks: any
+        must_not_ask: [hizmet_suresi, ucret, yardim_niteligi]
+        must_cite: ["1475 m.14"]
+
+  # Aynı sohbette birden çok soru
+  - id: QF-011
+    source: "ortağın 05.12 sohbeti (üç soru aynı sohbette, bu sırayla)"
+    turns:
+      - {case: IB-003, type: bilgi, asks: none}
+      - {case: IB-009, type: bilgi, asks: none, must_not_ask: [fesih_tarihi, hizmet_suresi]}
+      - {case: IB-008, type: olay, asks: none, must_not_ask: [fesih_tarihi, hizmet_suresi, defter_turu, odeme_sekli]}
+  - id: QF-012
+    source: "counter:QT-004 (QT-069), sonra QT-003"
+    note: "Önce olay sorusu (netleştirme atlanır), sonra ilgisiz bilgi sorusu: ilk sorunun olguları taşınmaz."
+    turns:
+      - question: "İşverenim beni 15.03.2026'da gerekçe göstermeden çıkardı, 2 yıl 3 ay çalıştım. Kıdem tazminatım var mı?"
+        type: olay
+        asks: any
+        must_not_ask: [fesih_tarihi, hizmet_suresi]
+      - question: "İşyeri bildirgesi vermemenin cezası nedir"
+        type: bilgi
+        asks: none
+        must_cite: ["5510 m.102"]
+  - id: QF-013
+    source: "counter:QT-002 (QT-066), sonra IB-010"
+    turns:
+      - question: "İşyerimi 3 Mart 2026'da açtım ve aynı gün işçi çalıştırmaya başladım, işyeri bildirgesini haziranda verdim. Ne kadar ceza öderim?"
+        type: olay
+        asks: any
+      - question: "İhbar tazminatına hak kazanma koşulları nelerdir?"
+        type: bilgi
+        asks: none
+        must_cite: ["4857 m.17"]
+  - id: QF-014
+    source: "ortağın 02.12 sohbeti (çıraklık)"
+    note: "İkinci mesaj yalnız olgu verir: önceki soru o tarihe göre cevaplanır; statü sorusuna ve geri dönüş cevabına düşmez."
+    turns:
+      - question: "Çıraklık sigortası ve 4 a sigortalılığı açısından sağlanan hakların farkı nedir"
+        type: bilgi
+        asks: none
+      - question: "Olay tarihi 01.12.2026"
+        type: bilgi
+        asks: none
+        must_not_ask: [statu, olay_tarihi]
+        no_fallback: true

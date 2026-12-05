@@ -1,4 +1,5 @@
-"""The eval runner: `python -m agent.eval eval/cases`.
+"""The eval runner: `python -m agent.eval eval/cases`, or `python -m agent.eval --set
+eval/question_first.yaml` for a set of conversations (task 154a).
 
 Runs the agent on every case of the eval set (`eval/cases/*.yaml`), answers its clarification
 questions with the facts the case gives (a question the case has no fact for is answered
@@ -10,6 +11,12 @@ Budget: `--estimate` prints the expected cost and calls no model; `--budget-usd`
 checked after every model call and before every case. Real models and a real or fixture knowledge
 base are chosen on the command line; the CI smoke test runs the same code with fake models. The
 exit code is 1 when the run is below the thresholds.
+
+With `--set`, every case of the set is one conversation: its turns are sent in order in one
+thread, a clarification is skipped (the answer then covers what it asked as branches) and each
+turn is scored by `eval/score.py` `score_turn` (the type, what was asked, the answer). The turns
+go to `eval/results/<date>-<tag>.json` and their table (`render_turns`) next to it as `.md`; the
+exit code is 1 when a turn got no answer or the budget stopped a case.
 """
 
 import argparse
@@ -574,6 +581,90 @@ def _scored(
     )
 
 
+async def run_turns(
+    graph: Graph, llm: EvalLlm, tracing: Tracing, score: ModuleType, case: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The turns of one conversation of the question-first set, each scored. A clarification is
+    skipped; the fact keys it asked are the turn's `asked`. An exception of a turn is its error
+    and ends the conversation (its later turns would run in a broken thread)."""
+    thread_id = f"eval-{case['id']}-{uuid.uuid4().hex[:8]}"
+    rows: list[dict[str, Any]] = []
+    for number, turn in enumerate(case["turns"], start=1):
+        llm.intake = None
+        asked: list[str] = []
+        answer: Answer | None = None
+        error: str | None = None
+        state: dict[str, Any] = {}
+        with tracing.run(thread_id) as trace:
+            try:
+                request = RunRequest(thread_id=thread_id, text=turn["question"])
+                for _ in range(MAX_TURNS):
+                    pending = False
+                    async for event in turn_events(graph, request, trace):
+                        if isinstance(event, ClarificationEvent):
+                            pending = True
+                            asked += [q.fact_key for q in event.clarification.questions]
+                        elif isinstance(event, AnswerEvent):
+                            answer = event.answer
+                        elif isinstance(event, ErrorEvent):
+                            error = str(event.params.get("reason", event.code))
+                    if not pending:
+                        break
+                    request = RunRequest(thread_id=thread_id, skip=True)
+                if llm.budget is not None and llm.budget.exceeded:
+                    error = "budget_exceeded"
+                state = (await graph.aget_state({"configurable": {"thread_id": thread_id}})).values
+            except Exception as exc:
+                budget_out = llm.budget is not None and llm.budget.exceeded
+                error = "budget_exceeded" if budget_out else f"eval_error: {type(exc).__name__}"
+        raw = answer.model_dump(mode="json") if answer else None
+        record = {"question_type": state.get("question_type"), "asked": asked, "answer": raw}
+        rows.append(
+            {
+                "case_id": case["id"],
+                "turn": number,
+                "trace_id": trace.trace_id,
+                "question_type": record["question_type"],
+                "topic": state.get("topic"),
+                "asked": asked,
+                "intake": llm.intake,
+                "answer": raw,
+                "metrics": {m.name: m.value for m in score.score_turn(turn, record)},
+                "fallback": (state.get("gate") or {}).get("fallback", False),
+                "error": error,
+                "cost": trace.cost,
+                "seconds": trace.seconds,
+            }
+        )
+        if error is not None:
+            break
+    return rows
+
+
+async def run_set(
+    graph: Graph,
+    llm: EvalLlm,
+    tracing: Tracing,
+    score: ModuleType,
+    cases: Sequence[dict[str, Any]],
+    rows: list[dict[str, Any]],
+    *,
+    after_case: Callable[[list[dict[str, Any]], list[str]], object] | None = None,
+) -> list[str]:
+    """The conversations of the set in order, their turns into `rows`; with a budget a case
+    starts only when the estimate of its turns fits. Returns the ids the budget stopped."""
+    for i, case in enumerate(cases):
+        budget = llm.budget
+        if budget is not None and (
+            budget.exceeded or budget.spent + budget.per_case * len(case["turns"]) > budget.cap
+        ):
+            return [c["id"] for c in cases[i:]]
+        rows += await run_turns(graph, llm, tracing, score, case)
+        if after_case is not None:
+            after_case(rows, [])
+    return []
+
+
 def build_eval_graph(llm: Llm, kb: KbClient) -> Graph:
     return build_graph(Deps(llm=llm, kb=kb, keep_dropped_text=True), InMemorySaver())
 
@@ -617,7 +708,18 @@ async def amain(argv: Sequence[str]) -> int:
         epilog="exit: 0 PASS with every case answered; 1 FAIL, an unanswered case or a case the "
         "budget stopped; 2 a budget with a model genai-prices has no price for",
     )
-    parser.add_argument("cases", type=Path, help="the folder of the cases, eval/cases")
+    parser.add_argument(
+        "cases",
+        type=Path,
+        nargs="?",
+        help="the folder of the cases, eval/cases (with --set: `cases` next to the set)",
+    )
+    parser.add_argument(
+        "--set",
+        type=Path,
+        help="a set of conversations (eval/question_first.yaml, task 154a): each case's turns "
+        "in one thread, a clarification skipped, each turn scored",
+    )
     parser.add_argument("--case", action="append", default=[], help="only this case id (repeat)")
     parser.add_argument(
         "--kb",
@@ -638,15 +740,30 @@ async def amain(argv: Sequence[str]) -> int:
     )
     parser.add_argument("--budget-usd", type=float, help="hard cap of the run's model spend")
     args = parser.parse_args(argv)
+    if args.cases is None and args.set is None:
+        parser.error("the folder of the cases or --set is needed")
+    cases_dir: Path = args.cases or args.set.resolve().parent / "cases"
 
     settings = LlmSettings()
     names = Models(settings.agent_model_fast, settings.agent_model_strong)
-    results_dir = args.results or args.cases.resolve().parent / "results"
-    cases = load_cases(args.cases, args.case)
+    results_dir = args.results or cases_dir.resolve().parent / "results"
+    score = load_score_module(cases_dir)
+    conversations: list[dict[str, Any]] = []
+    if args.set is not None:
+        conversations = [
+            c
+            for c in score.load_question_first(args.set, cases_dir)
+            if not args.case or c["id"] in args.case
+        ]
+        # One turn costs about what one case does (the intake, the map, the draft).
+        cases = [t for c in conversations for t in c["turns"]]
+    else:
+        cases = load_cases(cases_dir, args.case)
     made = estimate(results_dir, names)
     per_case = "?" if made.per_case is None else f"${made.per_case:.3f}"
     total = "?" if made.per_case is None else f"${made.per_case * len(cases):.2f}"
-    print(f"tahmin: {len(cases)} vaka × {per_case} = {total} ({made.source})")
+    unit = "tur" if args.set is not None else "vaka"
+    print(f"tahmin: {len(cases)} {unit} × {per_case} = {total} ({made.source})")
     print(f"önceki sonuç dosyalarının harcaması: ${made.earlier_spent:.2f}")
     if args.estimate:
         return 0
@@ -658,7 +775,6 @@ async def amain(argv: Sequence[str]) -> int:
         assert made.per_case is not None  # the models are priced
         budget = Budget(cap=args.budget_usd, per_case=made.per_case)
 
-    score = load_score_module(args.cases)
     base = results_dir / f"{date.today().isoformat()}-{args.tag}"
 
     def save(run: EvalRun) -> tuple[bool, str]:
@@ -705,6 +821,10 @@ async def amain(argv: Sequence[str]) -> int:
         )
     llm = EvalLlm(Models(settings.agent_model_fast, settings.agent_model_strong), budget)
     graph = build_eval_graph(llm, kb)
+    if args.set is not None:
+        return await _amain_set(
+            args, graph, llm, tracing, kb, score, conversations, made, base, _model_names(names)
+        )
     run = EvalRun()
     try:
         await run_eval(graph, llm, tracing, args.cases, args.case, run=run, after_case=save)
@@ -720,6 +840,59 @@ async def amain(argv: Sequence[str]) -> int:
     print(f"harcanan: ${spent:.4f}{cap}; önceki sonuç dosyaları: ${made.earlier_spent:.2f}")
     answered = all(r.answer is not None for r in run.results)
     return 0 if passed and answered and not run.not_run else 1
+
+
+async def _amain_set(
+    args: argparse.Namespace,
+    graph: Graph,
+    llm: EvalLlm,
+    tracing: Tracing,
+    kb: KbClient,
+    score: ModuleType,
+    conversations: list[dict[str, Any]],
+    made: Estimate,
+    base: Path,
+    models: dict[str, str],
+) -> int:
+    """`--set`: the conversations, the turn table and its totals."""
+    rows: list[dict[str, Any]] = []
+    not_run: list[str] = []
+
+    def save(done: list[dict[str, Any]], stopped: list[str]) -> str:
+        table: str = score.render_turns(done)
+        result = {
+            "tag": args.tag,
+            "date": date.today().isoformat(),
+            "set": str(args.set),
+            "models": models,
+            "kb": args.kb,
+            "estimate": {"per_turn_usd": made.per_case, "source": made.source},
+            "budget_usd": args.budget_usd,
+            "spent_usd": sum(r["cost"] or 0.0 for r in done),
+            "earlier_spent_usd": made.earlier_spent,
+            "totals": score.turn_totals(done),
+            "not_run": stopped,
+            "turns": done,
+        }
+        _write(
+            base.with_suffix(".json"),
+            json.dumps(result, ensure_ascii=False, indent=1, default=str),
+        )
+        _write(base.with_suffix(".md"), f"# Eval {args.tag} ({result['date']})\n\n{table}\n")
+        return table
+
+    try:
+        not_run = await run_set(graph, llm, tracing, score, conversations, rows, after_case=save)
+    finally:
+        if isinstance(kb, HttpKbClient):
+            await kb.aclose()
+        tracing.shutdown()
+        table = save(rows, not_run)
+    print(table)
+    spent = sum(r["cost"] or 0.0 for r in rows)
+    print(f"harcanan: ${spent:.4f}; önceki sonuç dosyaları: ${made.earlier_spent:.2f}")
+    answered = all(r["answer"] is not None for r in rows)
+    return 0 if answered and not not_run else 1
 
 
 def main() -> None:

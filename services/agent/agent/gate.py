@@ -20,7 +20,7 @@ names it (`uncited_required`).
 """
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -345,10 +345,16 @@ def _cite(
     return cited
 
 
-def _chips(topic: Topic, facts: CaseFacts, question_type: QuestionType) -> list[FactChip]:
-    """The facts the answer rests on: those given, and the critical ones still missing. A `bilgi`
-    question judges no case: only what the user gave (the scope) is shown."""
-    critical = set(critical_unknown(topic, facts)) if question_type == "olay" else set()
+def _chips(
+    topic: Topic,
+    facts: CaseFacts,
+    question_type: QuestionType,
+    needed: Collection[str] | None = None,
+) -> list[FactChip]:
+    """The facts the answer rests on: those given, and the critical ones still missing (of
+    `needed`, those that change this answer: `facts.critical_unknown`). A `bilgi` question judges
+    no case: only what the user gave (the scope) is shown."""
+    critical = set(critical_unknown(topic, facts, needed)) if question_type == "olay" else set()
     return [
         FactChip(fact_key=f.key, label=f.label, status=f.status)
         for f in facts.facts
@@ -395,6 +401,7 @@ def check_draft(
     asked_aspects: Sequence[str] = (),
     must_cite: Sequence[str] = (),
     cite_groups: Mapping[str, str] | None = None,
+    needed: Collection[str] | None = None,
 ) -> GateResult:
     """The answer of `draft`, or why there is none. `final`: the draft is the last one, made after
     the gate asked for a correction. Its points and branches with a sentence in the "-iyor" form
@@ -410,7 +417,9 @@ def check_draft(
 
     `asked_aspects`: what the question asks (task 26d), for the condition/procedure rule;
     `must_cite`: the künyes the answer must cite (read, in their branch); `cite_groups`: those of
-    them one of a group is enough of (künye to group, task 26e)."""
+    them one of a group is enough of (künye to group, task 26e); `needed`: the facts the question
+    analysis says change this answer (task 154a), the only unknown critical facts that need a
+    branch (None: all of them)."""
     general = question_type == "bilgi"
     sources = {s.source_id: s for s in read}
     drops = GateDrops()
@@ -553,7 +562,7 @@ def check_draft(
                 "kendisini söyler, olaya göre değişen haller missing_info içinde kalır",
             )
     elif draft.status == "definite":
-        if missing := critical_unknown(topic, facts):
+        if missing := critical_unknown(topic, facts, needed):
             reject(
                 "critical_unknown",
                 f"kritik olgu bilinmezken kesin cevap verilemez: {', '.join(missing)}",
@@ -577,7 +586,9 @@ def check_draft(
                 "koşullu cevap neye bağlı olduğunu (missing_info) söylemelidir",
             )
         represented = {m.fact_key for m in missing_info}
-        uncovered = [key for key in critical_unknown(topic, facts) if key not in represented]
+        uncovered = [
+            key for key in critical_unknown(topic, facts, needed) if key not in represented
+        ]
         if uncovered:
             reject(
                 "uncovered_critical_facts",
@@ -607,7 +618,7 @@ def check_draft(
             question_type=question_type,
             status_note=_status_note(draft.status, date_assumed, unread),
             headline=draft.headline,
-            fact_chips=_chips(topic, facts, question_type),
+            fact_chips=_chips(topic, facts, question_type, needed),
             points=points,
             short_point_count=min(3, len(points)),
             missing_info=missing_info,
@@ -646,6 +657,7 @@ def not_answered(
     gap: SourceGap,
     unread: Sequence[str] = (),
     question_type: QuestionType = "olay",
+    needed: Collection[str] | None = None,
 ) -> Answer:
     """The "kaynak yetersiz" answer (md. 25), given when no draft could pass the gate: it says so,
     shows the holding map rows that were verified, if any, and what was missing (`gap`). For a
@@ -678,7 +690,7 @@ def not_answered(
         question_type=question_type,
         status_note=note,
         headline=NOT_ANSWERED,
-        fact_chips=_chips(topic, facts, question_type),
+        fact_chips=_chips(topic, facts, question_type, needed),
         points=[
             AnswerPoint(
                 text=f"{missing} {shown_rows}",

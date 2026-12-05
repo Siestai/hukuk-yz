@@ -6,7 +6,7 @@ its question completes.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, date, datetime
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
@@ -344,17 +344,73 @@ def status_order(topic: Topic, facts: CaseFacts) -> list[str]:
     return reasons
 
 
-def critical_unknown(topic: Topic, facts: CaseFacts) -> list[str]:
-    """The keys of the critical facts that are still unknown, in the branch the facts are in."""
+def critical_unknown(
+    topic: Topic, facts: CaseFacts, needed: Collection[str] | None = None
+) -> list[str]:
+    """The keys of the critical facts that are still unknown, in the branch the facts are in.
+    `needed`: the facts the question analysis says would change the answer to this question
+    (`IntakeOutput.needed_facts`, task 154a); only these count. The template bounds the list,
+    the analysis can only take from it. None: no analysis, every such fact counts (the behaviour
+    before task 154a). What this returns is asked of an `olay` question and, when still unknown,
+    a branch of its answer (`missing_info`)."""
     by_key = {f.key: f for f in facts.facts}
     return [
         tf.key
         for tf in topic.facts
         if tf.critical
+        and (needed is None or tf.key in needed)
         and (fact := by_key.get(tf.key)) is not None
         and fact.status == "unknown"
         and holds(topic, facts, tf.asked_when)
     ]
+
+
+def needed_of(topic: Topic, keys: Sequence[str] | None) -> list[str] | None:
+    """The keys of the analysis' `needed_facts` that are facts of `topic` (task 154a review): a
+    key of another template or a misspelled one is dropped. None stays None (no analysis); a
+    list that keeps none of a non-empty one counts as no analysis either (None: every critical
+    unknown fact), so a broken analysis never silently asks nothing."""
+    if keys is None:
+        return None
+    kept = [k for k in keys if topic.fact(k) is not None]
+    return None if keys and not kept else kept
+
+
+def _words_in(words: str, text: str) -> bool:
+    """Every word of `words` (of two letters or more) starts a word of `text` (both in
+    `alias_form`); no such word: False."""
+    found = re.findall(r"\w{2,}", alias_form(words))
+    return bool(found) and all(_alias_in(w, text) for w in found)
+
+
+def _said_in(tf: TopicFact | None, found: IntakeFact, question: str) -> bool:
+    """The message itself says the intake fact `found`: its value (a date as `stated_in` reads
+    it), or the aliases or the label of the option picked, occur in it."""
+    text = alias_form(question)
+    option = _matching_option(tf, found.option) if tf and tf.choices and found.option else None
+    if option is not None and (
+        any(_alias_in(a, text) for a in option.aliases) or _words_in(option.label, text)
+    ):
+        return True
+    value = (found.value or "").strip()
+    if not value:
+        return False
+    if (day := parse_date(value)) is not None:
+        return stated_in(day, question)
+    return alias_form(value) in text
+
+
+def said_in_message(topic: Topic, extracted: IntakeOutput, question: str) -> IntakeOutput:
+    """`extracted` with only the facts the message itself says (task 154a review). For a `yeni`
+    question: the model saw the earlier facts to judge the relation and may copy them; a fact it
+    gives that the message does not say is dropped (left unknown), the safe side. An unknown
+    fact stays as it is."""
+    kept = [
+        f
+        for f in extracted.facts
+        if f.status == "unknown" or _said_in(topic.fact(f.key), f, question)
+    ]
+    return extracted.model_copy(update={"facts": kept})
 
 
 def _alias_in(alias: str, text: str) -> bool:
@@ -532,11 +588,12 @@ def clarification_for(
     sources: dict[str, CitationRef],
     *,
     today: date | None = None,
+    needed: Collection[str] | None = None,
 ) -> Clarification | None:
-    """One question per unknown critical fact, from the template; None when nothing is missing.
-    `sources` maps the künye of a basis to the citation the knowledge base resolved; a basis it
-    could not resolve is left out, never made up."""
-    return _questions(topic, critical_unknown(topic, facts), sources, today or today_tr())
+    """One question per unknown critical fact (of `needed`, see `critical_unknown`), from the
+    template; None when nothing is missing. `sources` maps the künye of a basis to the citation
+    the knowledge base resolved; a basis it could not resolve is left out, never made up."""
+    return _questions(topic, critical_unknown(topic, facts, needed), sources, today or today_tr())
 
 
 def follow_up(
@@ -546,10 +603,17 @@ def follow_up(
     sources: dict[str, CitationRef],
     *,
     today: date | None = None,
+    previous: CaseFacts | None = None,
 ) -> Clarification | None:
     """The questions of the critical facts the answers to `asked` brought into the branch: still
-    unknown and not asked before. None when the answers opened no branch."""
+    unknown, not asked before and (given `previous`, the facts before the answers) not in the
+    branch before. None when the answers opened no branch. Not filtered by the question
+    analysis' `needed_facts` (task 154a review): the model judged the facts before the answers
+    opened the branch, so the branch's facts are asked as in task 26c; a fact that was in the
+    branch already and that the analysis left out stays out."""
     before = {q.fact_key for q in asked.questions}
+    if previous is not None:
+        before |= set(critical_unknown(topic, previous))
     keys = [k for k in critical_unknown(topic, facts) if k not in before]
     return _questions(topic, keys, sources, today or today_tr())
 
