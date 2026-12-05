@@ -577,3 +577,29 @@ questions:
     type: bilgi
     domain: is_hukuku
     source: paraphrase:QT-014
+  # Görev 154 (ortak geri bildirimi, 05.12.2026): tarih kuralın kapsamı olan genel şart sorusu ve şablonsuz soru.
+  - id: QT-098
+    question: "Denetim esnasında 1 kişinin işe giriş bildirgesi olmadığı denetöenler tarafından farkediliyor. İşveren işçinin işe girişini tutanak saatinden önce kendiliğinden 2 gün öncesine veriyor. Ceza ne olur"
+    type: olay
+    domain: sosyal_guvenlik
+    source: case:IB-008
+    case: IB-008
+  - id: QT-099
+    question: "3.4.2006 da işe başlayan kişi emeklilik nedeniyle kıdem tazminatına hangi şartlarda hak kazanır"
+    type: bilgi
+    domain: karma
+    source: case:IB-009
+    case: IB-009
+    note: "Tarih ilk sigortalılık / giriş tarihidir: kuralın kapsamı (hangi geçiş hükmü), kişinin olayı değil (#154)."
+  - id: QT-100
+    question: "İhbar tazminatına hak kazanma koşulları nelerdir?"
+    type: bilgi
+    domain: is_hukuku
+    source: case:IB-010
+    case: IB-010
+  - id: QT-101
+    question: "İşçilerime elden ücret verdiğim denetimle tespit edildi. Asgari ücret desteği ve teşvikler açısından sıkıntı yaşar mıyım?"
+    type: olay
+    domain: sosyal_guvenlik
+    source: case:IB-011
+    case: IB-011

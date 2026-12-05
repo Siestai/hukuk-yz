@@ -1,0 +1,32 @@
+id: IB-011
+# Kaynak: ortak geri bildirimi (test hesabı ve WP, 05.12.2026), #154. Soru olduğu gibi. Beklenen cevap
+# ortağın düzelttiği taslaktan (KB `eval/ibrahim-test-seti-taslak.md`, T4); hukuki beklenti uzman onayına
+# tabidir. Soru idari para cezası sorusu değildir: hiçbir şablonun kapsamına tam girmez (asgari ücret
+# desteği ve teşvikler), şablonsuz yoldan cevaplanır. Defter türü, ceza türü, alt bent sorulmaz. Ücretin
+# SGK'ya tam bildirilip bildirilmediği sonucu değiştirir; ortağın cevabı iki dalı da yazar, soru sormaz.
+question: "İşçilerime elden ücret verdiğim denetimle tespit edildi. Asgari ücret desteği ve teşvikler açısından sıkıntı yaşar mıyım?"
+expected:
+  # Şablonsuz yol (görev 154): genel şablon, şablon olguları sorulmadan.
+  topic: genel
+  question_type: olay
+  domain: sosyal_guvenlik
+  status: conditional
+  asks: none
+  headline_contains:
+    - asgari ücret desteği
+  must_cite:
+    # 5510 Geçici m.112: asgari ücret desteği (medium bant).
+    - 5510 Geçici 112
+    # 2026/8 Genelgesi 3.3: prime esas kazancın eksik bildirildiğinin tespitinde destek ve geri alma;
+    # 3.303 TL ve 15 gün istisnası.
+    - 2026/8 m.3.3
+  must_ask: []
+  must_not: []
+  traps:
+    - Elden ödenen ücret SGK'ya tam bildirilmişse destek ve teşvik etkilenmez; banka ile ödeme zorunluluğu varsa yalnız idari para cezası (4857 m.102).
+    - Bildirilmemişse o yılın asgari ücret desteği gecikme cezası ve zammıyla geri alınır (5510 Geçici m.112, 2026/8 m.3.3); eksik kazanç ayda brüt asgari ücretin onda birini aşmıyor ve ihtardan sonra 15 gün içinde gideriliyorsa destek sürer.
+    - 5 puanlık prim indirimi (5510 m.81/ı) borç oluşursa bozulur; Ek 14 teşvik yasağı eksik kazanç bildirimine uygulanmaz.
+  missing_in_kb:
+    # 5510 m.81 KB'de low bantta (okunmaz).
+    - 5510 m.81
+tags: [sgk, asgari-ucret-destegi, tesvik, sablonsuz, ibrahim, gorev-154]
