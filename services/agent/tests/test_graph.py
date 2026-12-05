@@ -2428,6 +2428,31 @@ async def test_the_model_s_aspects_count_where_the_code_finds_none_and_usul_turn
     assert (intake["asked_aspects"], intake["aspects_by"]) == (["kosul", "usul"], "model")
 
 
+async def test_the_draft_trace_says_the_regime_rule_was_given_for_rows_that_apply_by_a_date(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """154d review: a row whose condition writes a date range gives the draft the regime-by-date
+    rule; the draft record says so (`regime_rule`), a boolean, nothing of the case."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    dated = {
+        **row("statute:5510:m102", M102_5),
+        "condition": "1.10.2000 ile 31.3.2008 arasında verilen bildirgeler",
+    }
+    script = Script(
+        intake={"topic": "idari_para_cezasi", "title": "İşyeri bildirgesi cezası", "facts": []},
+        holding={"rows": [dated]},
+        drafts=[general_draft()],
+    )
+    graph = make_graph(script, FakeKb(labour_law_hits()))
+
+    await turn(graph, RunRequest(thread_id=unique_thread(), text=IB002_QUESTION))
+
+    assert "Dönem tarihi:" in script.of("draft")[0]
+    assert _trace_outputs(caplog)["node draft"]["regime_rule"] is True
+
+
 async def test_a_required_source_read_in_its_branch_is_demanded_once_then_traced(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -2451,6 +2476,8 @@ async def test_a_required_source_read_in_its_branch_is_demanded_once_then_traced
     assert only(events, AnswerEvent).answer.points
     out = _trace_outputs(caplog)["node draft"]
     assert out["must_cite"] == ["5510 m.102", "5510 m.11"]
+    # 154d review: the trace says whether the regime-by-date rule was given to the draft.
+    assert out["regime_rule"] is ("Dönem tarihi:" in drafts[0])
     assert out["uncited_required"] == ["5510 m.11"]
     assert out["fallback"] is False
 

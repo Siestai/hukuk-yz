@@ -202,6 +202,10 @@ def row_thresholds(
 # ends a sentence, joins nothing.
 JOIN_GAP_CHARS = 200
 _AND_IN_GAP = re.compile(r"(?<!\w)ve(?!\w)")
+# A sentence break between two quotes: ".", ";" and also ":" before a space. A list after a colon
+# ("aşağıdaki şartlar: a) ... veya b) ...") is therefore never grouped from the text; its rows go
+# to the holding model's one grouping correction, then fall back to "not computed" (154d review:
+# accepted, the colon often closes a heading the quotes do not share).
 _SENTENCE_IN_GAP = re.compile(r"[.;:]\s")
 Join = Literal["or", "and"]
 

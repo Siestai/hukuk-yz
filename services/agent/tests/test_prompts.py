@@ -470,6 +470,10 @@ def test_the_intake_needs_no_fact_that_a_branch_can_carry_nor_the_date_of_an_eve
     flat = " ".join(INTAKE_INSTRUCTIONS.split("needed_facts:", 1)[1].split("\n- ", 1)[0].split())
     assert "dal olarak da yazılamaz ise gereklidir" in flat
     assert "Henüz gerçekleşmemiş bir olayın tarihi hiçbir zaman gerekli değildir" in flat
+    # 154d review: a time limit that runs from a past event still needs that event's date.
+    assert "geçmiş olayın tarihi gerekli olabilir; onu bu nedenle listeden çıkarma" in flat
+    # No eval question's wording as the example (154d review).
+    assert "ayrılabilirim" not in flat
     assert "Uygulanacak tarih soruda yoksa bugündür" in flat
     assert 'Konu "genel" ise (şablonsuz yol) liste boş kalır' in flat
 
@@ -505,7 +509,9 @@ def test_rows_that_apply_by_a_date_range_tell_the_draft_to_branch_on_the_regime(
 ) -> None:
     """A row whose condition carries a date range (the first insurance between two dates): the
     draft applies the regime of a given date, else writes each regime as its own branch."""
-    dated = _rule_rows("8/9/1999 ile 30/4/2008 arasında ilk defa sigortalı olanlar için koşul")
+    dated = _rule_rows(
+        "1.10.2000 ile 31.3.2008 arasında ilk kez sigortalı olanlara uygulanan koşul"
+    )
     plain = _rule_rows("Altı aylık kıdem koşulu")
 
     def prompt(rows: list) -> str:  # type: ignore[type-arg]

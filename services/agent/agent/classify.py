@@ -8,7 +8,8 @@
    with no case signal and no **personal trace**, in a thread whose former turn was not `olay`;
    a date counts as no trace when it is the scope of the rule, the day a general subject began
    ("3.4.2006'da işe başlayan kişi", task 154d), so earlier turns cannot make such a question
-   a case.
+   a case; only a date that opens the sentence, is older than two years, in a question with no
+   person of one's own and no time limit (154d review).
    A message that continues the former question, asks nothing of its own and carries no trace but
    a date or a number with its unit keeps that question's type (`code_thread`).
 2. The intake model's analysis decides everything else: its scope (`genel` is `bilgi`, `somut`
@@ -40,6 +41,7 @@ condition/procedure rule of the gate off (the behaviour before task 26d).
 """
 
 import re
+from datetime import date
 from typing import Literal, NamedTuple
 
 from agent.llm_schemas import ThreadRelation
@@ -153,16 +155,37 @@ _TRACE = {
     ),
 }
 
-# A date that is the scope of a rule, not the day of a case (task 154d): the date of a beginning
-# told of a general subject by a participle, "3.4.2006'da işe başlayan kişi", "1.2.2006'da işe
-# giren bir sigortalı", "1.1.2010'da 4/c'ye geçen memur". The verbs of a beginning (start, entry,
+# A date that is the scope of a rule, not the day of a case (task 154d, made conservative in the
+# 154d review): the date of a beginning told of a general subject by a participle, "3.4.2006'da
+# işe başlayan kişi", "1.2.2006'da işe giren bir sigortalı", "1.1.2010'da 4/c'ye geçen memur".
+# The date opens the text or a clause (no noun before it: "Babam 1.2.2006'da ..." is a person's
+# case); between the date and the participle stand at most a locative ("da", "tarihinde"),
+# "ilk kez/defa" and one dative complement ("işe"); "geçen" counts only after a status
+# ("4/c'ye geçen"), never "geçiren" (an accident). The verbs of a beginning (start, entry,
 # insurance, registration, appointment, transition) and the general subjects are general words,
 # no topic's.
-_SCOPE_DATE = re.compile(
-    rf"(?:{_DATE.pattern})\S*\s+(?:\S+\s+){{0,3}}?"
-    rf"(?:başla|gir|sigortalı\s+ol|tescil|atan|geç)\w*[ae]n\s+"
-    rf"(?:kişi|kimse|biri|bir|işçi|sigortalı|çalışan|memur)"
+_SCOPE_OPEN = re.compile(r"(?:^|[.!?;:,]\s*)$")
+_SCOPE_TAIL = re.compile(
+    r"\S*(?:\s+(?:d[ae]|t[ae]|tarihinde))?(?:\s+ilk\s+(?:kez|defa))?"
+    r"(?:\s+\d/[abc]['’]?y[ae]\s+geçen"
+    r"|(?:\s+\S+[ae])?\s+(?:başlayan|giren|tescil\s+edilen|atanan|sigortalı\s+olan))"
+    r"\s+(?:bir\s+)?(?:kişi|kimse|biri|işçi|sigortalı|çalışan|memur)\w*(?!\S)"
 )
+# A person of one's own or of someone's family anywhere in the question ("Babam", "annemin",
+# "oğlumun", "eşimin", "işçim"): the date may be that person's case, the model decides. A kin word
+# with any ending, or a word ending in a first-person possessive after a consonant (the nouns
+# that end so too, "rejim", only cost code a decision).
+_OWN_PERSON = re.compile(
+    r"(?<!\w)(?:baba|anne|ana[mns]|eş[iy]|eşl|oğ[lu]|kız[ıl]|kardeş|abla|abi|ağabey|amca|dayı"
+    r"|teyze|hala|dede|nine|torun|yeğen|arkadaş|komşu|müvekkil)\w*"
+    rf"|\w[^{_V}\W\d][{_HIGH}]m(?:[{_HIGH}]n|[ae]|[{_HIGH}]|d[ae]n?|l[ae])?(?!\w)"
+)
+# A question naming a time limit ("deneme süresi", "ihbar süresi", "30 gün içinde"): the answer
+# depends on how much of it has run, so a date in it may be a case's.
+_TIME_LIMIT = re.compile(r"süre\w*|(?<!\w)içinde(?!\w)|zamanaşım\w*|hak\s+düşürücü|(?<!\w)en\s+geç")
+# A date within this many years of today may be a case's day ("5.10.2026'da işe giren bir işçi
+# deneme süresinde mi?"): the model decides.
+SCOPE_DATE_MIN_AGE_YEARS = 2
 
 # Rule signals: a generic interrogative. "... mı" is the bare particle, also "mıdır"; a
 # person-marked particle ("miyim", "mısın") is not one.
@@ -185,16 +208,45 @@ def _found(patterns: dict[str, re.Pattern[str]], text: str) -> list[str]:
     return [name for name, pattern in patterns.items() if pattern.search(text)]
 
 
-def _scope_dates_only(text: str) -> bool:
-    """Every full date of `text` (normalized) is a scope date (`_SCOPE_DATE`)."""
-    scoped = [m.span() for m in _SCOPE_DATE.finditer(text)]
-    return all(any(start <= m.start() < end for start, end in scoped) for m in _DATE.finditer(text))
+def _date_of(found: str) -> date | None:
+    """The day a `_DATE` match names (None: not a valid day)."""
+    if month := re.search(_MONTHS, found):
+        day, year = re.findall(r"\d+", found)
+        numbers = [int(year), _MONTHS.split("|").index(month.group()) + 1, int(day)]
+    else:
+        numbers = [int(n) for n in re.findall(r"\d+", found)]
+        if numbers[0] < 1000:  # "3.4.2006": day first; "2006-04-03": year first
+            numbers.reverse()
+    try:
+        return date(numbers[0], numbers[1], numbers[2])
+    except ValueError:
+        return None
 
 
-def code_signal(question: str) -> CodeSignal:
+def _scope_dates_only(text: str, today: date) -> bool:
+    """Every full date of `text` (normalized) is a scope date: it opens the text or a clause and
+    the beginning of a general subject follows it (`_SCOPE_TAIL`), it lies at least
+    `SCOPE_DATE_MIN_AGE_YEARS` before `today`, and the question names no person of one's own
+    (`_OWN_PERSON`) and no time limit (`_TIME_LIMIT`). In doubt the model decides."""
+    if _OWN_PERSON.search(text) or _TIME_LIMIT.search(text):
+        return False
+    latest = date(today.year - SCOPE_DATE_MIN_AGE_YEARS, today.month, min(today.day, 28))
+    for m in _DATE.finditer(text):
+        day = _date_of(m.group())
+        if (
+            day is None
+            or day > latest
+            or not _SCOPE_OPEN.search(text[: m.start()])
+            or not _SCOPE_TAIL.match(text, m.end())
+        ):
+            return False
+    return True
+
+
+def code_signal(question: str, today: date | None = None) -> CodeSignal:
     """The type the code layer decides for `question` alone (no thread): `olay` on a case signal,
     `bilgi` on a rule signal with no case signal and no personal trace but scope dates (task
-    154d), else None."""
+    154d; `today`, default the system's, tells how old a date is), else None."""
     text = _norm(question)
     case = _found(_CASE, text)
     if case and _SUPPOSED.search(text):
@@ -203,7 +255,7 @@ def code_signal(question: str) -> CodeSignal:
     if case:
         return CodeSignal("olay", tuple(case))
     traces = _found(_TRACE, text)
-    if traces == ["date"] and _RULE.search(text) and _scope_dates_only(text):
+    if traces == ["date"] and _RULE.search(text) and _scope_dates_only(text, today or date.today()):
         # The only trace is the scope of the rule (task 154d): a rule question, first or after a
         # rule turn, whatever the thread's earlier context made the model think.
         return CodeSignal("bilgi", ("interrogative", "scope_date"))
@@ -215,17 +267,53 @@ def code_signal(question: str) -> CodeSignal:
 
 
 # A question about when something can still happen (task 154d): a "when" word ("ne zaman",
-# "hangi tarihte", "en erken", "en geç") with a verb in the potential mood ("ayrılabilirim",
-# "başvurabilir", "emekli olabilir miyim").
-_WHEN = re.compile(r"(?<!\w)(?:ne zaman|hangi tarih\w*|en erken|en geç)(?!\w)")
-_POTENTIAL = re.compile(r"\w[ae]bil(?:ir|ece|me)\w*")
+# "hangi tarihte", "en erken", "en geç") followed in the same clause by a verb in the potential
+# mood ("ayrılabilirim", "başvurabilir", "emekli olabilir miyim"): that verb is the event asked
+# about.
+_WHEN_AHEAD = re.compile(
+    r"(?<!\w)(?:ne zaman|hangi tarih\w*|en erken|en geç)(?!\w)[^.,;:!?]*?\w[ae]bil(?:ir|ece|me)"
+)
+# A beginning told in the first person ("işe başladım", "1.2.2006'da işe girdim", "sigortalı
+# oldum"): the scope of the rule, never the event a template dates (a termination, an accident,
+# a notification, a strike...), so it is no past event of the question (154d review).
+_BEGINNING_PAST = re.compile(
+    rf"(?<!\w)(?:başla|gir|sigortalı\s+ol|tescil\s+edil|atan)[dt][{_HIGH}][mk](?!\w)"
+)
+# A past event anywhere in the message (154d review): a story in the past (`_TRACE` narrative),
+# a first-person or plural past ("çıkarıldım", "geçirdik", "yaptılar"), a past participle
+# ("yaptığı", "çıkardığım"), a time word of the past ("dün", "geçen hafta", "3 gün önce") or a
+# full date that is no beginning.
+_PAST_EVENT = re.compile(
+    rf"\w[dt][{_HIGH}](?:[mk]|n[{_HIGH}]z|l[ae]r)(?!\w)"
+    rf"|\w[dt][{_HIGH}]ğ[{_HIGH}]"
+    r"|(?<!\w)(?:dün|evvelsi|geçen\s+(?:gün|hafta|ay|yıl)|önce|geçenlerde)(?!\w)"
+)
 
 
 def asks_when_ahead(question: str) -> bool:
-    """`question` asks when something can happen ("en erken ne zaman ayrılabilirim"): the date
-    of that event lies ahead, it is what is asked, never a fact to ask (task 154d)."""
+    """`question` asks when something can happen ("hangi tarihte emekli olabilirim") and tells no
+    past event: the date of the event asked about lies ahead, it is what is asked, never a fact
+    to ask (task 154d). A past event ("İşten çıkarıldım, en geç ne zaman dava açabilirim?",
+    "devamsızlık yaptı", "kaza geçirdim") starts a time limit whose start date the template asks:
+    then False (154d review). The guard only saves a question; in doubt it is False."""
     text = _norm(question)
-    return bool(_WHEN.search(text) and _POTENTIAL.search(text))
+    if not _WHEN_AHEAD.search(text):
+        return False
+    rest = _BEGINNING_PAST.sub(" ", text)
+    beginning_dates = {
+        m.start() for m in _DATE.finditer(text) if _BEGINNING_DATE.match(text, m.end())
+    }
+    return not (
+        _TRACE["narrative"].search(rest)
+        or _PAST_EVENT.search(rest)
+        or any(m.start() not in beginning_dates for m in _DATE.finditer(text))
+    )
+
+
+# A date followed by a beginning in the first person ("1.2.2006'da işe başladım").
+_BEGINNING_DATE = re.compile(
+    rf"\S*(?:\s+(?:d[ae]|t[ae]|tarihinde))?(?:\s+\S+)?\s+{_BEGINNING_PAST.pattern}"
+)
 
 
 def asks_of_its_own(message: str) -> bool:
@@ -288,14 +376,16 @@ def classify(
     earlier_type: QuestionType | None,
     general: bool,
     relation: ThreadRelation | None = None,
+    today: date | None = None,
 ) -> Classified:
     """The question's type and field. `earlier`: the facts the thread held before this message,
     given in the template `earlier_topic`; `earlier_type`: the type of the thread's former turn
     (None: there is none); `general`: `topic` is the general template, which has no field of its
     own; `relation`: the message's relation to the former question, after the code guard (task
     154a; None: not known, and the earlier facts count as before). `model_type`: the type of the
-    model's analysis (`IntakeOutput.question_type`)."""
-    signal = code_signal(question)
+    model's analysis (`IntakeOutput.question_type`); `today`: the day a date's age is told from
+    (`code_signal`)."""
+    signal = code_signal(question, today)
     domain = domain_of(question, topic, model_domain, general)
     # A new question of its own is judged alone: the facts of another question tell nothing of it.
     # The facts given to a rule question (a `bilgi` turn) are its scope or its applicable date,

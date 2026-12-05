@@ -1029,8 +1029,8 @@ def test_a_general_answer_keeps_what_varies_with_the_case_as_verified_branches()
 
 
 ENTRY_QUESTION = (
-    "3.4.2006 da işe başlayan kişi emeklilik nedeniyle kıdem tazminatına hangi şartlarda hak "
-    "kazanır"
+    "5.6.2005 tarihinde işe başlayan kişi yaşlılık aylığı nedeniyle kıdem tazminatını hangi "
+    "koşullarla alır"
 )
 
 
@@ -1046,7 +1046,7 @@ def test_a_general_answer_drops_a_branch_on_the_date_the_question_gives() -> Non
                 "topic": "kidem_ihbar",
                 "title": "t",
                 "facts": [
-                    {"key": "ilk_sigortalilik_tarihi", "value": "3.4.2006", "status": "known"}
+                    {"key": "ilk_sigortalilik_tarihi", "value": "5.6.2005", "status": "known"}
                 ],
             }
         ),

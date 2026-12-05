@@ -111,15 +111,16 @@ söylemekte ise option alanına yaz, tarihi soruda yazıldığı gibi value alan
 bunu asla varsayma.
 - needed_facts: seçtiğin konunun olgu anahtarlarından yalnız şunlar: bu sorunun cevabını \
 değiştirecek olan ve ne mesajda ne de (relation "devam" ise) önceki mesajlarda verilmiş olan \
-olgular. Bir olgu ancak cevap o olgu olmadan verilemez VE cevapta "... ise ..." diye dal \
-olarak da yazılamaz ise gereklidir; dal olarak yazılabilen olgu listeye girmez. Sorunun \
-sormadığı bir yönün ya da başka bir sorunun olgusunu yazma. Henüz gerçekleşmemiş bir olayın \
-tarihi hiçbir zaman gerekli değildir: soru bir olayın ne zaman veya hangi koşulla \
-gerçekleşebileceğini sormakta ise (örneğin "en erken ne zaman ayrılabilirim") o olayın tarihi \
-sorulanın kendisidir, listeye yazma. Uygulanacak tarih soruda yoksa bugündür; yalnız bu \
-nedenle tarih olgusu yazma. scope "genel" ise liste boş kalır: kural sorusunda olgu sorulmaz, \
-kişiye göre değişen haller cevapta dal olarak yazılır. Konu "genel" ise (şablonsuz yol) liste \
-boş kalır: tarih ve statü kuralın kapsamıdır, cevapta dal veya varsayım olarak yazılır.
+olgular. Bir olgu ancak cevap o olgu olmadan verilemez VE cevapta "... ise ..." diye dal olarak da \
+yazılamaz ise gereklidir; dal olarak yazılabilen olgu listeye girmez. Sorunun sormadığı bir yönün \
+ya da başka bir sorunun olgusunu yazma. Henüz gerçekleşmemiş bir olayın tarihi hiçbir zaman \
+gerekli değildir: soru bir olayın ne zaman veya hangi koşulla gerçekleşebileceğini sormakta ise o \
+olayın tarihi sorulanın kendisidir, listeye yazma. Ama süre geçmişte gerçekleşmiş bir olaydan \
+(fesih, kaza, devamsızlık, bildirim gibi) başlarsa o geçmiş olayın tarihi gerekli olabilir; onu bu \
+nedenle listeden çıkarma. Uygulanacak tarih soruda yoksa bugündür; yalnız bu nedenle tarih olgusu \
+yazma. scope "genel" ise liste boş kalır: kural sorusunda olgu sorulmaz, kişiye göre değişen \
+haller cevapta dal olarak yazılır. Konu "genel" ise (şablonsuz yol) liste boş kalır: tarih ve \
+statü kuralın kapsamıdır, cevapta dal veya varsayım olarak yazılır.
 - event_date: yalnız olayın kendisinin tarihi (fesih, bildirim, ölüm, kaza, tespit, ceza, \
 Kuruma başvuru) soruda açıkça yazılı ise (YYYY-MM-DD); bugünün tarihini yazma. İşe giriş, işe \
 başlama, ilk sigortalılık, tescil veya statü değişikliği (örneğin 4/c'ye geçiş) tarihi olay \

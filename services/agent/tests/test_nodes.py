@@ -439,8 +439,8 @@ async def test_the_template_free_path_asks_nothing_even_when_the_model_needs_its
     """Task 154d (IB-011 live): the general template's date and status are the scope of the rule,
     written as branches or assumptions; the model's `needed_facts` does not make them asked."""
     message = (
-        "İşçilerime elden ücret verdiğim denetimle tespit edildi. Asgari ücret desteği ve "
-        "teşvikler açısından sıkıntı yaşar mıyım?"
+        "Bazı çalışanlara maaşı nakit ödediğim müfettiş raporuyla ortaya çıktı. Asgari ücret "
+        "desteğini ve SGK teşviklerini kaybeder miyim?"
     )
     out = IntakeOutput(
         topic="genel", title="t", scope="somut", facts=[], needed_facts=["olay_tarihi", "statu"]
@@ -453,9 +453,9 @@ async def test_the_template_free_path_asks_nothing_even_when_the_model_needs_its
     assert (made.asked, made.guard) == ([], None)
 
 
-QF005 = (
-    "1.2.2006'da işe başladım, bugüne kadar 5800 gün primim var. Emeklilik nedeniyle kıdem "
-    "tazminatı alarak en erken ne zaman ayrılabilirim?"
+EVENT_AHEAD = (
+    "2.3.2006'da işe girdim, şu an 5800 prim günüm var. Kıdem tazminatımı alıp yaşlılık "
+    "aylığı için işten en erken hangi tarihte çıkabilirim?"
 )
 
 
@@ -478,7 +478,7 @@ async def test_the_date_of_an_event_the_question_asks_the_time_of_is_never_neede
         needed_facts=needed,
     )
 
-    made = await nodes.decide_intake(_Intake(out), QF005, nodes.Thread(), TODAY)
+    made = await nodes.decide_intake(_Intake(out), EVENT_AHEAD, nodes.Thread(), TODAY)
 
     assert made.event_ahead
     assert made.kind.question_type == "olay"
@@ -486,6 +486,43 @@ async def test_the_date_of_an_event_the_question_asks_the_time_of_is_never_neede
     assert "fesih_tarihi" not in made.asked
     if needed is not None:
         assert (made.needed, made.asked) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("message", "topic", "event_date"),
+    [
+        (
+            "İşten çıkarıldım, en geç ne zaman işe iade davası açabilirim?",
+            "ise_iade",
+            "bildirim_tarihi",
+        ),
+        (
+            "İşçim 3 gün devamsızlık yaptı, en geç ne zaman fesih yapabilirim?",
+            "hakli_fesih_devamsizlik",
+            "olay_tarihi",
+        ),
+    ],
+)
+@pytest.mark.parametrize("from_model", [True, False])
+async def test_a_deadline_after_a_past_event_still_needs_that_event_s_date(
+    message: str, topic: str, event_date: str, from_model: bool
+) -> None:
+    """154d review: the event happened; the time limit runs from its date, which the guard must
+    not drop (the costly error), whether the model or the template (no analysis) needs it."""
+    out = IntakeOutput(
+        topic=topic,
+        title="t",
+        scope="somut",
+        facts=[],
+        needed_facts=[event_date] if from_model else None,
+    )
+
+    made = await nodes.decide_intake(_Intake(out), message, nodes.Thread(), TODAY)
+
+    assert not made.event_ahead
+    assert made.kind.question_type == "olay"
+    assert made.needed is None or event_date in made.needed
+    assert event_date in made.asked
 
 
 async def test_a_question_that_asks_no_time_still_asks_the_event_date() -> None:
@@ -504,8 +541,8 @@ async def test_a_general_conditions_question_after_a_rule_turn_stays_bilgi() -> 
     """Task 154d (QF-011 turn 2 live): after a rule turn the model took the entry-date question
     for a case and asked the service time; the scope date makes it bilgi in code."""
     message = (
-        "3.4.2006 da işe başlayan kişi emeklilik nedeniyle kıdem tazminatına hangi şartlarda hak "
-        "kazanır"
+        "5.6.2005 tarihinde işe başlayan kişi yaşlılık aylığı nedeniyle kıdem tazminatını hangi "
+        "koşullarla alır"
     )
     out = IntakeOutput(
         topic="kidem_ihbar",

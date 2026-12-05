@@ -915,9 +915,9 @@ def _ungrouped(quote: str, *thresholds: tuple[str, int, str]) -> dict:  # type: 
     return {k: v for k, v in _threshold_row(quote, "A", *thresholds).items() if k != "alternative"}
 
 
-QF005 = (
-    "1.2.2006'da işe başladım, bugüne kadar 5800 gün primim var. Emeklilik nedeniyle kıdem "
-    "tazminatı alarak en erken ne zaman ayrılabilirim?"
+ENTRY_CASE = (
+    "2.3.2006'da işe girdim, şu an 5800 prim günüm var. Kıdem tazminatımı alıp yaşlılık "
+    "aylığı için işten en erken hangi tarihte çıkabilirim?"
 )
 
 
@@ -948,7 +948,7 @@ def test_the_live_shape_is_grouped_by_the_or_of_the_source_and_computes_1200_day
     ]
     assert grouping_feedback(found, verified.rows) is None
     calc, dropped = case_calculation(
-        question=QF005,
+        question=ENTRY_CASE,
         facts=CaseFacts(title="t", facts=[]),
         thresholds=found,
         question_type="olay",

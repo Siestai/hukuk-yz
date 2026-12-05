@@ -670,6 +670,7 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         earlier_type=thread.question_type if earlier is not None else None,
         general=topic.id == GENERAL,
         relation=relation,
+        today=today,
     )
     asked_question = question
     search_queries = list(out.search_queries)
@@ -681,7 +682,7 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         search_queries = list(thread.search_queries) or search_queries
         needed = needed if needed is not None else needed_of(topic, thread.needed_facts)
         provisions = list(thread.provisions) or provisions
-    # The date of an event the question asks the time of ("en erken ne zaman ayrılabilirim") is
+    # The date of an event the question asks the time of ("hangi tarihte emekli olabilirim") is
     # what is asked, not a fact of the case: neither asked nor a branch; the law applied is
     # today's (task 154d).
     event_ahead = False
@@ -1393,6 +1394,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             rec.output["asked_aspects"] = aspects
             rec.output["status_order"] = order
             rec.output["must_cite"] = must_cite
+            # The draft was told to branch on the regime by date (rows apply by a date range).
+            rec.output["regime_rule"] = prompts.date_scoped(rows)
             # Non-personal facts of the computation only (KVKK md. 31, task 154c review): no
             # missing days, no date, nothing derived from the user's facts; the answer has them.
             rec.output["calculation"] = (
