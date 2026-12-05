@@ -301,3 +301,11 @@ def test_a_list_of_aspects_is_offered_to_the_model_as_the_six_values() -> None:
 
     for aspect in ("kosul", "usul", "tutar", "sure", "yaptirim", "dayanak"):
         assert f'"{aspect}"' in schema
+
+
+def test_the_intake_names_at_most_three_provisions_each_once_never_refused() -> None:
+    named = intake(provisions=[" 5510  m.102 ", "", "5510 m.102", "2020/8 m.8.2.1", 7, "a", "b"])
+
+    assert named.provisions == ["5510 m.102", "2020/8 m.8.2.1", "a"]
+    assert intake().provisions == [] and intake(provisions=None).provisions == []
+    assert IntakeOutput.model_json_schema()["properties"]["provisions"]["maxItems"] == 3

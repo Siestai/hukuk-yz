@@ -3,6 +3,12 @@ project's (formal register, nothing cited that was not read, no calculation by t
 
 import json
 from collections.abc import Mapping, Sequence
+from functools import cache
+from pathlib import Path
+from typing import Annotated
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
 
 from agent.gate import cite_list
 from agent.sources import REPEALED_LABEL, ReadSource, type_label
@@ -22,11 +28,50 @@ REGISTER = (
     "yapıyı ve hukuki anlamı koru."
 )
 
+TERMS_FILE = Path(__file__).parent / "terms.yaml"
+
+
+class Term(BaseModel):
+    """How the statute words an institution, and the lawyer's term for it (task 154b)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    statute: Annotated[str, Field(min_length=3)]
+    term: Annotated[str, Field(min_length=3)]
+
+
+class Terms(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    terms: Annotated[list[Term], Field(min_length=1)]
+
+
+@cache
+def load_terms(path: Path = TERMS_FILE) -> list[Term]:
+    """The lawyer's terms (`terms.yaml`): data, reviewed by an expert; each statute wording once."""
+    terms = Terms.model_validate(yaml.safe_load(path.read_text(encoding="utf-8"))).terms
+    if len({t.statute for t in terms}) != len(terms):
+        raise ValueError("a statute wording is listed once")
+    return terms
+
+
+def terms_rule(terms: Sequence[Term]) -> str:
+    """The draft's rule of the lawyer's terms (task 154b), with the list."""
+    listed = "\n".join(f"  {t.statute} → {t.term}" for t in terms)
+    return (
+        '- Hukukçu dili: kanunun başka bir maddeye veya bende göndermesini ("17. maddenin II '
+        'numaralı bendi", "... maddesinin (a) bendi uyarınca") headline, points ve missing_info '
+        "metnine kopyalama; kurumu hukukçunun terimiyle adlandır, maddeyi atıfla göster. Kanunun "
+        "anlatımı ile yazılacak terim aşağıdadır (solda kanunun anlatımı, sağda terim). Terim "
+        "yalnız cevabın kendi metnindedir; quote kaynaktan birebir kalır.\n" + listed
+    )
+
+
 INTAKE_INSTRUCTIONS = f"""\
 Sen bir iş ve sosyal güvenlik hukuku asistanının soru inceleme adımısın. Önce soruyu çözümler, \
 sonra şunları çıkarırsın: sorulan yönler, kapsam, sohbetle ilişki, konu, kısa bir başlık, olay \
-tarihi, olgular ve cevabı değiştirecek eksik olgular. Hukuki değerlendirme yapmaz, soru sormaz, \
-cevap vermezsin.
+tarihi, olgular, cevabı değiştirecek eksik olgular ve belirleyici hükümler. Hukuki \
+değerlendirme yapmaz, soru sormaz, cevap vermezsin.
 - asked_aspects: sorunun kuralın hangi yönünü sorduğu, soruda geçtiği sırayla: "kosul" (hakkın \
 doğması için aranan şartlar), "usul" (hakkın kullanılması için yapılacak işlem: istek, başvuru, \
 bildirim, belge), "tutar" (miktar, hesap esası), "sure" (süre, başlangıç, son gün), "yaptirim" \
@@ -83,6 +128,10 @@ hükmün metninde geçebilecek sözcükleri seç. Soruda geçmeyen madde numaras
 tutar, kişi adı veya soruda olmayan bir olgu ekleme; sorunun konusunu değiştirme. İkinci cümle \
 yazarsan sorunun başka bir yönünü (koşul, istisna, süre, yaptırım) karşılasın. Soru zaten \
 mevzuatın diliyle yazılmış ise listeyi boş bırak.
+- provisions: sorunun cevabını belirleyen hükümlerin künyesi, en çok üç; her biri tek bir madde \
+veya bölüm: kanun maddesi "5510 m.102", geçici veya ek madde "5510 m.Geçici 9", genelge bölümü \
+"2020/8 m.8.2.1". Yalnız emin olduğun hükmü yaz; madde, bölüm veya genelge numarası uydurma, \
+tahmin etme. Emin olmadığın hükmü yazma; liste boş kalabilir. Künye dışında söz yazma.
 - relation "devam" ise önceki mesajlardan bilinen olguları yeniden yazma, değiştirme; yalnız \
 kullanıcının bu mesajda düzelttiği veya eklediği olguyu yaz. "Soruyu tekrar algıla" gibi bir \
 mesaj olguları silmez. relation "yeni" ise olguları yalnız bu mesajdan çıkar.
@@ -208,6 +257,7 @@ başlık silinir.
 uy; verilmemişse noktaları sorunun gerektirdiği sırayla yaz.
 - Kaynak listesinde "mülga" diye işaretli bir belgeyi metinde andığın her yerde "mülga" diye an; \
 mülga belgeyi yürürlükteki kural gibi sunma.
+{terms_rule(load_terms())}
 {REGISTER}"""
 
 REWRITE_INSTRUCTIONS = f"""\

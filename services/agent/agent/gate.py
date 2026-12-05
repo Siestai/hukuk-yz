@@ -39,7 +39,7 @@ from agent.sources import (
     summarize,
     valid_on,
 )
-from agent.topics import Topic
+from agent.topics import Topic, alias_form
 from hukuk_models.chat import (
     Answer,
     AnswerPoint,
@@ -130,7 +130,22 @@ class GateResult:
 
 
 # The issues a draft is corrected for once and that never cost the answer.
-SOFT_ISSUES = frozenset({"uncited_required"})
+SOFT_ISSUES = frozenset({"uncited_required", "statute_cross_reference"})
+
+# The statute's own cross-reference wording copied into the answer (task 154b; review round 1):
+# "17. maddenin II numaralı bendi", "(a) bendi dışında", "(a) bendi uyarınca". The answer names
+# the institution in the lawyer's term (`terms.yaml`) and cites the article; a quote keeps the
+# statute's words. A precise citation in the text ("4 üncü maddesinin birinci fıkrasının (a) bendi
+# kapsamındaki") is no copy and is not looked for. Matched in `alias_form` (Turkish case folding,
+# single spaces).
+_CROSS_REFERENCE = re.compile(
+    r"numaralı (?:alt )?bend\w*(?: \w+)?"
+    r"|(?:\( ?[a-zçğıöşü]{1,2} ?\) )?(?:alt )?(?<!\w)bend\w* (?:uyarınca|gereğince|dışında\w*)"
+)
+# What the answer quotes between quotation marks is the source's words, not its own: double,
+# single and Turkish quotes. A single quote opens after no letter and closes before none, so the
+# apostrophe of a suffix ("m.24'te", "m.24’te") is no quote.
+_QUOTED = re.compile(r'"[^"]*"|“[^”]*”|«[^»]*»|(?<!\w)‘.*?’(?!\w)|(?<!\w)\'.*?\'(?!\w)')
 
 
 def usul_rule(asked_aspects: Sequence[str]) -> bool:
@@ -190,6 +205,20 @@ def uncited_required(
         if not any(covers(c, ref) for c in cited for ref in refs):
             uncited += refs
     return uncited
+
+
+def cross_references(draft: DraftOutput) -> list[str]:
+    """The statute cross-reference wordings (`_CROSS_REFERENCE`) in the answer's own text: the
+    headline, the points and the branches (task 154b); never a quote, a citation or what the
+    text puts between quotation marks. Each wording once, in order."""
+    texts = [draft.headline, *(p.text for p in draft.points)]
+    texts += [t for m in draft.missing_info for t in (m.condition, m.result)]
+    found = (
+        m.group(0)
+        for text in texts
+        for m in _CROSS_REFERENCE.finditer(alias_form(_QUOTED.sub(" ", text)))
+    )
+    return list(dict.fromkeys(found))
 
 
 def holding_issue(rows: Sequence[HoldingRow]) -> tuple[str, str] | None:
@@ -608,6 +637,14 @@ def check_draft(
             f"{cite_list(uncited, cite_groups or {})}. Bu kaynağın soruya ilişkin hükmünü bir "
             "noktada veya dalda kaynaktan birebir alıntıyla göster.",
             len(cite_sets(uncited, cite_groups or {})),
+        )
+    if (wording := cross_references(draft)) and not final:
+        reject(
+            "statute_cross_reference",
+            "cevap metni kanunun göndermesini kopyalamaktadır: "
+            f"{'; '.join(wording)}. Kurumu hukukçunun terimiyle adlandır (talimattaki terim "
+            "listesi), maddeyi atıfla göster; alıntılar (quote) kaynaktan birebir kalır.",
+            len(wording),
         )
     if issues and not set(issue_counts) <= SOFT_ISSUES:
         return GateResult(None, issues, drops, issue_counts)

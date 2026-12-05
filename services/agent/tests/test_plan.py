@@ -131,8 +131,11 @@ def test_the_template_queries_and_sources_of_another_branch_are_not_searched_or_
         "soru",
         "bildirim süresine ilişkin ücret tutarında tazminat bildirim şartına uymayan taraf",
     ]
-    # Nothing known of the branch: every branch is read and searched, as before task 26c.
-    assert {r.ref for r in unknown.must_read} == {r.ref for r in topic.must_read}
+    # Nothing known of the branch: every branch is read and searched, as before task 26c; a
+    # source read on a date the question gives (task 154b) is not, with no date.
+    assert {r.ref for r in unknown.must_read} == {
+        r.ref for r in topic.must_read if r.when_date is None
+    }
     assert unknown.queries == ["soru", *(q.text for q in topic.queries)]
 
 
@@ -400,3 +403,92 @@ def test_with_an_event_date_the_question_s_dates_add_no_law() -> None:
 
     assert (plan.laws, plan.laws_by_date) == ([], [])
     assert (plan.as_of, plan.as_of_assumed) == (date(2005, 3, 1), False)
+
+
+# Task 154b (#154): sources the question brings in.
+
+
+def _with_date(facts: CaseFacts, key: str, value: str | None) -> CaseFacts:
+    """`facts` with the date fact `key` known as `value` (None: unknown)."""
+    return facts.model_copy(
+        update={
+            "facts": [
+                f.model_copy(update={"value": value, "status": "known" if value else "unknown"})
+                if f.key == key
+                else f
+                for f in facts.facts
+            ]
+        }
+    )
+
+
+RETIREMENT = _facts("kidem_ihbar", soru_konusu="kidem_hakki", fesih_nedeni="isci_emeklilik")
+OLD_AGE = _facts("olum_yaslilik_aylik", talep_turu="yaslilik_ayligi")
+
+
+@pytest.mark.parametrize(
+    ("topic_id", "facts", "day", "read"),
+    [
+        # The range is [8.9.1999, 30.4.2008], both days included (5510 Geçici m.9).
+        ("kidem_ihbar", RETIREMENT, "03.04.2006", True),
+        ("kidem_ihbar", RETIREMENT, "08.09.1999", True),
+        ("kidem_ihbar", RETIREMENT, "30.04.2008", True),
+        ("kidem_ihbar", RETIREMENT, "07.09.1999", False),
+        ("kidem_ihbar", RETIREMENT, "01.05.2008", False),
+        # An unknown date never holds: the source is neither read nor unread.
+        ("kidem_ihbar", RETIREMENT, None, False),
+        ("olum_yaslilik_aylik", OLD_AGE, "2006-04-03", True),
+        ("olum_yaslilik_aylik", OLD_AGE, "2016-01-01", False),
+        ("olum_yaslilik_aylik", OLD_AGE, None, False),
+    ],
+)
+def test_a_date_conditioned_source_is_read_and_cited_only_with_its_date_in_range(
+    topic_id: str, facts: CaseFacts, day: str | None, read: bool
+) -> None:
+    plan = make_plan(
+        get_topic(topic_id), "soru", _with_date(facts, "ilk_sigortalilik_tarihi", day), TODAY
+    )
+
+    assert ("5510 m.Geçici 9" in [r.ref for r in plan.must_read]) == read
+    assert ("5510 m.Geçici 9" in [r.ref for r in plan.must_cite]) == read
+
+
+def test_a_date_conditioned_source_keeps_its_branch() -> None:
+    """In range, but out of the branch (the employer terminated): not read."""
+    dismissed = _facts("kidem_ihbar", soru_konusu="kidem_hakki", fesih_nedeni="isveren")
+    plan = make_plan(
+        get_topic("kidem_ihbar"),
+        "soru",
+        _with_date(dismissed, "ilk_sigortalilik_tarihi", "03.04.2006"),
+        TODAY,
+    )
+
+    assert "5510 m.Geçici 9" not in [r.ref for r in plan.must_read]
+
+
+def test_the_provisions_the_model_names_are_planned_apart_from_the_must_read() -> None:
+    """Not required (never in `must_read` or `must_cite`), each once, a statute as its article;
+    one the template or the question already requires is not named again."""
+    from agent.topics import SourceRef
+
+    named = [
+        SourceRef(ref="5510 m.102/2", category="statute"),
+        SourceRef(ref="5510 m.Geçici 112", category="statute"),
+        SourceRef(ref="5510 m.Geçici 112", category="statute"),
+        SourceRef(ref="2026/8 m.3.3", category="admin_act"),
+        SourceRef(ref="4857 m.63", category="statute"),
+    ]
+    plan = make_plan(
+        get_topic("idari_para_cezasi"),
+        "4857 sayılı Kanunun 63. maddesi",
+        EMPTY,
+        TODAY,
+        provisions=named,
+    )
+
+    assert [(r.ref, r.category) for r in plan.model_named] == [
+        ("5510 m.Geçici 112", "statute"),
+        ("2026/8 m.3.3", "admin_act"),
+    ]
+    assert "5510 m.Geçici 112" not in [r.ref for r in plan.must_read]
+    assert "5510 m.Geçici 112" not in [r.ref for r in plan.must_cite]

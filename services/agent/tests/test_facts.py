@@ -21,7 +21,7 @@ from agent.facts import (
 )
 from agent.llm_schemas import GuardFact, IntakeFact, IntakeOutput
 from agent.topics import Topic, get_topic
-from hukuk_models.chat import CaseFacts, ClarificationAnswer
+from hukuk_models.chat import CaseFacts, ClarificationAnswer, Fact
 
 TOPIC = get_topic("ise_iade")
 
@@ -587,7 +587,10 @@ def test_free_text_for_any_choice_fact_is_unknown_and_so_asked_in_its_branch() -
     ("fiil", "sections"),
     [
         ("bordro_gecersiz", ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.8.1", "2020/8 m.2.8.3"]),
-        ("ise_giris_tespit", ["2020/8 m.3.1", "2020/8 m.2.1.1", "2020/8 m.3.2"]),
+        (
+            "ise_giris_tespit",
+            ["2020/8 m.3.1", "2020/8 m.2.1.1", "2020/8 m.3.2", "2020/8 m.8.2.1", "2020/8 m.8.2.2"],
+        ),
         ("defter_ibraz", ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8"]),
         ("diger", ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8"]),
         # An unknown act (the rule question of IB-002 gives none) reads m.2.5 too (#127).
@@ -1413,3 +1416,34 @@ def test_holds_known_counts_a_branch_only_when_its_facts_are_known() -> None:
     assert holds(OLD_AGE, unknown, condition) and not holds_known(OLD_AGE, unknown, condition)
     assert holds_known(OLD_AGE, known, condition)
     assert holds_known(OLD_AGE, unknown, {})
+
+
+def test_a_fact_stored_with_a_former_option_label_keeps_its_option() -> None:
+    """A conversation open across the label change of 154b keeps `fiil` and `kendiliginden`: the
+    former label names the option for one release (review of 154b) and reads as the label now."""
+    topic = get_topic("idari_para_cezasi")
+    earlier = CaseFacts(
+        title="T",
+        facts=[
+            Fact(
+                key="fiil",
+                label="Fiil",
+                value="İşe giriş bildirgesi süresinden sonra verildi",
+                status="known",
+            ),
+            Fact(key="kendiliginden", label="K", value="Kendiliğinden verildi", status="known"),
+        ],
+    )
+    facts = build(topic, IntakeOutput(topic=topic.id, title="T", facts=[]), earlier)
+    by_key = {f.key: f for f in facts.facts}
+    fiil, own = topic.fact("fiil"), topic.fact("kendiliginden")
+    assert fiil is not None and own is not None
+    now = {o.value: o.label for o in [*fiil.choices, *own.choices]}
+    assert (by_key["fiil"].status, by_key["fiil"].value) == ("known", now["ise_giris_gec"])
+    assert by_key["kendiliginden"].value == now["kendiliginden"]
+    # A label no option ever had stays no option.
+    other = CaseFacts(
+        title="T", facts=[Fact(key="fiil", label="F", value="Başka bir şey", status="known")]
+    )
+    unknown = build(topic, IntakeOutput(topic=topic.id, title="T", facts=[]), other)
+    assert next(f for f in unknown.facts if f.key == "fiil").status == "unknown"

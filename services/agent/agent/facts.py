@@ -16,6 +16,7 @@ from agent.topics import (
     MONTHS,
     SEVERAL_YES,
     UNKNOWN,
+    DateCondition,
     Option,
     StatusRole,
     Topic,
@@ -42,8 +43,14 @@ def _norm(text: str) -> str:
 
 
 def _matching_option(fact: TopicFact, value: str) -> Option | None:
+    """The option `value` names: its value, its label or one of its former labels."""
+    key = _norm(value)
     return next(
-        (o for o in fact.choices if _norm(value) in (_norm(o.value), _norm(o.label))),
+        (
+            o
+            for o in fact.choices
+            if key in (_norm(o.value), _norm(o.label), *(_norm(f) for f in o.former_labels))
+        ),
         None,
     )
 
@@ -237,8 +244,10 @@ def build_facts(
             fact = fact or earlier.get(tf.key)
             # A fact with options is known only as one of them: anything else tells no option
             # (and no branch), and the fact is then asked where it is critical.
-            if fact and tf.choices and _matching_option(tf, fact.value or "") is None:
-                fact = None
+            if fact and tf.choices:
+                option = _matching_option(tf, fact.value or "")
+                # A former label (an earlier turn before a label change) reads as the label now.
+                fact = fact.model_copy(update={"value": option.label}) if option else None
         facts.append(fact or Fact(key=tf.key, label=tf.label, status="unknown"))
     # With a template date, the fact is the single source of truth, including unknown.
     event_date = (
@@ -285,6 +294,17 @@ def holds(topic: Topic, facts: CaseFacts, condition: Mapping[str, Sequence[str]]
         for key, states in condition.items()
         if (branch := topic.fact(key)) is not None
     )
+
+
+def holds_date(facts: CaseFacts, condition: DateCondition | None) -> bool:
+    """The date fact `condition` names is known and in its range (task 154b); no condition: it
+    always holds. An unknown date, or a value that is no date, never holds."""
+    if condition is None:
+        return True
+    fact = next((f for f in facts.facts if f.key == condition.fact), None)
+    if fact is None or fact.status != "known" or not fact.value:
+        return False
+    return condition.holds(parse_date(fact.value))
 
 
 def holds_known(topic: Topic, facts: CaseFacts, condition: Mapping[str, Sequence[str]]) -> bool:
@@ -383,15 +403,32 @@ def _words_in(words: str, text: str) -> bool:
     return bool(found) and all(_alias_in(w, text) for w in found)
 
 
-def _said_in(tf: TopicFact | None, found: IntakeFact, question: str) -> bool:
+def _said_in(
+    tf: TopicFact | None,
+    found: IntakeFact,
+    question: str,
+    earlier: Mapping[str, Fact] | None = None,
+) -> bool:
     """The message itself says the intake fact `found`: its value (a date as `stated_in` reads
-    it), or the aliases or the label of the option picked, occur in it."""
+    it), or the aliases or the label of the option picked, occur in it. An option the earlier
+    facts (`earlier`, by key) did not hold is the model's pick from this message and counts as
+    said (154b review); only one they held, the same option, may be copied and must be named.
+    `earlier` None: every option must be named."""
     text = alias_form(question)
     option = _matching_option(tf, found.option) if tf and tf.choices and found.option else None
-    if option is not None and (
-        any(_alias_in(a, text) for a in option.aliases) or _words_in(option.label, text)
-    ):
-        return True
+    if option is not None:
+        if any(_alias_in(a, text) for a in option.aliases) or _words_in(option.label, text):
+            return True
+        if earlier is not None and tf is not None:
+            held = earlier.get(found.key)
+            copied = (
+                held is not None
+                and held.status != "unknown"
+                and bool(held.value)
+                and _matching_option(tf, held.value or "") == option
+            )
+            if not copied:
+                return True
     value = (found.value or "").strip()
     if not value:
         return False
@@ -400,15 +437,20 @@ def _said_in(tf: TopicFact | None, found: IntakeFact, question: str) -> bool:
     return alias_form(value) in text
 
 
-def said_in_message(topic: Topic, extracted: IntakeOutput, question: str) -> IntakeOutput:
+def said_in_message(
+    topic: Topic, extracted: IntakeOutput, question: str, earlier: CaseFacts | None = None
+) -> IntakeOutput:
     """`extracted` with only the facts the message itself says (task 154a review). For a `yeni`
-    question: the model saw the earlier facts to judge the relation and may copy them; a fact it
-    gives that the message does not say is dropped (left unknown), the safe side. An unknown
-    fact stays as it is."""
+    question: the model saw the earlier facts (`earlier`, the thread's) to judge the relation and
+    may copy them; a fact it gives that the message does not say is dropped (left unknown), the
+    safe side. An option is dropped only when the earlier facts held that same option and the
+    message does not name it (154b review); a free-text value must occur in the message. An
+    unknown fact stays as it is."""
+    held = {f.key: f for f in earlier.facts} if earlier is not None else None
     kept = [
         f
         for f in extracted.facts
-        if f.status == "unknown" or _said_in(topic.fact(f.key), f, question)
+        if f.status == "unknown" or _said_in(topic.fact(f.key), f, question, held)
     ]
     return extracted.model_copy(update={"facts": kept})
 
@@ -417,6 +459,14 @@ def _alias_in(alias: str, text: str) -> bool:
     """`alias` starts a word of `text` (both in `alias_form`); as a stem it takes Turkish
     suffixes ("emekli" in "emekliliğim"), as `_BEGINNING` does, but never sits inside a word."""
     return re.search(rf"(?<!\w){re.escape(alias_form(alias))}", text) is not None
+
+
+def _alias_affirmed(alias: str, text: str) -> bool:
+    """`alias` occurs in `text` (as `_alias_in`) at least once not negated: the word it starts is
+    not followed by "değil" or "değildir" ("bordro geçersiz değil" names no option; 154b
+    review)."""
+    found = re.finditer(rf"(?<!\w){re.escape(alias_form(alias))}\w*", text)
+    return any(re.match(r"\s+değil", text[m.end() :]) is None for m in found)
 
 
 def alias_picks(topic: Topic, facts: CaseFacts, message: str) -> list[IntakeFact]:
@@ -431,7 +481,7 @@ def alias_picks(topic: Topic, facts: CaseFacts, message: str) -> list[IntakeFact
         fact = by_key.get(tf.key)
         if tf.key not in branches or fact is None or fact.status != "unknown":
             continue
-        named = [o for o in tf.choices if any(_alias_in(a, text) for a in o.aliases)]
+        named = [o for o in tf.choices if any(_alias_affirmed(a, text) for a in o.aliases)]
         if len(named) == 1:
             option = named[0]
             status = "assumed_never" if option.assumed_never else "known"
