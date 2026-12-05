@@ -306,13 +306,15 @@ def thresholds_of(
     """The verified thresholds of the kept rows (task 154c), each with the number of its row
     (1-based), and the codes of those dropped. A kept row's thresholds are those of the draft row
     it was kept from (the same source and quote; the last draft first); each is kept only if the
-    row's verified quote writes its number with its unit (`case_calc.threshold_problem`)."""
+    row's verified quote writes its number with its unit (`case_calc.threshold_problem`). A group
+    id is scoped to its draft: "A" of the first draft and "A" of the correction are not one
+    alternative."""
     sources = {s.source_id: s for s in read}
     found: list[tuple[int, RowThreshold]] = []
     dropped: Counter[str] = Counter()
     for number, kept in enumerate(rows, start=1):
         key = _row_key(kept)
-        for draft in reversed(drafts):
+        for index, draft in reversed(list(enumerate(drafts))):
             match = next(
                 (
                     r
@@ -325,7 +327,7 @@ def thresholds_of(
                 None,
             )
             if match is not None:
-                verified, lost = row_thresholds(match, kept)
+                verified, lost = row_thresholds(match, kept, scope=index)
                 found += [(number, t) for t in verified]
                 dropped.update(lost)
                 break

@@ -1100,8 +1100,8 @@ export interface components {
         };
         /**
          * CalculationAlternative
-         * @description One alternative condition of a computed case (task 154c), e.g. "7000 gün prim" or "25 yıl
-         *     sigortalılık ve 4500 gün prim", every number written by code from verified rows.
+         * @description One alternative condition of a computed case (task 154c), e.g. "N gün prim" or "X yıl
+         *     sigortalılık ve M gün prim", every number written by code from verified rows.
          */
         CalculationAlternative: {
             /** Earliest */

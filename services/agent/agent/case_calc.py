@@ -2,7 +2,7 @@
 
 A case question that gives a start date and/or a day count of contribution and asks about the
 entitlement or its time is computed here, against the thresholds of the verified holding rows:
-for each alternative condition (e.g. 7000 days; or 25 years of insurance and 4500 days) the
+for each alternative condition (e.g. N days; or X years of insurance and M days) the
 missing days, the date the years condition is met, and the earliest date under a stated
 assumption (uninterrupted work, 30 days of contribution a month). The numbers come from the rows'
 quotes, never from the model: a threshold the quote does not write (in digits or in words, with
@@ -75,7 +75,7 @@ _WORD_VALUES = {
 # Longest first, so that "altmış" is not read as "altı".
 _WORD = "|".join(sorted(_WORD_VALUES, key=len, reverse=True))
 _UNIT_AFTER = r"\s*(?:tam\s+)?(gün|yıl|yaş)"
-_DIGIT_NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.\d{3})+|\d+)(?![\d.,]\d)" + _UNIT_AFTER)
+_DIGIT_NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.\d{3})+|\d+)(?![.,]?\d)" + _UNIT_AFTER)
 _WORD_NUMBER = re.compile(rf"(?<!\w)((?:(?:{_WORD})\s?)+?)\s*(?:tam\s+)?(gün|yıl|yaş)")
 _MORPHEME = re.compile(_WORD)
 
@@ -131,16 +131,26 @@ def threshold_problem(threshold: ThresholdDraft, quote: str) -> str | None:
     return None
 
 
+# An "or" written in a quote: one row that states alternatives ("N gün ... veya X yıl").
+_OR_IN_QUOTE = re.compile(r"(?<!\w)(?:veya|ya\s+da)(?!\w)")
+
+
+def has_or(quote: str) -> bool:
+    return _OR_IN_QUOTE.search(alias_form(quote)) is not None
+
+
 @dataclass(frozen=True)
 class RowThreshold:
-    """A threshold of a verified row: its kind and number (in the quote), the model's group id,
-    and the row's source."""
+    """A threshold of a verified row: its kind and number (in the quote), the model's group id
+    (scoped to the draft it came from), the row's source, and whether the row's quote writes an
+    "or"."""
 
     kind: ThresholdKind
     value: int
     group: str | None
     source_id: str
     ref: str
+    or_in_quote: bool = False
 
     def as_state(self, row: int) -> dict[str, Any]:
         return {
@@ -150,24 +160,37 @@ class RowThreshold:
             "group": self.group,
             "source_id": self.source_id,
             "ref": self.ref,
+            "or_in_quote": self.or_in_quote,
         }
 
     @classmethod
     def from_state(cls, data: dict[str, Any]) -> "RowThreshold":
-        return cls(data["kind"], data["value"], data["group"], data["source_id"], data["ref"])
+        return cls(
+            data["kind"],
+            data["value"],
+            data["group"],
+            data["source_id"],
+            data["ref"],
+            data.get("or_in_quote", False),
+        )
 
 
-def row_thresholds(draft: RowDraft, kept: HoldingRow) -> tuple[list[RowThreshold], Counter[str]]:
+def row_thresholds(
+    draft: RowDraft, kept: HoldingRow, scope: int = 0
+) -> tuple[list[RowThreshold], Counter[str]]:
     """The thresholds of a kept row whose number its (verified) quote writes, and the codes of
-    those dropped."""
+    those dropped. The model's group id is prefixed with `scope` (the index of the draft the row
+    came from): ids of different drafts are never one group."""
     kept_thresholds: list[RowThreshold] = []
     dropped: Counter[str] = Counter()
+    group = f"{scope}:{draft.alternative}" if draft.alternative is not None else None
+    either = has_or(kept.condition_quote)
     for t in draft.thresholds:
         if problem := threshold_problem(t, kept.condition_quote):
             dropped[problem] += 1
             continue
         found = RowThreshold(
-            t.kind, t.value, draft.alternative, kept.citation.source_id, kept.citation.ref
+            t.kind, t.value, group, kept.citation.source_id, kept.citation.ref, either
         )
         if found not in kept_thresholds:
             kept_thresholds.append(found)
@@ -191,18 +214,25 @@ def alternatives(
 ) -> tuple[list[Alternative], Counter[str]]:
     """The alternatives the thresholds of the rows (with their row numbers) make. Rows sharing a
     group id are one alternative (an "and"), different ids are an "or". A group is kept only if
-    all its rows cite the same source and it states each kind once. Rows with no group id: one
-    such row is an alternative of its own (its thresholds hold together); several are ambiguous
-    (an "and" or an "or" is not known) and drop. Duplicate alternatives count once."""
+    all its rows cite the same source and it states each kind once. Rows with no group id are
+    ambiguous (an "and" or an "or" is not known) and drop when: any other row has a group id,
+    there are several of them, or the one row states thresholds of more than one kind and its
+    quote writes "veya"/"ya da". Otherwise the one ungrouped row is an alternative of its own
+    (its thresholds hold together). Duplicate alternatives count once."""
     dropped: Counter[str] = Counter()
     groups: dict[str, list[tuple[int, RowThreshold]]] = {}
     for number, t in numbered:
         key = f"g:{t.group}" if t.group is not None else f"r:{number}"
         groups.setdefault(key, []).append((number, t))
     ungrouped = [k for k in groups if k.startswith("r:")]
+    any_grouped = len(ungrouped) < len(groups)
     found: list[Alternative] = []
     for key, members in groups.items():
-        if key.startswith("r:") and len(ungrouped) > 1:
+        if key.startswith("r:") and (
+            any_grouped
+            or len(ungrouped) > 1
+            or (len({t.kind for _, t in members}) > 1 and any(t.or_in_quote for _, t in members))
+        ):
             dropped[UNGROUPED] += len(members)
             continue
         if len({t.source_id for _, t in members}) > 1:
@@ -234,9 +264,13 @@ _KIND_ORDER: dict[ThresholdKind, int] = {
 # The case's values. The question as the user wrote it; the facts as the intake (or the user's
 # correction) recorded them, which win.
 _NUMBER = r"(\d{1,3}(?:\.\d{3})+|\d+)"
+# A day count followed by "eksik"/"kal..." is what is missing, not what is given ("25 gün primim
+# eksik mi?").
+_NOT_GIVEN = r"(?!\w)(?!\s+(?:eksi|kal))"
 _DAYS_IN_QUESTION = (
-    re.compile(rf"(?<![\w.,]){_NUMBER}\s*gün\w*\s+(?:\w+\s+){{0,2}}?prim\w*"),
-    re.compile(rf"prim\w*\s+gün\w*\s+(?:sayı\w*\s+)?(?:\w+\s+)?{_NUMBER}(?![\d.,]\d)"),
+    re.compile(rf"(?<![\w.,]){_NUMBER}\s*gün\w*\s+(?:\w+\s+){{0,2}}?prim\w*{_NOT_GIVEN}"),
+    re.compile(rf"(?<![\w.,]){_NUMBER}\s*prim\w*\s+gün\w*{_NOT_GIVEN}"),
+    re.compile(rf"prim\w*\s+gün\w*\s+(?:sayı\w*\s+)?(?:\w+\s+)?{_NUMBER}(?![.,]?\d){_NOT_GIVEN}"),
 )
 _YEARS_IN_QUESTION = re.compile(rf"(?<![\w.,]){_NUMBER}\s*yıl\w*\s+(?:\w+\s+){{0,1}}?sigortalı\w*")
 # What marks a date as the start: the beginning of work or of the insurance.
@@ -396,15 +430,37 @@ def _computed_alternative(
     )
 
 
+# Why nothing (or not everything) was computed: fixed codes, for the trace.
+NO_THRESHOLD_CODE = "no_threshold"
+MISSING_FACT = "missing_fact"
+
+
 @dataclass
 class CaseCalc:
     """The computation of a case question: the public result, whether a number was computed,
-    and the numbers the answer may state (the gate's check)."""
+    the numbers the answer may state (the gate's check) and the kinds of thresholds used."""
 
     calculation: Calculation
     computed: bool
     days: set[int] = field(default_factory=set)
     dates: set[date] = field(default_factory=set)
+    kinds: frozenset[ThresholdKind] = frozenset()
+
+    def trace(self) -> dict[str, Any]:
+        """What the trace keeps (KVKK md. 31): only facts of the computation that hold no value
+        of the user's case. No missing days, no date, no input: they are derived from the user's
+        day count and start date and stay in the answer only."""
+        reason = None
+        if not self.computed:
+            reason = NO_THRESHOLD_CODE
+        elif self.calculation.needs:
+            reason = MISSING_FACT
+        return {
+            "computed": self.computed,
+            "alternatives": len(self.calculation.alternatives),
+            "kinds": sorted(self.kinds, key=lambda k: _KIND_ORDER[k]),
+            "not_computed": reason,
+        }
 
 
 NO_THRESHOLD = (
@@ -445,6 +501,7 @@ def compute(found: Sequence[Alternative], inputs: CaseInputs, today: date) -> Ca
                 conditions=conditions,
             ),
             computed=False,
+            kinds=frozenset(k for a in found for k, _ in a.thresholds),
         )
     results = []
     needs: list[str] = []
@@ -467,6 +524,11 @@ def compute(found: Sequence[Alternative], inputs: CaseInputs, today: date) -> Ca
         assumptions.append("Verilen prim günü bugüne kadarki toplam prim günü kabul edilmiştir.")
     if inputs.start_is_entry:
         assumptions.append("Verilen işe giriş tarihi ilk sigortalılık başlangıcı kabul edilmiştir.")
+    if inputs.start is None and inputs.insured_years is not None:
+        assumptions.append(
+            "Verilen sigortalılık süresi hesap tarihinde tamamlanmış tam yıl kabul edilmiş; "
+            "eksik yıllar hesap tarihinden itibaren tam yıl olarak sayılmıştır."
+        )
     summary = None
     if earliest is not None:
         which = [r.label for r in results if r.earliest == earliest]
@@ -487,7 +549,13 @@ def compute(found: Sequence[Alternative], inputs: CaseInputs, today: date) -> Ca
     )
     days = {r.missing_days for r in results if r.missing_days is not None}
     dates_ok = {d for r in results for d in (r.years_met_on, r.earliest) if d is not None}
-    return CaseCalc(calculation, computed=True, days=days, dates={*dates_ok, today})
+    return CaseCalc(
+        calculation,
+        computed=True,
+        days=days,
+        dates={*dates_ok, today},
+        kinds=frozenset(k for a in found for k, _ in a.thresholds),
+    )
 
 
 def case_calculation(
@@ -553,11 +621,20 @@ def prompt_block(calc: CaseCalc) -> str:
 
 # What the answer states as missing days: "1.200 gün daha", "1200 gün prim eksiği",
 # "eksik prim gün sayısı 1.200". In `alias_form`.
+# "Eksiksiz" (in full) is no missing count; a number after "eksik"/"kalan" is a day count only
+# if "gün" follows it or the label before it is one of days ("eksik prim günü 1.200"), and then
+# not if another unit follows ("kalan 40 ay", "kalanı 2031 yılında").
+_MISSING = r"(?:eksik(?!siz)|kalan)\w*"
+_LINK = r"\s*(?::|olarak|ise)?\s*"
 _STATED_DAYS = (
-    re.compile(rf"(?<![\w.,]){_NUMBER}\s*gün\w*\s+(?:prim\w*\s+)?(?:daha|eksi\w*|kal\w*)"),
+    re.compile(rf"(?<![\w.,]){_NUMBER}\s*gün\w*\s+(?:prim\w*\s+)?(?:daha|eksi(?!ksiz)\w*|kal\w*)"),
     re.compile(
-        rf"(?<!\w)(?:eksik|kalan)\w*(?:\s+(?:prim|gün\w*|sayı\w*|ödeme))*\s*(?::|olarak|ise)?"
-        rf"\s*{_NUMBER}(?![\d.,]\d)"
+        rf"(?<!\w){_MISSING}(?:\s+(?:prim|sayı|süre|ödeme)\w*)*{_LINK}{_NUMBER}(?![.,]?\d)"
+        r"\s*gün"
+    ),
+    re.compile(
+        rf"(?<!\w){_MISSING}(?:\s+(?:prim|ödeme)\w*)*\s+gün\w*(?:\s+sayı\w*)?{_LINK}"
+        rf"{_NUMBER}(?![.,]?\d)(?!\s*(?:ay|yıl|yaş|hafta|tarih)\w*)"
     ),
 )
 

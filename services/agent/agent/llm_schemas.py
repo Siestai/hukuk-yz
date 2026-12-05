@@ -184,7 +184,7 @@ class ThresholdDraft(LlmModel):
     unit: Literal["gün", "yıl", "yaş"]
 
 
-# The thresholds one row may state ("25 yıldan beri sigortalı ... 4500 gün": two).
+# The thresholds one row may state ("X yıldan beri sigortalı ... M gün": two).
 MAX_ROW_THRESHOLDS = 3
 
 
@@ -232,9 +232,9 @@ class RowDraft(LlmModel):
     aspect: Annotated[RowAspect | None, BeforeValidator(_row_aspect)] = None
     # The numbers of the condition (task 154c), each as the quote writes it.
     thresholds: Annotated[list[ThresholdDraft], BeforeValidator(_thresholds)] = []
-    # The alternative the row's thresholds belong to: rows of one alternative ("25 yıl sigortalılık
-    # ve 4500 gün") share an id; another id is an "or" ("7000 gün"). Code keeps a group only if
-    # all its rows cite the same source.
+    # The alternative the row's thresholds belong to: rows of one alternative ("X yıl sigortalılık
+    # ve M gün") share an id; another id is an "or" ("N gün"). Code keeps a group only if all its
+    # rows cite the same source; ids are scoped to the draft (`holding.thresholds_of`).
     alternative: Annotated[str | None, BeforeValidator(_alternative)] = None
 
 

@@ -3633,9 +3633,10 @@ GECICI_9_FULL = hit(
     f"erkek ise 60 yaşını doldurmak ve {GECICI_9_7000} veya kadın ise 58, erkek ise 60 yaşını "
     f"doldurmak ve {GECICI_9_4500}, yaşlılık ve ölüm sigortaları primi ödemiş olmak şartıyla",
 )
-QF_005_QUESTION = (
-    "1.2.2006'da işe başladım, bugüne kadar 5800 gün primim var. Emeklilik nedeniyle kıdem "
-    "tazminatı alarak en erken ne zaman ayrılabilirim?"
+# A case question: an entry date and a day count, the earliest date asked.
+CASE_QUESTION = (
+    "İşe giriş tarihim 1.2.2006, şu ana kadar ödenmiş 5800 gün prim var. Kıdem tazminatımı "
+    "alıp emekliliğe dayanarak işten en erken ne zaman çıkabilirim?"
 )
 
 
@@ -3678,7 +3679,7 @@ def _case_draft(headline: str, text: str) -> dict[str, Any]:
     }
 
 
-def _qf_005_intake(scope: str = "somut") -> dict[str, Any]:
+def _case_intake(scope: str = "somut") -> dict[str, Any]:
     return {
         "topic": "kidem_ihbar",
         "title": "Emeklilik nedeniyle kıdem",
@@ -3692,17 +3693,17 @@ def _qf_005_intake(scope: str = "somut") -> dict[str, Any]:
     }
 
 
-async def test_qf_005_missing_days_and_the_earliest_date_are_computed_by_code(
+async def test_a_case_question_has_its_missing_days_and_earliest_date_computed_by_code(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """QF-005: an entry date and a day count, the earliest date asked: nothing is asked, the
+    """An entry date and a day count, the earliest date asked: nothing is asked, the
     holding rows' verified thresholds (7000 days; or 25 years and 4500 days) are computed by
     code, the draft is given the fixed numbers and its answer states them, citing Geçici m.9."""
     import logging
 
     caplog.set_level(logging.INFO)
     script = Script(
-        intake=_qf_005_intake(),
+        intake=_case_intake(),
         holding=_gecici_9_rows(),
         drafts=[
             # The model's own arithmetic, wrong: corrected once.
@@ -3718,7 +3719,7 @@ async def test_qf_005_missing_days_and_the_earliest_date_are_computed_by_code(
     )
     graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_9_FULL]))
 
-    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=QF_005_QUESTION))
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=CASE_QUESTION))
 
     assert _asked(events) == []
     answer = only(events, AnswerEvent).answer
@@ -3740,19 +3741,41 @@ async def test_qf_005_missing_days_and_the_earliest_date_are_computed_by_code(
     outputs = _trace_outputs(caplog)
     assert outputs["node holding_map"]["thresholds"] == 3
     calculation = outputs["node draft"]["calculation"]
-    assert calculation["computed"] is True
-    assert calculation["missing_days"] == [0, 1200]
+    assert calculation == {
+        "computed": True,
+        "alternatives": 2,
+        "kinds": ["sigortalilik_yili", "prim_gunu"],
+        "not_computed": None,
+        "groups_dropped_by": {},
+    }
     assert outputs["node draft"]["issue_counts"] == {}
-    # No user value in the trace (KVKK md.31): only fixed counts and computed results.
+    # No user value in the trace (KVKK md. 31), nor anything computed from one: no missing days,
+    # no date met, no earliest date (task 154c review); the answer alone has them.
     traced = json.dumps(_trace_outputs(caplog), ensure_ascii=False, default=str)
-    assert "5800" not in traced and "işe başladım" not in traced
+    for value in (
+        "5800",
+        "5.800",
+        "İşe giriş tarihim",
+        "1200",
+        "1.200",
+        "1300",
+        "1.300",
+        "missing_days",
+        "earliest",
+        "2030",
+        "2031",
+        "28.02",
+        "01.02",
+        "2006",
+    ):
+        assert value not in traced, value
 
 
 async def test_a_threshold_the_quote_does_not_write_is_not_computed() -> None:
     """The model's 7200 is not in the quote: that alternative drops; the other one is still
     computed, and no number stands on the model's arithmetic."""
     script = Script(
-        intake=_qf_005_intake(),
+        intake=_case_intake(),
         holding=_gecici_9_rows(seven_thousand=7200),
         drafts=[
             _case_draft(
@@ -3763,7 +3786,7 @@ async def test_a_threshold_the_quote_does_not_write_is_not_computed() -> None:
     )
     graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_9_FULL]))
 
-    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=QF_005_QUESTION))
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=CASE_QUESTION))
 
     computed = only(events, AnswerEvent).answer.calculations[0]
     assert [a.label for a in computed.alternatives] == ["25 yıl sigortalılık ve 4.500 gün prim"]
@@ -3772,7 +3795,7 @@ async def test_a_threshold_the_quote_does_not_write_is_not_computed() -> None:
 
 async def test_with_no_verified_threshold_the_answer_says_what_is_missing() -> None:
     script = Script(
-        intake=_qf_005_intake(),
+        intake=_case_intake(),
         holding={"rows": [row("statute:5510:gecici9", GECICI_9_7000, "unknown")]},
         drafts=[
             _case_draft(
@@ -3783,7 +3806,7 @@ async def test_with_no_verified_threshold_the_answer_says_what_is_missing() -> N
     )
     graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_9_FULL]))
 
-    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=QF_005_QUESTION))
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=CASE_QUESTION))
 
     answer = only(events, AnswerEvent).answer
     computed = answer.calculations[0]
@@ -3795,7 +3818,7 @@ async def test_with_no_verified_threshold_the_answer_says_what_is_missing() -> N
 async def test_a_general_question_computes_nothing() -> None:
     """T2: the same entry date, but the conditions are asked as a rule: nothing is computed."""
     script = Script(
-        intake=_qf_005_intake(scope="genel"),
+        intake=_case_intake(scope="genel"),
         holding={"rows": [row("statute:5510:gecici9", GECICI_9_7000)]},
         drafts=[
             general_draft(

@@ -21,6 +21,7 @@ from agent.case_calc import (
     case_inputs,
     compute,
     date_after_days,
+    has_or,
     prompt_block,
     quote_numbers,
     stated_days,
@@ -32,17 +33,20 @@ from agent.llm_schemas import RowDraft, ThresholdDraft
 from hukuk_models.chat import CaseFacts, Fact
 
 TODAY = date(2026, 10, 28)
-QF_005 = (
-    "1.2.2006'da işe başladım, bugüne kadar 5800 gün primim var. Emeklilik nedeniyle kıdem "
-    "tazminatı alarak en erken ne zaman ayrılabilirim?"
+# A case question: an entry date and a day count, the earliest date asked.
+CASE_QUESTION = (
+    "İşe giriş tarihim 1.2.2006, şu ana kadar ödenmiş 5800 gün prim var. Kıdem tazminatımı "
+    "alıp emekliliğe dayanarak işten en erken ne zaman çıkabilirim?"
 )
 SEVEN_THOUSAND = Alternative("5510 m.Geçici 9", (("prim_gunu", 7000),))
 TWENTY_FIVE = Alternative("5510 m.Geçici 9", (("sigortalilik_yili", 25), ("prim_gunu", 4500)))
 NO_FACTS = CaseFacts(title="t", facts=[])
 
 
-def t(kind: str, value: int, group: str | None = None, source: str = "s1") -> RowThreshold:
-    return RowThreshold(kind, value, group, source, "5510 m.Geçici 9")  # type: ignore[arg-type]
+def t(
+    kind: str, value: int, group: str | None = None, source: str = "s1", *, either: bool = False
+) -> RowThreshold:
+    return RowThreshold(kind, value, group, source, "5510 m.Geçici 9", either)  # type: ignore[arg-type]
 
 
 # Numbers in the quote
@@ -155,6 +159,58 @@ def test_one_row_with_no_group_is_its_own_alternative() -> None:
     assert found == [TWENTY_FIVE]
 
 
+def test_one_row_whose_quote_writes_an_or_between_kinds_is_ambiguous_and_drops() -> None:
+    """Task 154c review: "N gün ... veya X yıl ve M gün" in one row is no "and"."""
+    found, dropped = alternatives(
+        [
+            (1, t("prim_gunu", 7000, either=True)),
+            (1, t("sigortalilik_yili", 25, either=True)),
+        ]
+    )
+
+    assert found == []
+    assert dropped == {UNGROUPED: 2}
+
+
+def test_one_row_with_an_or_but_one_kind_is_kept() -> None:
+    # "veya" elsewhere in the quote, one threshold: no "and" is assumed.
+    found, dropped = alternatives([(1, t("prim_gunu", 7000, either=True))])
+
+    assert found == [SEVEN_THOUSAND]
+    assert dropped == {}
+
+
+@pytest.mark.parametrize(
+    ("quote", "either"),
+    [
+        ("7000 gün prim ödemiş olmak veya 25 yıldan beri sigortalı bulunmak", True),
+        ("7000 gün prim ya da 25 yıl sigortalılık", True),
+        ("Ya da şartıyla", True),
+        ("25 yıldan beri sigortalı bulunmak ve en az 4500 gün", False),
+        # "veya" inside a word is none.
+        ("seveyazı 25 yıl", False),
+        ("yada 25 yıl", False),
+    ],
+)
+def test_an_or_in_a_quote(quote: str, either: bool) -> None:
+    assert has_or(quote) is either
+
+
+def test_ungrouped_rows_drop_when_another_row_has_a_group() -> None:
+    """Task 154c review: grouped and ungrouped rows mixed: the ungrouped one is not silently an
+    "or" of its own."""
+    found, dropped = alternatives(
+        [
+            (1, t("sigortalilik_yili", 25, "A")),
+            (1, t("prim_gunu", 4500, "A")),
+            (2, t("prim_gunu", 3600)),
+        ]
+    )
+
+    assert found == [TWENTY_FIVE]
+    assert dropped == {UNGROUPED: 1}
+
+
 def test_several_rows_with_no_group_are_ambiguous_and_drop() -> None:
     found, dropped = alternatives([(1, t("prim_gunu", 7000)), (2, t("prim_gunu", 4500))])
 
@@ -209,7 +265,7 @@ def test_years_from_a_leap_day() -> None:
 # The computation
 
 
-def test_qf_005_missing_days_and_the_earliest_date() -> None:
+def test_missing_days_and_the_earliest_date_of_two_alternatives() -> None:
     calc = compute(
         [SEVEN_THOUSAND, TWENTY_FIVE],
         CaseInputs(start=date(2006, 2, 1), start_is_entry=True, days=5800),
@@ -267,6 +323,15 @@ def test_years_of_insurance_given_instead_of_a_start_date() -> None:
 
     assert calc is not None
     assert calc.calculation.alternatives[0].years_met_on == date(2031, 10, 28)
+    # Task 154c review: the whole-years-from-today rule is stated.
+    assert any("tam yıl" in a for a in calc.calculation.assumptions)
+
+
+def test_a_start_date_states_no_whole_years_rule() -> None:
+    calc = compute([TWENTY_FIVE], CaseInputs(start=date(2006, 2, 1), days=5000), TODAY)
+
+    assert calc is not None
+    assert not any("tam yıl" in a for a in calc.calculation.assumptions)
 
 
 def test_without_a_start_date_the_years_alternative_is_not_computed() -> None:
@@ -307,6 +372,34 @@ def test_no_verified_threshold_computes_nothing_and_says_so() -> None:
     assert "sayı yazma" in prompt_block(calc)
 
 
+def test_the_trace_holds_no_value_of_the_case() -> None:
+    """Task 154c review (KVKK md. 31): the trace has whether it was computed, how many
+    alternatives, which kinds and why not; no missing days, date or input of the case."""
+    computed = compute(
+        [SEVEN_THOUSAND, TWENTY_FIVE], CaseInputs(start=date(2006, 2, 1), days=5800), TODAY
+    )
+    partial = compute([SEVEN_THOUSAND, TWENTY_FIVE], CaseInputs(days=5800), TODAY)
+    nothing = compute([], CaseInputs(days=5800), TODAY)
+    assert computed is not None and partial is not None and nothing is not None
+
+    assert computed.trace() == {
+        "computed": True,
+        "alternatives": 2,
+        "kinds": ["sigortalilik_yili", "prim_gunu"],
+        "not_computed": None,
+    }
+    assert partial.trace()["not_computed"] == "missing_fact"
+    assert nothing.trace() == {
+        "computed": False,
+        "alternatives": 0,
+        "kinds": [],
+        "not_computed": "no_threshold",
+    }
+    traced = repr([computed.trace(), partial.trace(), nothing.trace()])
+    for value in ("5800", "1200", "2006", "2030", "2031", "2026"):
+        assert value not in traced
+
+
 def test_a_start_date_alone_and_no_threshold_is_no_calculation() -> None:
     assert compute([], CaseInputs(start=date(2020, 1, 1)), TODAY) is None
 
@@ -315,7 +408,7 @@ def test_a_start_date_alone_and_no_threshold_is_no_calculation() -> None:
 
 
 def test_the_question_gives_the_start_and_the_days() -> None:
-    assert case_inputs(QF_005, NO_FACTS, TODAY) == CaseInputs(
+    assert case_inputs(CASE_QUESTION, NO_FACTS, TODAY) == CaseInputs(
         start=date(2006, 2, 1), start_is_entry=True, days=5800
     )
 
@@ -329,7 +422,7 @@ def test_the_recorded_facts_win() -> None:
         ],
     )
 
-    found = case_inputs(QF_005, facts, TODAY)
+    found = case_inputs(CASE_QUESTION, facts, TODAY)
 
     assert (found.start, found.days, found.start_is_entry) == (date(2006, 3, 1), 5900, False)
 
@@ -358,6 +451,23 @@ def test_the_years_of_insurance_of_a_question() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("question", "days"),
+    [
+        # Task 154c review: the number before "prim gün...".
+        ("5.800 prim günüm var, ne zaman emekli olurum?", 5800),
+        ("6000 prim gününü doldurdum.", 6000),
+        ("Prim günüm 5800, ne zaman ayrılabilirim?", 5800),
+        # What is missing is no given day count.
+        ("25 gün primim eksik mi?", None),
+        ("25 prim günüm eksik, ne zaman ayrılabilirim?", None),
+        ("100 gün primim kaldı mı?", None),
+    ],
+)
+def test_the_day_count_of_a_question(question: str, days: int | None) -> None:
+    assert case_inputs(question, NO_FACTS, TODAY).days == days
+
+
 def test_two_day_counts_are_none() -> None:
     found = case_inputs("5800 gün primim var, eşimin 3000 gün primi var.", NO_FACTS, TODAY)
 
@@ -366,7 +476,7 @@ def test_two_day_counts_are_none() -> None:
 
 def test_only_a_case_question_about_the_entitlement_or_its_time_is_computed() -> None:
     numbered = [(1, t("prim_gunu", 7000, "A"))]
-    kwargs = {"question": QF_005, "facts": NO_FACTS, "thresholds": numbered, "today": TODAY}
+    kwargs = {"question": CASE_QUESTION, "facts": NO_FACTS, "thresholds": numbered, "today": TODAY}
 
     computed, _ = case_calculation(question_type="olay", asked_aspects=["sure"], **kwargs)  # type: ignore[arg-type]
     general, _ = case_calculation(question_type="bilgi", asked_aspects=["kosul"], **kwargs)  # type: ignore[arg-type]
@@ -387,6 +497,25 @@ def test_stated_missing_days() -> None:
     # A threshold is no missing count.
     assert stated_days("7000 gün prim ödemiş olmak gerekir.") == set()
     assert stated_days("7000 gün koşulu için eksik prim günü 1.200 gündür.") == {1200}
+    assert stated_days("Eksik prim günü 1.200'dür.") == {1200}
+    assert stated_days("Kalan 900 gün prim ödenmelidir.") == {900}
+    assert stated_days("Eksik kalan süre 900 gündür.") == {900}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Task 154c review probes: another unit, a year, or "in full" is no missing day count.
+        "Kalan 40 ay içinde prim ödenmelidir.",
+        "Kalanı 2031 yılında tamamlanır.",
+        "4500 gün eksiksiz ödenmelidir.",
+        "Eksiksiz 3600 gün prim ödenmiş olmalıdır.",
+        "Eksik prim günü 2031 yılında tamamlanır.",
+        "Kalan süre 3 yıldır.",
+    ],
+)
+def test_no_missing_days_are_stated(text: str) -> None:
+    assert stated_days(text) == set()
 
 
 def test_a_different_number_or_date_is_wrong() -> None:

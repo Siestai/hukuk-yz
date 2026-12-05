@@ -184,7 +184,7 @@ Birebir geçmeyen satır silinir.
 ödeme gün sayısı; sigortalilik_yili: sigortalılık süresi, yıl; yas: yaş; hizmet_yili: hizmet \
 süresi, yıl), value (alıntıda yazılan sayı) ve unit (gün, yıl veya yaş). Sayı alıntıda birimiyle \
 birlikte aynen geçmelidir; geçmeyen eşik silinir. Hesap yapma, eşik türetme.
-- Birbirinin seçeneği olan koşullar ("7000 gün ... veya 25 yıl sigortalılık ve 4500 gün") için \
+- Birbirinin seçeneği olan koşullar ("N gün ... veya X yıl sigortalılık ve M gün") için \
 alternative alanına seçenek kimliği yaz: aynı seçeneğin satırlarına aynı kimliği ("A"), öteki \
 seçeneğe başka kimliği ("B") ver. Bir seçeneğin satırları aynı kaynaktan olmalıdır.
 {ASPECT_RULE}
@@ -215,7 +215,7 @@ benzer veya uydurma anahtar yazma. Böyle bir anahtara dayanan satır silinir.
 ödeme gün sayısı; sigortalilik_yili: sigortalılık süresi, yıl; yas: yaş; hizmet_yili: hizmet \
 süresi, yıl), value (alıntıda yazılan sayı) ve unit (gün, yıl veya yaş). Sayı alıntıda birimiyle \
 birlikte aynen geçmelidir; geçmeyen eşik silinir. Hesap yapma, eşik türetme.
-- Birbirinin seçeneği olan koşullar ("7000 gün ... veya 25 yıl sigortalılık ve 4500 gün") için \
+- Birbirinin seçeneği olan koşullar ("N gün ... veya X yıl sigortalılık ve M gün") için \
 alternative alanına seçenek kimliği yaz: aynı seçeneğin satırlarına aynı kimliği ("A"), öteki \
 seçeneğe başka kimliği ("B") ver. Bir seçeneğin satırları aynı kaynaktan olmalıdır.
 - Resmi dil kuralı, ürettiğin condition ve fact_value alanlarının tamamı için geçerlidir; \

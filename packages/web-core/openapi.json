@@ -1065,7 +1065,7 @@
       },
       "CalculationAlternative": {
         "additionalProperties": false,
-        "description": "One alternative condition of a computed case (task 154c), e.g. \"7000 gün prim\" or \"25 yıl\nsigortalılık ve 4500 gün prim\", every number written by code from verified rows.",
+        "description": "One alternative condition of a computed case (task 154c), e.g. \"N gün prim\" or \"X yıl\nsigortalılık ve M gün prim\", every number written by code from verified rows.",
         "properties": {
           "earliest": {
             "anyOf": [

@@ -1354,18 +1354,12 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             rec.output["asked_aspects"] = aspects
             rec.output["status_order"] = order
             rec.output["must_cite"] = must_cite
-            # Fixed values only: whether a computation ran, its alternatives and earliest date.
+            # Non-personal facts of the computation only (KVKK md. 31, task 154c review): no
+            # missing days, no date, nothing derived from the user's facts; the answer has them.
             rec.output["calculation"] = (
                 None
                 if calc is None
-                else {
-                    "computed": calc.computed,
-                    "alternatives": len(calc.calculation.alternatives),
-                    "missing_days": sorted(calc.days),
-                    "earliest": calc.calculation.earliest,
-                    "needs": len(calc.calculation.needs),
-                    "groups_dropped_by": dict(groups_dropped),
-                }
+                else {**calc.trace(), "groups_dropped_by": dict(groups_dropped)}
             )
             # The draft sees every source read, unbudgeted in v1 (docs/tasks/25, "draft input
             # budget: follow-up"); its size is traced next to the holding input's.

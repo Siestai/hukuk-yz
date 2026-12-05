@@ -1380,7 +1380,7 @@ def check_calc(output: dict[str, Any], calc: CaseCalc, *, final: bool = False) -
         date_assumed=False,
         final=final,
         calc=calc,
-        question="1.2.2006'da işe başladım, 5800 gün primim var.",
+        question="İşe giriş tarihim 1.2.2006, ödenmiş 5800 gün prim var.",
         today=CALC_TODAY,
     )
 

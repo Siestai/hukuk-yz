@@ -266,8 +266,8 @@ ThresholdKind = Literal["prim_gunu", "sigortalilik_yili", "yas", "hizmet_yili"]
 
 
 class CalculationAlternative(ChatModel):
-    """One alternative condition of a computed case (task 154c), e.g. "7000 gün prim" or "25 yıl
-    sigortalılık ve 4500 gün prim", every number written by code from verified rows."""
+    """One alternative condition of a computed case (task 154c), e.g. "N gün prim" or "X yıl
+    sigortalılık ve M gün prim", every number written by code from verified rows."""
 
     # Code-written: the thresholds of the alternative ("7.000 gün prim").
     label: str
