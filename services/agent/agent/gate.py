@@ -17,6 +17,11 @@ alone: the draft is corrected once, then such a point drops and such a headline 
 counted. And a source the template requires to be cited (`must_cite`, read and in its branch) is
 cited by a point or a branch: the draft is corrected once, then the answer passes and the trace
 names it (`uncited_required`).
+
+Task 154c: a case whose numbers code computed (`agent.case_calc`) may state no other number of
+missing days and no other future date than computed (or written in the question, the facts or the
+sources): the draft is corrected once, then such a point or branch drops, such a sentence of the
+gerekçe drops, and such a headline is refused. With nothing computed, any such number is refused.
 """
 
 import re
@@ -26,6 +31,7 @@ from datetime import date
 
 from pydantic import BaseModel, ValidationError
 
+from agent.case_calc import CaseCalc, mismatch_feedback, wrong_numbers
 from agent.facts import critical_unknown
 from agent.llm_schemas import CitationPick, DraftOutput
 from agent.sources import (
@@ -39,7 +45,7 @@ from agent.sources import (
     summarize,
     valid_on,
 )
-from agent.topics import Topic, alias_form
+from agent.topics import Topic, alias_form, dates_in
 from hukuk_models.chat import (
     Answer,
     AnswerPoint,
@@ -411,6 +417,28 @@ def case_framed(headline: str) -> bool:
     )
 
 
+def known_dates(
+    question: str, facts: CaseFacts, read: Sequence[ReadSource], applied_on: date
+) -> set[date]:
+    """The dates an answer may repeat besides the computed ones: those of the question, the
+    facts, the sources read and the date of the law applied."""
+    texts = [question, *(f.value or "" for f in facts.facts)]
+    texts += [p.text for s in read for p in s.passages]
+    found = {d for t in texts for d in dates_in(t)}
+    return found | {applied_on} | ({facts.event_date} if facts.event_date else set())
+
+
+def calculations_of(
+    topic: Topic, question_type: QuestionType, calc: CaseCalc | None
+) -> list[Calculation]:
+    """The answer's calculations: the case computed (task 154c) first, then what the template's
+    calculations need. A general answer has none (md. 29)."""
+    if question_type == "bilgi":
+        return []
+    computed = [calc.calculation] if calc is not None else []
+    return computed + [Calculation(title=c.title, needs=c.needs) for c in topic.calculations]
+
+
 def _law_text(applied_on: date) -> str:
     return f"{applied_on.strftime('%d.%m.%Y')} tarihinde yürürlükte olan metin"
 
@@ -431,6 +459,9 @@ def check_draft(
     must_cite: Sequence[str] = (),
     cite_groups: Mapping[str, str] | None = None,
     needed: Collection[str] | None = None,
+    calc: CaseCalc | None = None,
+    question: str = "",
+    today: date | None = None,
 ) -> GateResult:
     """The answer of `draft`, or why there is none. `final`: the draft is the last one, made after
     the gate asked for a correction. Its points and branches with a sentence in the "-iyor" form
@@ -448,7 +479,8 @@ def check_draft(
     `must_cite`: the künyes the answer must cite (read, in their branch); `cite_groups`: those of
     them one of a group is enough of (künye to group, task 26e); `needed`: the facts the question
     analysis says change this answer (task 154a), the only unknown critical facts that need a
-    branch (None: all of them)."""
+    branch (None: all of them). `calc`: the case computed by code (task 154c), whose numbers the
+    answer may not contradict; `question` and `today` for that check."""
     general = question_type == "bilgi"
     sources = {s.source_id: s for s in read}
     drops = GateDrops()
@@ -464,6 +496,20 @@ def check_draft(
     if blocked:
         reject(*blocked)
 
+    known = known_dates(question, facts, read, applied_on) if calc is not None else set()
+
+    def wrong_in(text: str | None) -> list[str]:
+        if calc is None or not text:
+            return []
+        return wrong_numbers(text, calc, known, today or applied_on)
+
+    if calc is not None:
+        # The last draft is checked by its headline here; its points, branches and gerekçe
+        # sentences with a wrong number drop below.
+        checked = [draft.headline] if final else draft_texts(draft)
+        if wrong := list(dict.fromkeys(w for t in checked for w in wrong_in(t))):
+            reject("calculation_mismatch", mismatch_feedback(wrong, calc), len(wrong))
+
     context = _context_texts(rows, facts)
     scanned = context if final else draft_texts(draft) + context
     if forms := progressive_forms(scanned):
@@ -473,6 +519,12 @@ def check_draft(
             len(forms),
         )
     reasoning = _formal(draft.reasoning_summary, drops) if final else draft.reasoning_summary
+    if final and calc is not None:
+        sentences = _sentences(reasoning)
+        kept_sentences = [s for s in sentences if not wrong_in(s)]
+        drops.sentences += len(sentences) - len(kept_sentences)
+        if len(kept_sentences) != len(sentences):
+            reasoning = " ".join(kept_sentences)
     if final and (_informal([draft.headline]) or not reasoning):
         lost = [draft.headline, *([] if reasoning else [draft.reasoning_summary])]
         reject(
@@ -530,7 +582,10 @@ def check_draft(
     points = []
     usul_points = []
     for number, p in enumerate(draft.points, start=1):
-        dropped = final and _informal([p.text, *(c.used_for for c in p.citations)])
+        dropped = final and (
+            _informal([p.text, *(c.used_for for c in p.citations)])
+            or any(wrong_in(t) for t in [p.text, *(c.used_for for c in p.citations)])
+        )
         cited = [] if dropped else _cite(p.citations, sources, applied_on, drops)
         if procedure and usul_only(cited, rows):
             if final:
@@ -556,7 +611,7 @@ def check_draft(
     missing_info = []
     for m in draft.missing_info:
         texts = [m.condition, m.result, *(c.used_for for c in m.citations)]
-        if final and (_informal(texts) or m.fact_key in invented):
+        if final and (_informal(texts) or m.fact_key in invented or any(map(wrong_in, texts))):
             drops.branches += 1
             continue
         cited = _cite(m.citations, sources, applied_on, drops)
@@ -660,10 +715,7 @@ def check_draft(
             short_point_count=min(3, len(points)),
             missing_info=missing_info,
             holding_map=HoldingMap(rows=rows, reasoning_summary=reasoning),
-            # A calculation needs a case; a general answer has none (md. 29).
-            calculations=[]
-            if general
-            else [Calculation(title=c.title, needs=c.needs) for c in topic.calculations],
+            calculations=calculations_of(topic, question_type, calc),
             read_sources=summarize(read),
             applied_law_date=applied_on,
             applied_law_text=_law_text(applied_on),
@@ -695,6 +747,7 @@ def not_answered(
     unread: Sequence[str] = (),
     question_type: QuestionType = "olay",
     needed: Collection[str] | None = None,
+    calc: CaseCalc | None = None,
 ) -> Answer:
     """The "kaynak yetersiz" answer (md. 25), given when no draft could pass the gate: it says so,
     shows the holding map rows that were verified, if any, and what was missing (`gap`). For a
@@ -739,6 +792,8 @@ def not_answered(
             rows=rows,
             reasoning_summary="Cevap, kaynak doğrulama kapısından geçemediği için üretilmemiştir.",
         ),
+        # The case computed by code from verified rows still stands (task 154c).
+        calculations=[calc.calculation] if calc is not None and question_type == "olay" else [],
         read_sources=summarize(read),
         applied_law_date=applied_on,
         applied_law_text=_law_text(applied_on),

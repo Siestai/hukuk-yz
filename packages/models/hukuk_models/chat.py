@@ -260,11 +260,54 @@ class HoldingMap(ChatModel):
     citations: list[CitationRef] = []
 
 
+# The kind of a numeric threshold a condition row states (task 154c): days of contribution, years
+# of insurance, an age, years of service. Only the first two are computed.
+ThresholdKind = Literal["prim_gunu", "sigortalilik_yili", "yas", "hizmet_yili"]
+
+
+class CalculationAlternative(ChatModel):
+    """One alternative condition of a computed case (task 154c), e.g. "7000 gün prim" or "25 yıl
+    sigortalılık ve 4500 gün prim", every number written by code from verified rows."""
+
+    # Code-written: the thresholds of the alternative ("7.000 gün prim").
+    label: str
+    # The künye of the source the thresholds are quoted from.
+    ref: str
+    # Days of contribution still missing (threshold - given, never below 0); None: the
+    # alternative has no day threshold, or the day count was not given.
+    missing_days: Annotated[int, Field(ge=0)] | None = None
+    # The date the years-of-insurance condition is (or was) met; None: no such condition, or no
+    # start date given.
+    years_met_on: date | None = None
+    # The earliest date every computed condition of the alternative is met; None: not computable.
+    earliest: date | None = None
+    # Thresholds of the alternative that are not computed (an age, years with the same employer).
+    open_conditions: list[str] = []
+
+
 class Calculation(ChatModel):
-    """v1 only says what a calculation needs ("brüt ücret gerekli"); the engine comes in v2."""
+    """What a calculation needs ("brüt ücret gerekli"); since task 154c, in a case that gives a
+    start date or a day count, also the result code computed against the verified thresholds
+    (md. 29: never the model's arithmetic)."""
 
     title: str
-    needs: Annotated[list[str], Field(min_length=1)]
+    needs: list[str] = []
+    # The case values the computation used, as written by code ("Prim günü: 5.800").
+    inputs: list[str] = []
+    alternatives: list[CalculationAlternative] = []
+    # The earliest date over the alternatives; None when any alternative is not computable.
+    earliest: date | None = None
+    # Code-written, user-facing: the result in one sentence, the assumptions, the conditions of
+    # the result that were not computed.
+    summary: str | None = None
+    assumptions: list[str] = []
+    conditions: list[str] = []
+
+    @model_validator(mode="after")
+    def _needs_or_result(self) -> Self:
+        if not self.needs and not self.alternatives:
+            raise ValueError("a calculation says what it needs or what it computed")
+        return self
 
 
 class ReadSources(ChatModel):

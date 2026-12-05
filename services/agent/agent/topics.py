@@ -461,6 +461,16 @@ def parse_date(value: str) -> date | None:
     return _date_of(match) if match else None
 
 
+def dated_spans(text: str) -> list[tuple[date, int, int]]:
+    """Each valid date written in `text` with its span, in `alias_form(text)` (the caller searches
+    that form for the words around it)."""
+    return [
+        (day, m.start(), m.end())
+        for m in _DATE.finditer(alias_form(text))
+        if (day := _date_of(m)) is not None
+    ]
+
+
 def dates_in(text: str) -> list[date]:
     """The distinct valid dates written in `text` (`_DATE`), in order."""
     found = (_date_of(m) for m in _DATE.finditer(alias_form(text)))

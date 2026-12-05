@@ -4,6 +4,7 @@ type Schemas = components["schemas"];
 
 export type Answer = Schemas["Answer"];
 export type CaseFacts = Schemas["CaseFacts"];
+export type Calculation = Schemas["Calculation"];
 export type Fact = Schemas["Fact"];
 export type CitationRef = Schemas["CitationRef"];
 export type Clarification = Schemas["Clarification"];

@@ -10,6 +10,8 @@ from typing import Annotated
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from agent.case_calc import CaseCalc
+from agent.case_calc import prompt_block as calc_prompt_block
 from agent.gate import cite_list
 from agent.sources import REPEALED_LABEL, ReadSource, type_label
 from agent.topics import GENERAL, Topic
@@ -178,6 +180,13 @@ Birebir geçmeyen satır silinir.
 çerçevesini veya koşulun sağlanıp sağlanmadığını yazma.
 - Sayısal eşiğin birimini, eşitlik dahil olup olmadığını ve sınırını alıntıdaki gibi koru; \
 "en az" ifadesini "aşarsa" biçimine çevirme.
+- Satırın koşulu sayısal bir eşik içermekte ise thresholds alanına yaz: kind (prim_gunu: prim \
+ödeme gün sayısı; sigortalilik_yili: sigortalılık süresi, yıl; yas: yaş; hizmet_yili: hizmet \
+süresi, yıl), value (alıntıda yazılan sayı) ve unit (gün, yıl veya yaş). Sayı alıntıda birimiyle \
+birlikte aynen geçmelidir; geçmeyen eşik silinir. Hesap yapma, eşik türetme.
+- Birbirinin seçeneği olan koşullar ("7000 gün ... veya 25 yıl sigortalılık ve 4500 gün") için \
+alternative alanına seçenek kimliği yaz: aynı seçeneğin satırlarına aynı kimliği ("A"), öteki \
+seçeneğe başka kimliği ("B") ver. Bir seçeneğin satırları aynı kaynaktan olmalıdır.
 {ASPECT_RULE}
 - Kaynakta olmayan hüküm yazma; madde veya karar numarası uydurma.
 {REGISTER}"""
@@ -202,6 +211,13 @@ bilinen bir alt koşul için met/not_met korunur; ilgisiz bilinmeyen olgu sonucu
 benzer veya uydurma anahtar yazma. Böyle bir anahtara dayanan satır silinir.
 - Sayısal eşiğin birimini, eşitlik dahil olup olmadığını ve sınırını alıntıdaki gibi koru; \
 "en az" ifadesini "aşarsa" biçimine çevirme.
+- Satırın koşulu sayısal bir eşik içermekte ise thresholds alanına yaz: kind (prim_gunu: prim \
+ödeme gün sayısı; sigortalilik_yili: sigortalılık süresi, yıl; yas: yaş; hizmet_yili: hizmet \
+süresi, yıl), value (alıntıda yazılan sayı) ve unit (gün, yıl veya yaş). Sayı alıntıda birimiyle \
+birlikte aynen geçmelidir; geçmeyen eşik silinir. Hesap yapma, eşik türetme.
+- Birbirinin seçeneği olan koşullar ("7000 gün ... veya 25 yıl sigortalılık ve 4500 gün") için \
+alternative alanına seçenek kimliği yaz: aynı seçeneğin satırlarına aynı kimliği ("A"), öteki \
+seçeneğe başka kimliği ("B") ver. Bir seçeneğin satırları aynı kaynaktan olmalıdır.
 - Resmi dil kuralı, ürettiğin condition ve fact_value alanlarının tamamı için geçerlidir; \
 alan içindeki kısa olgu etiketleri de bu kapsamdadır. Bilinmeyen olgu için fact_value içinde \
 "bilinmiyor" yerine "bilinmemektedir" veya "belirsiz" yaz; olgunun anlamını, bilinen değerleri, \
@@ -476,9 +492,11 @@ def draft_prompt(
     status_order: bool = False,
     must_cite: Sequence[str] = (),
     cite_groups: Mapping[str, str] | None = None,
+    calculation: CaseCalc | None = None,
 ) -> str:
     """The draft prompt. Task 26d: the answer skeleton of `asked_aspects`, the status order when
-    the insurance history calls for it (`status_order`), the sources it must cite."""
+    the insurance history calls for it (`status_order`), the sources it must cite. Task 154c: the
+    numbers code computed for the case, fixed."""
     rule = question_type == "bilgi"
     holding = [
         {
@@ -508,6 +526,8 @@ def draft_prompt(
         parts.append(STATUS_ORDER)
     if must_cite:
         parts.append(must_cite_block(must_cite, cite_groups))
+    if calculation is not None:
+        parts.append(calc_prompt_block(calculation))
     if unread:
         parts.append("Okunamayan kaynaklar (bunlara dayanma): " + ", ".join(unread))
     if feedback:
