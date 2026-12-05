@@ -1286,17 +1286,28 @@ def _point(text: str) -> dict[str, Any]:
     ("text", "found"),
     [
         (CROSS_REFERENCE, ["numaralı bendi dışındaki"]),
+        ("Ceza (a) bendi uyarınca verilir.", ["(a) bendi uyarınca"]),
+        ("Fesih (II) bendi dışındaki bir sebebe dayanır.", ["(ıı) bendi dışındaki"]),
+        # A precise citation in the text is no copy (review of 154b).
         (
             "5510 sayılı Kanunun 4 üncü maddesinin birinci fıkrasının (a) bendi kapsamındaki "
             "sigortalı",
-            ["maddesinin birinci fıkrasının (a) bendi"],
+            [],
         ),
-        ("Ceza (a) bendi uyarınca verilir.", ["(a) bendi uyarınca"]),
         # The lawyer's term, and an article cited as a künye, are no cross-reference.
         (LAWYER, []),
         ("Ceza 5510 m.102/1-a uyarınca bir asgari ücrettir.", []),
         # What the text quotes is the source's words.
         ('Kanun "17 nci maddesinin II numaralı bendinde gösterilen" sebepleri ayırır.', []),
+        ("Kanun ‘II numaralı bendi dışında’ diye yazar.", []),
+        ("Kanun 'II numaralı bendi dışında' diye yazar.", []),
+        ("Kanun “II numaralı bendi dışında” diye yazar.", []),
+        # The apostrophe of a suffix opens no quote.
+        (
+            "m.24'te ve m.25'te II numaralı bendi dışındaki hal",
+            ["numaralı bendi dışındaki"],
+        ),
+        ("m.24’te ve m.25’te II numaralı bendi dışındaki hal", ["numaralı bendi dışındaki"]),
     ],
 )
 def test_the_cross_reference_wording_is_found_in_the_answer_s_own_text(

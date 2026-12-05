@@ -527,6 +527,8 @@ MANIFEST = json.loads((EVAL / "kb_manifest.json").read_text(encoding="utf-8"))
 # The bands a live check found after the manifest's snapshot (task 154b, live KB read only on
 # 05.12.2026): 5510 Geçici 9 was approved after the 30.11 snapshot listed it as low. A later
 # manifest supersedes this; an entry here never lowers a band to readable without that check.
+# TODO(154b): remove this override once `eval/kb_manifest.json` is refreshed from the live KB and
+# lists 5510 Geçici 9 in a readable band (then the manifest alone holds).
 LIVE_CHECK = {"5510 Geçici 9": "approved"}
 BANDS: dict[str, str] = {**MANIFEST["statute"], **MANIFEST["admin_act"], **LIVE_CHECK}
 READABLE = set(MANIFEST["readable_bands"])
@@ -1193,20 +1195,32 @@ def test_a_date_condition_with_one_bound_is_accepted() -> None:
 
 
 @pytest.mark.parametrize(
-    "message",
+    ("message", "picked"),
     [
-        # IB-008 and QF-004: given before the report, whatever the inspection found.
-        "Denetim esnasında 1 kişinin işe giriş bildirgesi olmadığı denetöenler tarafından "
-        "farkediliyor. İşveren işçinin işe girişini tutanak saatinden önce kendiliğinden 2 gün "
-        "öncesine veriyor. Ceza ne olur",
-        "SGK denetiminde sigortasız çalışan bir işçi tespit edildi. İşveren işe giriş "
-        "bildirgesini aynı gün, tutanak düzenlenmeden önce verdi. Hangi idari para cezası "
-        "uygulanır?",
-        "Bildirgeyi tutanaktan önce verdik, ceza ne olur",
+        # The report wording alone picks no hire-declaration branch (review of 154b): the
+        # model reads it with the option labels.
+        ("Bildirgeyi tutanaktan önce verdik, ceza ne olur", {}),
+        ("İşe giriş bildirgesini tutanaktan önce verdik, ceza ne olur", {}),
+        # A workplace declaration given before the report is no hire declaration.
+        ("İşyeri bildirgesini tutanaktan önce verdik, ceza ne olur", {"fiil": "isyeri_bildirgesi"}),
+        # A negated alias names no option.
+        ("Bildirge tutanaktan önce değil, sonra verildi", {}),
+        ("İşyeri bildirgesi değil, bordro geçersiz sayıldı", {"fiil": "bordro_gecersiz"}),
+        ("Bordro geçersiz değildir, işyeri bildirgesi geç verildi", {"fiil": "isyeri_bildirgesi"}),
+        ("Bordro geçersiz değil", {}),
     ],
 )
-def test_a_declaration_given_before_the_report_names_the_own_motion_branch(message: str) -> None:
-    assert _picks("idari_para_cezasi", message) == {"fiil": "ise_giris_gec"}
+def test_the_report_wording_picks_no_hire_declaration_branch_and_negation_picks_nothing(
+    message: str, picked: dict[str, str]
+) -> None:
+    assert _picks("idari_para_cezasi", message) == picked
+
+
+def test_the_own_motion_hire_declaration_branch_does_not_ask_the_own_motion_fact() -> None:
+    """Its label already states own motion (review of 154b)."""
+    fact = get_topic("idari_para_cezasi").fact("kendiliginden")
+    assert fact is not None
+    assert "ise_giris_gec" not in fact.asked_when["fiil"]
 
 
 def test_the_fine_template_options_name_the_report_s_date_and_time() -> None:

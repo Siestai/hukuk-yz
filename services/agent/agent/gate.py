@@ -132,17 +132,20 @@ class GateResult:
 # The issues a draft is corrected for once and that never cost the answer.
 SOFT_ISSUES = frozenset({"uncited_required", "statute_cross_reference"})
 
-# The statute's own cross-reference wording (task 154b): "17. maddenin II numaralı bendi",
-# "maddesinin birinci fıkrasının (a) bendi", "(a) bendi uyarınca". The answer names the
-# institution in the lawyer's term (`terms.yaml`) and cites the article; a quote keeps the
-# statute's words. Matched in `alias_form` (Turkish case folding, single spaces).
+# The statute's own cross-reference wording copied into the answer (task 154b; review round 1):
+# "17. maddenin II numaralı bendi", "(a) bendi dışında", "(a) bendi uyarınca". The answer names
+# the institution in the lawyer's term (`terms.yaml`) and cites the article; a quote keeps the
+# statute's words. A precise citation in the text ("4 üncü maddesinin birinci fıkrasının (a) bendi
+# kapsamındaki") is no copy and is not looked for. Matched in `alias_form` (Turkish case folding,
+# single spaces).
 _CROSS_REFERENCE = re.compile(
     r"numaralı (?:alt )?bend\w*(?: \w+)?"
-    r"|madde\w*nin (?:\S+ ){0,2}?(?:fıkrası\w* )?\( ?[a-zçğıöşü]{1,2} ?\) (?:alt )?bend\w*"
-    r"|\( ?[a-zçğıöşü]{1,2} ?\) (?:alt )?bend\w* (?:uyarınca|gereğince|kapsamında|dışında\w*)"
+    r"|(?:\( ?[a-zçğıöşü]{1,2} ?\) )?(?:alt )?(?<!\w)bend\w* (?:uyarınca|gereğince|dışında\w*)"
 )
-# What the answer quotes between quotation marks is the source's words, not its own.
-_QUOTED = re.compile(r'"[^"]*"|“[^”]*”|«[^»]*»')
+# What the answer quotes between quotation marks is the source's words, not its own: double,
+# single and Turkish quotes. A single quote opens after no letter and closes before none, so the
+# apostrophe of a suffix ("m.24'te", "m.24’te") is no quote.
+_QUOTED = re.compile(r'"[^"]*"|“[^”]*”|«[^»]*»|(?<!\w)‘.*?’(?!\w)|(?<!\w)\'.*?\'(?!\w)')
 
 
 def usul_rule(asked_aspects: Sequence[str]) -> bool:

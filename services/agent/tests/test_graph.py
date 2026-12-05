@@ -3485,9 +3485,9 @@ IB008_QUESTION = (
 async def test_a_declaration_given_before_the_report_goes_to_the_own_motion_branch(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """IB-008: the model leaves the act unknown; the message says the declaration was given
-    before the report, which names the own-motion option: 2020/8 m.8.2.1 is read and one of
-    m.8.2.1 / m.8.2.2 must be cited. Nothing is asked."""
+    """IB-008: the model picks the own-motion option from its label (the report's date and time);
+    no alias picks it (review of 154b: "tutanaktan önce" alone is no hire-declaration context).
+    2020/8 m.8.2.1 is read and one of m.8.2.1 / m.8.2.2 must be cited. Nothing is asked."""
     import logging
 
     caplog.set_level(logging.INFO)
@@ -3502,6 +3502,7 @@ async def test_a_declaration_given_before_the_report_goes_to_the_own_motion_bran
             "title": "İşe giriş bildirgesi cezası",
             "scope": "somut",
             "facts": [
+                {"key": "fiil", "option": "ise_giris_gec", "status": "known"},
                 {"key": "kendiliginden", "option": "kendiliginden", "status": "known"},
             ],
             "needed_facts": [],
@@ -3532,7 +3533,7 @@ async def test_a_declaration_given_before_the_report_goes_to_the_own_motion_bran
     facts = {f.key: f.value for f in only(events, FactsEvent).facts.facts}
     assert facts["fiil"] is not None and "kendiliğinden" in facts["fiil"]
     outputs = _trace_outputs(caplog)
-    assert outputs["node intake"]["alias_filled"] == ["fiil"]
+    assert outputs["node intake"]["alias_filled"] == []
     assert {"2020/8 m.8.2.1", "2020/8 m.8.2.2"} <= set(outputs["node retrieve"]["read"])
     assert outputs["node draft"]["must_cite"] == ["5510 m.102", "2020/8 m.8.2.1", "2020/8 m.8.2.2"]
     # One of the two sections is enough: only 5510 m.102 is still owed.

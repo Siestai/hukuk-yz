@@ -130,6 +130,10 @@ class Option(TopicModel):
     # code picks that option (`facts.alias_picks`). General vocabulary of the option, never the
     # phrasing of a particular question.
     aliases: list[Annotated[str, Field(min_length=2)]] = []
+    # The labels the option had before a change (154b review): a fact stored with an earlier label
+    # (a conversation open across the release) still names the option (`facts._matching_option`).
+    # Kept for one release, then dropped.
+    former_labels: list[Annotated[str, Field(min_length=2)]] = []
 
 
 class Question(TopicModel):

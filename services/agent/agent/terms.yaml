@@ -2,32 +2,39 @@
 # (term). Taslak adımına kural olarak verilir (`prompts.DRAFT_INSTRUCTIONS`): cevabın kendi metni
 # terimi yazar, kanunun başka maddeye göndermesini kopyalamaz; atıf alıntısı (quote) kaynaktan birebir
 # kalır. Kapı, cevap metninde kanun göndermesi kalıbı görürse bir düzeltme turu ister (`gate`).
-# Liste veridir, konuya ya da tek bir soruya özel kod yoktur; her satır uzman incelemesine tabidir.
+# Liste veridir, konuya ya da tek bir soruya özel kod yoktur.
+# UZMAN TEYİDİ BEKLER (Baran, İbrahim): her satır. Bir terim kuralı daraltmaz ve genişletmez; emin
+# olunmayan satır listeye girmez (154b inceleme turu 1: az ve doğru satır).
 # Kaynak: ortak geri bildirimi 05.12.2026 (KB `eval/ibrahim-test-seti-taslak.md`, T5; IB-003, IB-010).
 terms:
+  # 1475 m.17/II bugün 4857 m.25/II'dir. Kıdem, işverenin m.25/II dışındaki her feshinde doğar;
+  # m.25/I, III ve IV'e dayanan haklı fesihler de buna girer. Haksız fesih yalnız bir örnektir.
   - statute: 1475 m.14/1-1 "İşveren tarafından bu Kanunun 17 nci maddesinin II numaralı bendinde gösterilen sebepler dışında" fesih
     term: >-
-      işverenin, ahlak ve iyiniyet kurallarına uymayan haller (bugün 4857 m.25/II) dışında kalan bir
-      sebeple feshi; işverenin haklı sebebe dayanmayan feshi (haksız fesih) bu kapsamdadır
+      işverenin 4857 m.25/II (ahlak ve iyi niyet kurallarına aykırılık) dışındaki bir sebeple
+      feshi; haksız fesih bunun yalnız bir örneğidir, karşılığı değildir (m.25/I, III ve IV'e
+      dayanan haklı fesih de bu kapsamdadır)
   - statute: 1475 m.14/1-2 "İşçi tarafından bu Kanunun 16 ncı maddesi uyarınca" fesih
     term: işçinin haklı nedenle feshi (bugün 4857 m.24); haklı fesih
   - statute: 4857 m.24'te gösterilen hallerde işçinin sözleşmeyi süresinin bitimini beklemeden feshetmesi
     term: işçinin haklı nedenle (derhal) feshi; haklı fesih
   - statute: 4857 m.25'te gösterilen hallerde işverenin sözleşmeyi süresinin bitimini beklemeden feshetmesi
     term: işverenin haklı nedenle (derhal) feshi; haklı fesih
-  - statute: m.24 ve m.25'te gösterilen haller dışında, bildirim süresine uyulmadan yapılan fesih
-    term: bildirimsiz fesih; işveren yönünden haklı sebebe dayanmayan fesih (haksız fesih)
+  - statute: >-
+      4857 m.24 ve m.25'te gösterilen haller dışında, bildirim süresine uyulmadan ve bu sürenin
+      ücreti peşin ödenmeden yapılan fesih
+    term: bildirimsiz fesih (bildirim süresine ilişkin ücret tutarında ihbar tazminatı gerekir)
   - statute: belirsiz süreli iş sözleşmesinin feshinden önce durumun diğer tarafa bildirilmesi; bildirim süreleri
     term: bildirim süresi (ihbar öneli)
   - statute: bildirim şartına uymayan tarafın ödediği "bildirim süresine ilişkin ücret tutarında tazminat"
     term: ihbar tazminatı
-  - statute: 4857 m.18-21'e göre geçerli bir sebebe dayanmayan fesih ve fesih bildirimine itiraz
-    term: geçersiz fesih (iş güvencesi); işe iade davası
-  - statute: belgenin Kurumca tespit edilmeden, denetim tutanağının tarih ve saatinden önce işverence verilmesi
-    term: belgenin kendiliğinden verilmesi
-  - statute: mahkeme kararına, Kurum denetim memurlarının tespitine veya kamu idarelerinden alınan belgelere dayanan ceza
-    term: tespite dayanan ceza (belge kendiliğinden verilmiş sayılmaz)
-  - statute: 1475 m.14/1-5 "yaşlar dışında kalan diğer şartları ... tamamlayarak kendi istekleri ile işten ayrılmaları"
-    term: yaş dışındaki emeklilik şartlarını tamamlayarak kendi isteğiyle ayrılma
+  - statute: 4857 m.18'e göre geçerli bir sebebe dayanmayan fesih
+    term: geçersiz fesih
+  - statute: 4857 m.20'ye göre fesih bildirimine itiraz için iş mahkemesinde açılan dava
+    term: işe iade davası
+  - statute: >-
+      1475 m.14/1-5 "yaşlar dışında, ... yaşlılık aylığı bağlanması için öngörülen sigortalılık
+      süresini ve prim ödeme gün sayısını tamamlayarak kendi istekleri ile işten ayrılmaları"
+    term: yaş dışındaki sigortalılık süresi ve prim gün sayısı şartlarını tamamlayarak kendi isteğiyle ayrılma
   - statute: 5510 m.4'ün birinci fıkrasının (a), (b) veya (c) bendi kapsamındaki sigortalı
-    term: 4/a (hizmet akdiyle çalışan), 4/b (kendi adına ve hesabına çalışan) veya 4/c (kamu görevlisi) sigortalısı
+    term: 4/a, 4/b veya 4/c sigortalısı

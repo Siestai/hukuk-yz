@@ -416,8 +416,22 @@ def test_the_draft_is_told_the_lawyer_s_terms_and_not_to_copy_cross_references()
     terms = load_terms()
     assert all(f"{t.statute} → {t.term}" in DRAFT_INSTRUCTIONS for t in terms)
     named = " ".join(t.term for t in terms)
-    for term in ("haklı fesih", "haksız fesih", "bildirim süresi", "kendiliğinden verilmesi"):
+    for term in ("haklı fesih", "haksız fesih", "bildirim süresi", "bildirimsiz fesih"):
         assert term in named, term
+
+
+def test_the_terms_never_make_haksiz_fesih_the_equivalent_of_a_wider_rule() -> None:
+    """Review of 154b: 1475 m.14/1-1 covers every employer termination but 4857 m.25/II, the
+    justified ones of m.25/I, III and IV too; haksız fesih is one example of it, never its
+    equivalent. A termination without notice outside m.24/25 is bildirimsiz fesih."""
+    from agent.prompts import load_terms
+
+    terms = {t.statute: t.term for t in load_terms()}
+    kidem = next(v for k, v in terms.items() if k.startswith("1475 m.14/1-1"))
+    assert kidem.startswith("işverenin 4857 m.25/II (ahlak ve iyi niyet kurallarına aykırılık)")
+    assert "yalnız bir örneğidir, karşılığı değildir" in kidem
+    notice = next(v for k, v in terms.items() if "bildirim süresine uyulmadan" in k)
+    assert notice.startswith("bildirimsiz fesih") and "haksız" not in notice
 
 
 def test_the_terms_file_lists_each_statute_wording_once_in_the_formal_register(

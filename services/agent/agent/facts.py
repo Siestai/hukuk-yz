@@ -43,8 +43,14 @@ def _norm(text: str) -> str:
 
 
 def _matching_option(fact: TopicFact, value: str) -> Option | None:
+    """The option `value` names: its value, its label or one of its former labels."""
+    key = _norm(value)
     return next(
-        (o for o in fact.choices if _norm(value) in (_norm(o.value), _norm(o.label))),
+        (
+            o
+            for o in fact.choices
+            if key in (_norm(o.value), _norm(o.label), *(_norm(f) for f in o.former_labels))
+        ),
         None,
     )
 
@@ -238,8 +244,10 @@ def build_facts(
             fact = fact or earlier.get(tf.key)
             # A fact with options is known only as one of them: anything else tells no option
             # (and no branch), and the fact is then asked where it is critical.
-            if fact and tf.choices and _matching_option(tf, fact.value or "") is None:
-                fact = None
+            if fact and tf.choices:
+                option = _matching_option(tf, fact.value or "")
+                # A former label (an earlier turn before a label change) reads as the label now.
+                fact = fact.model_copy(update={"value": option.label}) if option else None
         facts.append(fact or Fact(key=tf.key, label=tf.label, status="unknown"))
     # With a template date, the fact is the single source of truth, including unknown.
     event_date = (
@@ -431,6 +439,14 @@ def _alias_in(alias: str, text: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(alias_form(alias))}", text) is not None
 
 
+def _alias_affirmed(alias: str, text: str) -> bool:
+    """`alias` occurs in `text` (as `_alias_in`) at least once not negated: the word it starts is
+    not followed by "değil" or "değildir" ("bordro geçersiz değil" names no option; 154b
+    review)."""
+    found = re.finditer(rf"(?<!\w){re.escape(alias_form(alias))}\w*", text)
+    return any(re.match(r"\s+değil", text[m.end() :]) is None for m in found)
+
+
 def alias_picks(topic: Topic, facts: CaseFacts, message: str) -> list[IntakeFact]:
     """The branch facts still unknown in `facts` that the aliases of exactly one of their options
     name in `message` (task 26c), as intake facts that pick that option. Two options named: the
@@ -443,7 +459,7 @@ def alias_picks(topic: Topic, facts: CaseFacts, message: str) -> list[IntakeFact
         fact = by_key.get(tf.key)
         if tf.key not in branches or fact is None or fact.status != "unknown":
             continue
-        named = [o for o in tf.choices if any(_alias_in(a, text) for a in o.aliases)]
+        named = [o for o in tf.choices if any(_alias_affirmed(a, text) for a in o.aliases)]
         if len(named) == 1:
             option = named[0]
             status = "assumed_never" if option.assumed_never else "known"
