@@ -4,6 +4,7 @@ correction of a thin holding map."""
 import logging
 from collections.abc import Sequence
 from datetime import date
+from typing import cast
 
 import pytest
 from agent_fakes import (
@@ -25,7 +26,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 from agent import nodes
 from agent.api import RunRequest
 from agent.graph import build_graph
-from agent.llm import Llm, Models
+from agent.llm import Llm, Models, Tier
+from agent.llm_schemas import IntakeOutput
 from agent.nodes import TOTAL_READ_CAP, Deps, cap_sources
 from agent.plan import Plan
 from agent.sources import ReadSource, as_read_source
@@ -324,3 +326,136 @@ async def test_a_must_read_over_the_total_cap_is_missing_as_truncated(
     assert out["missing_source"] == [{"ref": "4857 m.17", "reason": "truncated"}]
     assert out["read_cap"] == 1 and out["read_by_category"] == {"statute": 1}
     assert [c["ref"] for c in out["over_cap"]] == ["4857 m.17"]
+
+
+# Task 154a review: the intake decision (`nodes.decide_intake`) after a rule turn.
+
+
+class _Intake(Llm):
+    """The intake's analysis as given; the ask guard finds nothing stated."""
+
+    def __init__(self, out: IntakeOutput) -> None:
+        super().__init__(Models("fake", "fake"))
+        self.out = out
+
+    async def run[T](self, tier: Tier, output_type: type[T], instructions: str, prompt: str) -> T:
+        from agent.llm_schemas import AskGuardOutput
+
+        if output_type is IntakeOutput:
+            return cast(T, self.out)
+        assert output_type is AskGuardOutput
+        return cast(T, AskGuardOutput(answers=[]))
+
+
+def _after_a_rule_turn() -> nodes.Thread:
+    from agent.facts import build_facts
+    from agent.llm_schemas import IntakeFact
+    from agent.topics import get_topic
+
+    topic = get_topic("kidem_ihbar")
+    first = IntakeOutput(
+        topic=topic.id,
+        title="Kıdem şartları",
+        scope="genel",
+        facts=[IntakeFact(key="soru_konusu", option="kidem_hakki", status="known")],
+        needed_facts=[],
+    )
+    return nodes.Thread(
+        facts=build_facts(topic, first, None, question="", today=TODAY),
+        topic=topic.id,
+        question_type="bilgi",
+        question="Kıdem tazminatına hak kazanma şartları nelerdir",
+        needed_facts=[],
+    )
+
+
+@pytest.mark.parametrize(
+    ("message", "relation_by"),
+    [("İşverenim 2 maaşımı ödemedi", "model"), ("15 yıl hizmetim var, 4/a", "code")],
+)
+async def test_a_fact_of_one_s_own_after_a_rule_turn_is_not_decided_bilgi_by_code(
+    message: str, relation_by: str
+) -> None:
+    """A message that adds a fact of the user's own case continues the rule question, but code
+    does not keep its `bilgi` type: the model's scope decides (here: a case)."""
+    out = IntakeOutput(
+        topic="kidem_ihbar", title="t", scope="somut", relation="devam", facts=[], needed_facts=[]
+    )
+
+    made = await nodes.decide_intake(_Intake(out), message, _after_a_rule_turn(), TODAY)
+
+    assert (made.relation, made.relation_by) == ("devam", relation_by)
+    assert (made.kind.question_type, made.kind.decided_by) == ("olay", "model")
+
+
+async def test_a_date_alone_after_a_rule_turn_keeps_the_rule_question() -> None:
+    out = IntakeOutput(topic="genel", title="t", scope="somut", relation="yeni", facts=[])
+
+    made = await nodes.decide_intake(
+        _Intake(out), "Olay tarihi 01.12.2026", _after_a_rule_turn(), TODAY
+    )
+
+    assert (made.relation, made.relation_by, made.continues) == ("devam", "code", True)
+    assert (made.kind.question_type, made.kind.decided_by) == ("bilgi", "code_thread")
+    assert made.asked == []
+
+
+@pytest.mark.parametrize("message", ["2026 asgari ücret tutarı", "4447 sayılı Kanun ek 2. madde"])
+async def test_a_short_new_query_with_a_bare_number_keeps_the_model_s_yeni(message: str) -> None:
+    out = IntakeOutput(topic="genel", title="t", scope="genel", relation="yeni", facts=[])
+
+    made = await nodes.decide_intake(_Intake(out), message, _after_a_rule_turn(), TODAY)
+
+    assert (made.relation, made.relation_by, made.continues) == ("yeni", "model", False)
+    assert made.asked_question == message
+
+
+async def test_the_needed_facts_are_the_topic_s_keys_only_and_none_kept_asks_as_before() -> None:
+    from agent.facts import critical_unknown
+
+    message = "3 yıl çalıştığım işyerinden 10.10.2026'da çıkarıldım, kıdem alabilir miyim"
+    out = IntakeOutput(
+        topic="kidem_ihbar",
+        title="t",
+        scope="somut",
+        facts=[],
+        needed_facts=["fesih_nedeni", "isci_sayisi", "fesih nedeni"],
+    )
+
+    made = await nodes.decide_intake(_Intake(out), message, nodes.Thread(), TODAY)
+
+    # Only the template's key is kept, asked and (via `made.needed`) traced.
+    assert made.needed == ["fesih_nedeni"]
+    assert made.asked == ["fesih_nedeni"]
+
+    misspelled = out.model_copy(update={"needed_facts": ["fesihnedeni"]})
+    made = await nodes.decide_intake(_Intake(misspelled), message, nodes.Thread(), TODAY)
+
+    assert made.needed is None
+    assert made.asked == critical_unknown(made.topic, made.facts) != []
+
+
+async def test_a_new_question_drops_the_earlier_facts_the_model_copied() -> None:
+    from agent.llm_schemas import IntakeFact
+
+    out = IntakeOutput(
+        topic="kidem_ihbar",
+        title="t",
+        scope="genel",
+        relation="yeni",
+        facts=[
+            IntakeFact(key="soru_konusu", option="ihbar", status="known"),
+            IntakeFact(key="hizmet_suresi", value="3 yıl", status="known"),
+        ],
+        needed_facts=[],
+    )
+
+    made = await nodes.decide_intake(
+        _Intake(out),
+        "İhbar tazminatına hak kazanma koşulları nelerdir?",
+        _after_a_rule_turn(),
+        TODAY,
+    )
+
+    given = {f.key for f in made.facts.facts if f.status != "unknown"}
+    assert given == {"soru_konusu"}

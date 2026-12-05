@@ -420,8 +420,10 @@ def test_the_thread_of_a_conversation_is_fed_from_turn_to_turn() -> None:
 
 
 def test_load_turns_reads_both_sets_and_refuses_a_case_turn_without_its_case(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from agent import eval_types
+
     labelled = load_turns(DEFAULT_FILE)
     first = load_turns(QUESTION_FIRST)
 
@@ -431,9 +433,17 @@ def test_load_turns_reads_both_sets_and_refuses_a_case_turn_without_its_case(
     assert (ib009.type, ib009.asks, ib009.topic) == ("bilgi", "none", "kidem_ihbar")
     copied = tmp_path / "set.yaml"
     copied.write_text(QUESTION_FIRST.read_text(encoding="utf-8"), "utf-8")
+    # Copied alone, the repository's cases are found ...
+    assert len(load_turns(copied)) == len(first)
+    # ... but not in a container, where there are none: `--cases` or `cases/` next to the file.
+    monkeypatch.setattr(eval_types, "DEFAULT_CASES", tmp_path / "absent")
     with pytest.raises(ValueError, match="--cases"):
         load_turns(copied)
     assert len(load_turns(copied, CASES)) == len(first)
+    (tmp_path / "cases").mkdir()
+    for case in CASES.glob("IB-*.yaml"):
+        (tmp_path / "cases" / case.name).write_text(case.read_text(encoding="utf-8"), "utf-8")
+    assert len(load_turns(copied)) == len(first)
 
 
 def test_main_asks_prints_the_turns_and_the_totals_and_writes_json(

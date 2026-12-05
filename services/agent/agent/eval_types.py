@@ -27,9 +27,15 @@ would carry, a clarification skipped), and reports per turn the type, who decide
 the scope, the relation and the fact keys asked; in total the type accuracy, the `asks: none`
 turns that asked something, the `must_not_ask` violations and the `bilgi`-labelled turns that
 asked something. With `--llm` the models of the settings read every turn (it costs money);
-without it a stand-in answers with the analysis the labels imply (`LabelIntake`), which measures
-the code path, not a model. A `case:` turn reads `<id>.yaml` in `--cases` (by default `cases` next
-to the file).
+without it a fake stands in for the model (`LabelIntake`): its analysis is made from the labels,
+not read from the question (the topic the case names, the scope of the type label, relation
+`yeni` on every later turn, `needed_facts: []` on an `asks: none` turn, no fact). It measures the
+code path, not a model: an `asks: none` turn asks nothing partly because the fake says nothing is
+needed, and a fact-only `devam` turn is `devam` only by the code guard.
+
+A `case:` turn of a question-first set reads `<id>.yaml` from the folder `--cases DIR`; without
+it, from `cases/` next to the `--file` YAML, else from the repository's `eval/cases/` (when it
+exists). In the agent container, copy the case files next to the YAML or pass `--cases`.
 """
 
 import argparse
@@ -58,6 +64,8 @@ from hukuk_models.law_domain import LawDomain, statutes_domain
 TYPES: tuple[str, ...] = get_args(QuestionType)
 DOMAINS: tuple[str, ...] = get_args(LawDomain)
 DEFAULT_FILE = Path(__file__).parents[3] / "eval" / "question_types.yaml"
+# Where a `case:` turn's case is looked up after `cases/` next to the file (absent in a container).
+DEFAULT_CASES = DEFAULT_FILE.parent / "cases"
 # The layer of a decision made by code; "default" is the fallback nobody decided.
 CODE_LAYER = "code"
 DEFAULT_LAYER = "default"
@@ -329,10 +337,15 @@ class AskTurn:
     topic: str | None = None
 
 
-def _case_turn(cases_dir: Path, case_id: str) -> tuple[str, dict[str, Any]]:
-    path = cases_dir / f"{case_id}.yaml"
-    if not path.is_file():
-        raise ValueError(f"{case_id}: a case turn needs {path} (--cases)")
+def _case_turn(cases_dirs: Sequence[Path], case_id: str) -> tuple[str, dict[str, Any]]:
+    """The question and the expectations of the case `case_id`, from the first of `cases_dirs`
+    that has it."""
+    path = next(
+        (d / f"{case_id}.yaml" for d in cases_dirs if (d / f"{case_id}.yaml").is_file()), None
+    )
+    if path is None:
+        looked = ", ".join(str(d) for d in cases_dirs)
+        raise ValueError(f"{case_id}: a case turn needs {case_id}.yaml in {looked} (--cases DIR)")
     case = yaml.safe_load(path.read_text(encoding="utf-8"))
     return case["question"], case.get("expected") or {}
 
@@ -345,20 +358,21 @@ def load_turns(path: Path, cases_dir: Path | None = None) -> list[list[AskTurn]]
     """The conversations of `path`: each question of a labelled set (`questions`) alone, or the
     turns of each case of a question-first set (`cases`). Only what the intake decision is
     measured on is read (question, type, asks, must_not_ask, the case's topic); the answer's
-    expectations are `eval/score.py`'s."""
+    expectations are `eval/score.py`'s. A `case:` turn's case comes from `cases_dir`; None: from
+    `cases/` next to `path`, else `DEFAULT_CASES`."""
     loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
     if isinstance(loaded, dict) and "questions" in loaded:
         return [[AskTurn(q.id, 1, q.question, q.type)] for q in load_questions(path)]
     if not isinstance(loaded, dict) or not isinstance(loaded.get("cases"), list):
         raise ValueError(f"{path.name}: a `questions` or a `cases` list")
-    cases_dir = cases_dir or path.parent / "cases"
+    cases_dirs = [cases_dir] if cases_dir is not None else [path.parent / "cases", DEFAULT_CASES]
     conversations = []
     for case in loaded["cases"]:
         turns = []
         for number, turn in enumerate(case["turns"], start=1):
             question, expected = turn.get("question"), cast(dict[str, Any], {})
             if "case" in turn:
-                question, expected = _case_turn(cases_dir, turn["case"])
+                question, expected = _case_turn(cases_dirs, turn["case"])
             kind = turn.get("type", expected.get("question_type"))
             if not isinstance(question, str) or kind not in TYPES:
                 raise ValueError(f"{case['id']} turn {number}: a question and a type")
@@ -378,9 +392,11 @@ def load_turns(path: Path, cases_dir: Path | None = None) -> list[list[AskTurn]]
 
 
 class LabelIntake(Llm):
-    """The offline stand-in of the intake model (no `--llm`): for each turn the analysis its
-    labels imply (`analysis`), with no fact read from the question; the ask guard finds nothing
-    stated. It measures the code path of the intake decision, not a model."""
+    """The offline fake of the intake model (no `--llm`): for each turn the analysis its labels
+    imply (`analysis`), with no fact read from the question; the ask guard finds nothing stated.
+    It measures the code path of the intake decision, not a model. Its relation is `yeni` on
+    every later turn (a fact-only turn is `devam` only by the code guard) and its `needed_facts`
+    is `[]` on an `asks: none` turn, so "asks nothing" there partly follows from the fake."""
 
     def __init__(self) -> None:
         super().__init__(Models("label", "label"))
@@ -528,7 +544,10 @@ def main_asks(args: argparse.Namespace) -> int:
     name = (
         "giriş modeli + kod (agent.nodes.decide_intake)"
         if args.llm
-        else ("etiketlerden sahte analiz + kod (LabelIntake)")
+        else (
+            "etiketlerden sahte analiz + kod (LabelIntake: sahte model; sonraki turlar "
+            "relation=yeni, `asks: none` turunda needed_facts=[]; model ölçülmez)"
+        )
     )
     rows = asyncio.run(asks_layer(conversations, llm, today_tr()))
     print(render_asks(rows, name))
@@ -557,7 +576,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="the intake's decision per turn: type, topic, scope, relation, facts asked",
     )
     parser.add_argument(
-        "--cases", type=Path, help="with --asks: the folder of the case turns' cases"
+        "--cases",
+        type=Path,
+        help=(
+            "with --asks: the folder of the `case:` turns' <id>.yaml files (default: cases/ next "
+            "to --file, else the repository's eval/cases)"
+        ),
     )
     args = parser.parse_args(argv)
     if args.asks:

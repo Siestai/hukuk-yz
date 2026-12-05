@@ -143,7 +143,9 @@ def test_an_empty_analysis_asks_nothing_and_no_analysis_asks_as_before() -> None
     assert IntakeOutput(topic="ise_iade", title="t", facts=[]).needed_facts is None
 
 
-def test_a_follow_up_asks_only_the_needed_facts_its_branch_opens() -> None:
+def test_a_follow_up_asks_the_facts_its_branch_opens_whatever_the_analysis_named() -> None:
+    """Task 154a review: the analysis judged the facts before the user's answer opened the
+    branch, so the branch's facts are asked as in task 26c, not filtered by `needed_facts`."""
     from agent.facts import follow_up
 
     topic = get_topic("kidem_ihbar")
@@ -156,7 +158,7 @@ def test_a_follow_up_asks_only_the_needed_facts_its_branch_opens() -> None:
         ),
         None,
     )
-    first = clarification_for(topic, facts, {}, needed=["fesih_nedeni", "sevk_tarihi"])
+    first = clarification_for(topic, facts, {}, needed=["fesih_nedeni"])
     assert first is not None and [q.fact_key for q in first.questions] == ["fesih_nedeni"]
     answered = apply_answers(
         topic,
@@ -166,9 +168,64 @@ def test_a_follow_up_asks_only_the_needed_facts_its_branch_opens() -> None:
         today=TODAY,
     )
 
-    more = follow_up(topic, first, answered, {}, needed=["fesih_nedeni", "sevk_tarihi"])
+    more = follow_up(topic, first, answered, {}, previous=facts)
 
-    assert more is not None and [q.fact_key for q in more.questions] == ["sevk_tarihi"]
+    # The facts "askerlik" brings into the branch (none of them named by the analysis); those
+    # the analysis left out of the first round (`fesih_tarihi`, ...) stay out.
+    opened = [
+        tf.key
+        for tf in topic.facts
+        if tf.critical and "askerlik" in tf.asked_when.get("fesih_nedeni", [])
+    ]
+    assert "sevk_tarihi" in opened and "fesih_tarihi" not in opened
+    assert more is not None and [q.fact_key for q in more.questions] == opened
+
+
+def test_the_needed_facts_keep_only_the_topic_s_keys_and_none_kept_is_no_analysis() -> None:
+    """Task 154a review: a key of another template or a misspelled one is dropped; a non-empty
+    list that keeps none counts as no analysis (every critical unknown fact), so a broken
+    analysis never silently asks nothing."""
+    from agent.facts import needed_of
+
+    assert needed_of(TOPIC, ["bildirim_tarihi", "fesih_tarihi", "bildirim tarihi"]) == [
+        "bildirim_tarihi"
+    ]
+    assert needed_of(TOPIC, ["fesih_tarihi", "bildirimtarihi"]) is None
+    assert needed_of(TOPIC, []) == []
+    assert needed_of(TOPIC, None) is None
+    facts = build(TOPIC, intake(KIDEM), None)
+    assert critical_unknown(TOPIC, facts, needed_of(TOPIC, ["yok_boyle"])) == critical_unknown(
+        TOPIC, facts
+    )
+
+
+def test_a_new_question_keeps_only_the_facts_its_message_says() -> None:
+    """Task 154a review: for a `yeni` question the model saw the earlier facts and may copy them;
+    a value the message does not say is dropped, an option stays when its aliases or the words of
+    its label occur, an unknown fact stays as it is."""
+    from agent.facts import said_in_message
+
+    topic = get_topic("kidem_ihbar")
+    out = IntakeOutput(
+        topic=topic.id,
+        title="t",
+        facts=[
+            IntakeFact(key="soru_konusu", option="kidem_hakki", status="known"),
+            IntakeFact(key="fesih_tarihi", value="2026-10-10", status="known"),
+            IntakeFact(key="hizmet_suresi", value="3 yıl", status="known"),
+            IntakeFact(key="fesih_nedeni", option="isveren", status="known"),
+            IntakeFact(key="yardim_niteligi", status="unknown"),
+        ],
+    )
+    message = "10.10.2026 tarihinde kıdem tazminatı şartları nelerdir"
+
+    kept = said_in_message(topic, out, message)
+
+    assert [f.key for f in kept.facts] == ["soru_konusu", "fesih_tarihi", "yardim_niteligi"]
+    # The value as the user wrote it, in any case and spacing.
+    again = said_in_message(topic, out, "Hizmet  süresi 3 YIL olan için kıdem tazminatı nedir")
+    assert "hizmet_suresi" in [f.key for f in again.facts]
+    assert "fesih_tarihi" not in [f.key for f in again.facts]
 
 
 def test_a_new_question_built_without_the_thread_carries_nothing_of_it() -> None:

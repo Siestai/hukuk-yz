@@ -292,6 +292,19 @@ def test_a_message_that_only_continues_the_former_question_keeps_its_type(
     assert (found.question_type, found.decided_by) == (former, "code_thread")
 
 
+@pytest.mark.parametrize("question", ["İşverenim 2 maaşımı ödemedi", "15 yıl hizmetim var, 4/a"])
+@pytest.mark.parametrize("model", ["bilgi", "olay"])
+def test_a_continuing_message_with_a_personal_trace_is_left_to_the_model(
+    question: str, model: QuestionType
+) -> None:
+    """Task 154a review: after a rule question, a message that adds a fact of one's own (a
+    possessive, a story) may tell a case; code does not keep the former `bilgi`, the model
+    decides, as in task 26b."""
+    found = _run(question, model=model, earlier=_facts(), earlier_type="bilgi", relation="devam")
+
+    assert (found.question_type, found.decided_by) == (model, "model")
+
+
 def test_a_continuing_message_that_tells_a_case_is_a_case() -> None:
     """The costly error is never code's: a case told after a rule question is a case."""
     found = _run(
@@ -309,8 +322,14 @@ def test_a_continuing_message_that_tells_a_case_is_a_case() -> None:
     ("message", "own", "facts_only"),
     [
         ("Olay tarihi 01.12.2026", False, True),
-        ("4/a", False, True),
+        # A status alone has no date or number with its unit: the model judges the relation.
+        ("4/a", False, False),
         ("3 yıl", False, True),
+        ("15 yıl hizmetim var, 4/a", False, True),
+        # A year or a statute's number names a new question's subject (task 154a review).
+        ("2026 asgari ücret tutarı", False, False),
+        ("4447 sayılı Kanun ek 2. madde", False, False),
+        ("İşverenim 2 maaşımı ödemedi", False, False),
         ("Fesih tarihi 10.10.2026 değil 12.10.2026", False, True),
         ("Soruyu tekrar düzgün algıla", False, False),
         ("Peki 2008 sonrası için koşullar nelerdir", True, False),

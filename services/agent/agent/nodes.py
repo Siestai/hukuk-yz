@@ -32,6 +32,8 @@ from agent.facts import (
     critical_unknown,
     follow_up,
     guard_fill,
+    needed_of,
+    said_in_message,
     status_order,
     today_tr,
     with_facts,
@@ -627,6 +629,9 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
     if continues and thread.topic is not None:
         out = out.model_copy(update={"topic": thread.topic})
     topic = get_topic(out.topic)
+    # A new question: only the facts the message itself says (the model saw the earlier ones).
+    if relation == "yeni":
+        out = said_in_message(topic, out, question)
     # What the user gave in earlier turns stays given, in this topic or, by key, in the one they
     # were moved to (a correction changes the fact it corrects, nothing else); not for a new
     # question of its own.
@@ -650,11 +655,12 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
     )
     asked_question = question
     search_queries = list(out.search_queries)
-    needed = out.needed_facts
+    # Only the template's own facts; a list of none of them counts as no analysis.
+    needed = needed_of(topic, out.needed_facts)
     if continues and thread.question is not None:
         asked_question = f"{thread.question}\n{question}"
         search_queries = list(thread.search_queries) or search_queries
-        needed = needed if needed is not None else thread.needed_facts
+        needed = needed if needed is not None else needed_of(topic, thread.needed_facts)
     aspects = asked_aspects(asked_question, out.asked_aspects)
     guard = None
     asked: list[str] = []
@@ -814,20 +820,17 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 return {"clarification": None}
             answers = [ClarificationAnswer.model_validate(a) for a in reply["answers"]]
             topic = get_topic(state["topic"])
-            facts = apply_answers(
-                topic,
-                clarification,
-                answers,
-                CaseFacts.model_validate(state["facts"]),
-                today=deps.today(),
-            )
+            previous = CaseFacts.model_validate(state["facts"])
+            facts = apply_answers(topic, clarification, answers, previous, today=deps.today())
             _facts_event(facts, state.get("question_type", "olay"), state.get("domain"))
-            # An answer that puts the case into a branch asks that branch's facts (those the
-            # question analysis needs), once: the answers to the follow-up open no further round.
-            needed = state.get("needed_facts")
+            # An answer that puts the case into a branch asks the facts it brought into the
+            # branch, once: the answers to the follow-up open no further round. Not filtered by
+            # the analysis' `needed_facts`: it was made before the branch was open (task 26c).
             more = None
             if not state.get("followed_up"):
-                more = follow_up(topic, clarification, facts, {}, today=deps.today(), needed=needed)
+                more = follow_up(
+                    topic, clarification, facts, {}, today=deps.today(), previous=previous
+                )
             if more is not None:
                 sources = await _question_sources(
                     deps.kb,
@@ -836,7 +839,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     facts.event_date or deps.today(),
                 )
                 more = follow_up(
-                    topic, clarification, facts, sources, today=deps.today(), needed=needed
+                    topic, clarification, facts, sources, today=deps.today(), previous=previous
                 )
                 _step("clarify")
             rec.output = {

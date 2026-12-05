@@ -6,8 +6,8 @@
    the message continues that turn's question (task 154a). A **rule signal** makes it `bilgi`: a
    generic interrogative ("nedir", "nelerdir", "hangi", "kaç", "nasıl", "... mı") in a question
    with no case signal and no **personal trace**, in a thread whose former turn was not `olay`.
-   A message that continues the former question and asks nothing of its own (it adds a fact, a
-   date, a correction) keeps that question's type (`code_thread`), unless it tells a case.
+   A message that continues the former question, asks nothing of its own and carries no trace but
+   a date or a number with its unit keeps that question's type (`code_thread`).
 2. The intake model's analysis decides everything else: its scope (`genel` is `bilgi`, `somut`
    is `olay`).
 
@@ -195,15 +195,23 @@ def asks_of_its_own(message: str) -> bool:
     return "?" in text or any(p.search(text) for p in (_RULE, _PARTICLE, _REQUEST))
 
 
+# The traces a message that only gives a fact may carry and still keep the former question's
+# type: a date or a number with its unit. A first-person, possessive or narrative trace tells
+# (part of) a case, which the model judges (task 154a review).
+FACT_TRACES = frozenset({"date", "number_unit"})
+
+
 def gives_facts_only(message: str) -> bool:
     """`message` asks nothing of its own and only gives facts: at most `FACT_ONLY_WORDS` words,
-    with a date or a number in them ("Olay tarihi 01.12.2026", "4/a", "3 yıl"). Right after a
-    turn, such a message continues that turn's question, whatever the model says (task 154a)."""
+    with a full date or a number with its unit in them ("Olay tarihi 01.12.2026", "3 yıl"). A
+    bare number is no such fact: a year or a statute's number names a question's subject ("2026
+    asgari ücret tutarı", "4447 sayılı Kanun"). Right after a turn, such a message continues that
+    turn's question, whatever the model says (task 154a)."""
     text = _norm(message)
     return (
         not asks_of_its_own(message)
         and 0 < len(text.split()) <= FACT_ONLY_WORDS
-        and re.search(r"\d", text) is not None
+        and any(_TRACE[name].search(text) for name in FACT_TRACES)
     )
 
 
@@ -261,9 +269,17 @@ def classify(
         return Classified("olay", domain, "code_case")
     if signal.question_type == "olay":
         return Classified("olay", domain, "code_case")
-    # A message that continues the former question and asks nothing itself (a fact, a date, a
-    # correction): the former question is answered again, as what it was.
-    if relation == "devam" and earlier_type is not None and not asks_of_its_own(question):
+    # A message that continues the former question, asks nothing itself and only gives a date or
+    # a number with its unit: the former question is answered again, as what it was. Any other
+    # trace (a first-person or possessive form, a story) may tell a case, and the model decides,
+    # as before task 154a: code never takes a case for a rule question.
+    if (
+        relation == "devam"
+        and earlier_type is not None
+        and not asks_of_its_own(question)
+        and signal.signals
+        and set(signal.signals) <= FACT_TRACES
+    ):
         return Classified(earlier_type, domain, "code_thread")
     # A former `olay` turn is a trace: its case may rest on options alone ("4/a'lıyım, kadınım"),
     # which are no personal fact, so a follow-up ("Kaç gün prim gerekir?") is left to the model.
