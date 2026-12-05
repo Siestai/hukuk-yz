@@ -172,7 +172,8 @@ def create_app(
             app.state.db = db
             app.state.tracing = tracing
             app.state.graph = build_graph(Deps(llm=llm, kb=client), app.state.db.saver)
-            logger.info("agent started")
+            # The level shows in the log itself: node records (`agent.trace`) are INFO lines.
+            logger.info("agent started", extra={"fields": {"log_level": settings.log_level}})
             yield
         if isinstance(client, HttpKbClient):
             await client.aclose()

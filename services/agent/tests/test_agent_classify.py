@@ -7,8 +7,10 @@ import pytest
 from agent.classify import (
     Aspects,
     Classified,
+    CodeSignal,
     asked_aspects,
     asks_of_its_own,
+    asks_when_ahead,
     classify,
     code_aspects,
     code_signal,
@@ -105,10 +107,9 @@ def test_a_personal_trace_keeps_code_from_calling_a_question_a_rule_question(
 @pytest.mark.parametrize(
     "question",
     [
-        # Task 154a (#154): the date is the scope of the rule (an entry date, a date from which a
-        # rule applies), not the day of the user's case.
-        "3.4.2006 da işe başlayan kişi emeklilik nedeniyle kıdem tazminatına hangi şartlarda "
-        "hak kazanır",
+        # Task 154a (#154): the date is the scope of the rule (a date from which a rule
+        # applies), not the day of the user's case. (The day a general subject began is decided
+        # by code since task 154d: see below.)
         "01.01.2026 tarihinden sonra işe giriş bildirgesini süresinde vermeyen işverene hangi "
         "idari para cezası uygulanır?",
         # A date alone, with nothing else of a case.
@@ -123,6 +124,72 @@ def test_a_date_alone_decides_nothing(question: str) -> None:
 
     assert found.question_type is None
     assert "date" in found.signals
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "3.4.2006 da işe başlayan kişi emeklilik nedeniyle kıdem tazminatına hangi şartlarda "
+        "hak kazanır",
+        "1.2.2006'da işe başlayan biri emeklilik nedeniyle nasıl kıdem tazminatına hak kazanır?",
+        "1.1.2010 tarihinde 4/c'ye geçen memur hangi hükümlere tabidir?",
+    ],
+)
+def test_a_rule_question_whose_only_date_is_a_general_subject_s_beginning_is_bilgi(
+    question: str,
+) -> None:
+    """Task 154d: the day a general subject began ("işe başlayan kişi") is the scope of the
+    rule: code decides bilgi, also right after a rule turn whose context made the model say
+    otherwise."""
+    assert code_signal(question) == CodeSignal("bilgi", ("interrogative", "scope_date"))
+    kind = classify(
+        question,
+        model_type="olay",
+        model_domain=None,
+        topic=get_topic("kidem_ihbar"),
+        earlier=CaseFacts(title="t", facts=[]),
+        earlier_topic=get_topic("kidem_ihbar"),
+        earlier_type="bilgi",
+        general=False,
+        relation="yeni",
+    )
+    assert (kind.question_type, kind.decided_by) == ("bilgi", "code_rule")
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        # Someone of one's own, a second date that is an event, the participle of an event, no
+        # interrogative: the model decides.
+        "1.2.2006'da işe başlayan babam ne zaman emekli olur?",
+        "1.2.2006'da işe başlayan oğlumun emeklilik şartları nelerdir",
+        "3.4.2006 da işe başlayan kişi 10.10.2026'da istifa ederse kıdem alır mı",
+        "10.10.2026'da işten çıkarılan işçi kıdem tazminatı alabilir mi",
+        "3.4.2006 da işe başlayan kişi emeklilik nedeniyle kıdem tazminatı alır.",
+    ],
+)
+def test_a_beginning_date_of_one_s_own_or_next_to_an_event_decides_nothing(question: str) -> None:
+    assert code_signal(question).question_type is None
+
+
+@pytest.mark.parametrize(
+    ("question", "ahead"),
+    [
+        (
+            "1.2.2006'da işe başladım, 5800 gün primim var. Emeklilik nedeniyle kıdem tazminatı "
+            "alarak en erken ne zaman ayrılabilirim?",
+            True,
+        ),
+        ("Hangi tarihte emekli olabilirim?", True),
+        ("En geç ne zaman başvurabilir?", True),
+        # No "when", or no potential mood: the time of the event is not what is asked.
+        ("İşverenim beni çıkardı, kıdem tazminatı alabilir miyim?", False),
+        ("Kıdem tazminatı ne zaman ödenir?", False),
+    ],
+)
+def test_a_question_asks_when_its_event_can_happen(question: str, ahead: bool) -> None:
+    """Task 154d: the date of such an event lies ahead and is what is asked."""
+    assert asks_when_ahead(question) is ahead
 
 
 def test_a_date_with_a_first_person_story_is_still_a_case() -> None:

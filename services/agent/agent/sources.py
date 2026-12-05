@@ -222,6 +222,15 @@ def locate(source: ReadSource, quote: str) -> tuple[int | None, int | None] | No
     return passage.char_start + found.start(), passage.char_start + found.end()
 
 
+def quote_span(source: ReadSource, quote: str) -> tuple[int, int, int] | None:
+    """The index of the passage `quote` stands in (as `locate` finds it) and its offsets in that
+    passage's text; None: it is not there."""
+    if (where := _found(source, quote)) is None:
+        return None
+    passage, found = where
+    return source.passages.index(passage), found.start(), found.end()
+
+
 def source_quote(source: ReadSource, quote: str) -> str | None:
     """`quote` in the words of the text read (`locate`), its white space made single."""
     if (where := _found(source, quote)) is None:

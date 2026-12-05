@@ -751,6 +751,7 @@ async def test_holding_rejection_logs_counts_and_keeps_private_text_out(
         "thresholds_dropped_by": {},
         "corrected": True,
         "thin": False,
+        "regrouped": False,
         "first_draft_rows": 1,
         "sources_shown": 2,
         "left_out": [],
@@ -817,9 +818,11 @@ async def test_original_question_reaches_both_reasoning_nodes_without_inventing_
     graph = make_graph(script, BroadKb())
     thread = unique_thread()
     first = await turn(graph, RunRequest(thread_id=thread, text=question))
-    clarification = only(first, ClarificationEvent).clarification
-    assert [q.fact_key for q in clarification.questions] == ["olay_tarihi", "statu"]
-    await turn(graph, RunRequest(thread_id=thread, skip=True))
+    # Task 154d: the template-free path asks nothing (before: the date and the status); the
+    # general template's facts are the scope of the rule, written as branches.
+    assert not any(isinstance(e, ClarificationEvent) for e in first)
+    assert isinstance(only(first, AnswerEvent), AnswerEvent)
+    assert script.of("ask_guard") == []
     for kind in ("holding", "draft"):
         assert question in script.of(kind)[0]
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
@@ -2239,32 +2242,37 @@ async def test_a_date_written_in_the_guard_s_quote_is_not_asked_again(
 
 
 async def test_when_the_ask_guard_finds_every_fact_the_turn_goes_on_without_a_question() -> None:
+    # Task 154d: on a template's path (the template-free path asks nothing at all).
+    question = (
+        "İşyerimizde 45 işçi çalışıyor, fesih bildirimi 3.10.2026 tarihinde elime ulaştı. "
+        "İşe iade davası açabilir miyim?"
+    )
     guard = {
         "answers": [
-            {"key": "statu", "status": "stated", "value": "a", "quote": "4/a sigortalıyım"},
+            {"key": "isci_sayisi", "status": "stated", "value": "gte_30", "quote": "45 işçi"},
             {
-                "key": "olay_tarihi",
+                "key": "bildirim_tarihi",
                 "status": "stated",
                 "value": "2026-10-03",
-                "quote": "3.10.2026 tarihinde iş kazası geçirdim",
+                "quote": "3.10.2026 tarihinde elime ulaştı",
             },
         ]
     }
-    intake = {"topic": "genel", "title": "İş kazası", "facts": []}
+    intake = {
+        "topic": "ise_iade",
+        "title": "İşe iade",
+        "facts": [],
+        "needed_facts": ["isci_sayisi", "bildirim_tarihi"],
+    }
     script = Script(intake=intake, ask_guard=guard)
     graph = make_graph(script)
     thread = unique_thread()
 
-    events = await turn(
-        graph,
-        RunRequest(
-            thread_id=thread,
-            text="4/a sigortalıyım, 3.10.2026 tarihinde iş kazası geçirdim, haklarım nelerdir?",
-        ),
-    )
+    events = await turn(graph, RunRequest(thread_id=thread, text=question))
 
     assert not any(isinstance(e, ClarificationEvent) for e in events)
     assert isinstance(only(events, DoneEvent), DoneEvent)
+    assert len(script.of("ask_guard")) == 1
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
     assert state["facts"]["event_date"] == "2026-10-03"
     assert state["plan"]["as_of"] == "2026-10-03"
@@ -3197,8 +3205,9 @@ async def test_a_general_conditions_question_with_a_date_asks_nothing_and_is_ans
     assert only(events, AnswerEvent).answer.status == "general"
     assert script.of("ask_guard") == []
     intake = _trace_outputs(caplog)["node intake"]
-    # The date is a trace: the model's scope decided, code did not make it a case.
-    assert (intake["decided_by"], intake["scope"], intake["asked"]) == ("model", "genel", [])
+    # The date is the scope of the rule told of a general subject: code decides bilgi (task
+    # 154d; before, the model's scope decided).
+    assert (intake["decided_by"], intake["scope"], intake["asked"]) == ("code_rule", "genel", [])
 
 
 async def test_a_question_no_template_covers_asks_no_template_fact() -> None:
@@ -3640,8 +3649,12 @@ CASE_QUESTION = (
 )
 
 
-def _gecici_9_rows(seven_thousand: int = 7000) -> dict[str, Any]:
-    def threshold_row(quote: str, group: str, *found: tuple[str, int, str]) -> dict[str, Any]:
+def _gecici_9_rows(
+    seven_thousand: int = 7000, groups: tuple[str | None, str | None] = ("A", "B")
+) -> dict[str, Any]:
+    def threshold_row(
+        quote: str, group: str | None, *found: tuple[str, int, str]
+    ) -> dict[str, Any]:
         return {
             **row("statute:5510:gecici9", quote, "not_met"),
             "condition": "Prim günü ve sigortalılık süresi koşulu",
@@ -3652,9 +3665,12 @@ def _gecici_9_rows(seven_thousand: int = 7000) -> dict[str, Any]:
 
     return {
         "rows": [
-            threshold_row(GECICI_9_7000, "A", ("prim_gunu", seven_thousand, "gün")),
+            threshold_row(GECICI_9_7000, groups[0], ("prim_gunu", seven_thousand, "gün")),
             threshold_row(
-                GECICI_9_4500, "B", ("sigortalilik_yili", 25, "yıl"), ("prim_gunu", 4500, "gün")
+                GECICI_9_4500,
+                groups[1],
+                ("sigortalilik_yili", 25, "yıl"),
+                ("prim_gunu", 4500, "gün"),
             ),
         ]
     }
@@ -3769,6 +3785,77 @@ async def test_a_case_question_has_its_missing_days_and_earliest_date_computed_b
         "2006",
     ):
         assert value not in traced, value
+
+
+QF005_DRAFTS = [
+    _case_draft(
+        "Kesintisiz çalışma varsayımıyla en erken 28.02.2030 tarihinde ayrılabilirsiniz.",
+        "7000 gün koşulu için eksik prim günü 1.200 gündür.",
+    )
+]
+
+
+async def test_rows_the_model_left_ungrouped_are_grouped_by_the_source_s_words(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Task 154d (QF-005 live): an ungrouped "7000 gün" row and an ungrouped "25 yıldan beri
+    sigortalı bulunmak ve en az 4500 gün" row of 5510 Geçici m.9. The source joins the two quotes
+    with "veya": two alternatives, and 5800 days given leave 1200 missing; no correction asked."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    script = Script(
+        intake=_case_intake(),
+        holding=_gecici_9_rows(groups=(None, None)),
+        drafts=QF005_DRAFTS,
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_9_FULL]))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=CASE_QUESTION))
+
+    computed = only(events, AnswerEvent).answer.calculations[0]
+    assert [(a.label, a.missing_days) for a in computed.alternatives] == [
+        ("7.000 gün prim", 1200),
+        ("25 yıl sigortalılık ve 4.500 gün prim", 0),
+    ]
+    assert computed.needs == []
+    assert len(script.of("holding")) == 1
+    outputs = _trace_outputs(caplog)
+    assert outputs["node holding_map"]["regrouped"] is False
+    assert outputs["node draft"]["calculation"]["groups_dropped_by"] == {}
+
+
+async def test_rows_neither_the_model_nor_the_source_groups_get_one_targeted_correction(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The quotes stand in two passages: the source's words join nothing. The holding model is
+    asked once for the group ids; its corrected rows are computed."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    apart = hit(
+        "statute:5510:gecici9",
+        "5510 m.Geçici 9",
+        "5510 Geçici m.9",
+        f"kadın ise 58, erkek ise 60 yaşını doldurmak ve {GECICI_9_7000}.",
+        f"Kadın ise 58, erkek ise 60 yaşını doldurmak ve {GECICI_9_4500} primi ödemiş olmak.",
+    )
+    script = Script(
+        intake=_case_intake(),
+        holding=_gecici_9_rows(groups=(None, None)),
+        holding_retry=_gecici_9_rows(),
+        drafts=QF005_DRAFTS,
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), apart]))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=CASE_QUESTION))
+
+    computed = only(events, AnswerEvent).answer.calculations[0]
+    assert [a.missing_days for a in computed.alternatives] == [1200, 0]
+    first, second = script.of("holding")
+    assert "alternative kimliği yoktur" not in first
+    assert "alternative kimliği yoktur" in second and GECICI_9_7000 in second
+    assert _trace_outputs(caplog)["node holding_map"]["regrouped"] is True
 
 
 async def test_a_threshold_the_quote_does_not_write_is_not_computed() -> None:

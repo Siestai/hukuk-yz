@@ -13,9 +13,9 @@ import calendar
 import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from agent.llm_schemas import RowDraft, ThresholdDraft
 from agent.topics import alias_form, dated_spans, parse_date
@@ -195,6 +195,45 @@ def row_thresholds(
         if found not in kept_thresholds:
             kept_thresholds.append(found)
     return kept_thresholds, dropped
+
+
+# Between two quotes of one source (task 154d): an "or" makes them alternatives, an "and" with
+# no "or" one alternative ("ve" binds closer than "veya"). A gap longer than this, or one that
+# ends a sentence, joins nothing.
+JOIN_GAP_CHARS = 200
+_AND_IN_GAP = re.compile(r"(?<!\w)ve(?!\w)")
+_SENTENCE_IN_GAP = re.compile(r"[.;:]\s")
+Join = Literal["or", "and"]
+
+
+def joined_by(gap: str) -> Join | None:
+    """How the source joins two quoted conditions, from the text between them: "or" when it
+    writes "veya"/"ya da", "and" when it writes only "ve", None when neither or when the gap is
+    long or crosses a sentence."""
+    text = alias_form(gap)
+    if len(text) > JOIN_GAP_CHARS or _SENTENCE_IN_GAP.search(f"{text} "):
+        return None
+    if has_or(text):
+        return "or"
+    return "and" if _AND_IN_GAP.search(text) else None
+
+
+def grouped_by_text(
+    numbered: Sequence[tuple[int, RowThreshold]], gaps: Sequence[Join | None]
+) -> list[tuple[int, RowThreshold]]:
+    """Group ids for rows the model left with none (task 154d), from the source's own words:
+    `numbered` are the thresholds of rows that all cite one source and have no group id, and
+    `gaps` how the source joins each row to the next one in the text (`joined_by`), the rows
+    ordered by where their quotes stand. An "and" keeps the next row in the group, an "or" opens
+    a new one. Any unknown join leaves the rows as they were (they stay ambiguous)."""
+    rows = list(dict.fromkeys(n for n, _ in numbered))
+    if len(gaps) != len(rows) - 1 or None in gaps:
+        return list(numbered)
+    group, of_row = 1, {rows[0]: 1}
+    for row, join in zip(rows[1:], gaps, strict=True):
+        group += join == "or"
+        of_row[row] = group
+    return [(n, replace(t, group=f"text:{of_row[n]}")) for n, t in numbered]
 
 
 @dataclass(frozen=True)
@@ -570,13 +609,42 @@ def case_calculation(
     """The computation of a case question (`olay`) that asks about the entitlement or its time
     (`kosul` or `sure`) and gives a start date, a day count or years; None for any other
     question. Also the codes of the thresholds the grouping dropped."""
-    if question_type != "olay" or not {"kosul", "sure"} & set(asked_aspects):
-        return None, Counter()
-    inputs = case_inputs(question, facts, today)
-    if not inputs.given:
+    if not computes(
+        question=question,
+        facts=facts,
+        question_type=question_type,
+        asked_aspects=asked_aspects,
+        today=today,
+    ):
         return None, Counter()
     found, dropped = alternatives(thresholds)
-    return compute(found, inputs, today), dropped
+    return compute(found, case_inputs(question, facts, today), today), dropped
+
+
+def computes(
+    *,
+    question: str,
+    facts: CaseFacts,
+    question_type: str,
+    asked_aspects: Sequence[str],
+    today: date,
+) -> bool:
+    """The question is one `case_calculation` computes: a case (`olay`) that asks about the
+    entitlement or its time and gives a start date, a day count or years."""
+    return (
+        question_type == "olay"
+        and bool({"kosul", "sure"} & set(asked_aspects))
+        and case_inputs(question, facts, today).given
+    )
+
+
+def ungrouped_rows(thresholds: Sequence[tuple[int, RowThreshold]]) -> list[int]:
+    """The numbers of the rows whose thresholds the grouping drops as ambiguous (`UNGROUPED`):
+    those with no group id, when `alternatives` drops any such threshold (task 154d)."""
+    _, dropped = alternatives(thresholds)
+    if not dropped[UNGROUPED]:
+        return []
+    return list(dict.fromkeys(n for n, t in thresholds if t.group is None))
 
 
 def prompt_block(calc: CaseCalc) -> str:

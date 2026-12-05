@@ -15,6 +15,7 @@ from agent.holding import (
     MAX_FEEDBACK_QUOTE_CHARS,
     RULE_MAP_THIN,
     Verified,
+    grouping_feedback,
     is_thin,
     thin_feedback,
     thresholds_of,
@@ -905,3 +906,107 @@ def test_group_ids_of_different_drafts_are_never_one_alternative() -> None:
         (("prim_gunu", 7000),),
     ]
     assert dropped == {}
+
+
+# Task 154d: rows the model left with no group id are grouped by the source's own words.
+
+
+def _ungrouped(quote: str, *thresholds: tuple[str, int, str]) -> dict:  # type: ignore[type-arg]
+    return {k: v for k, v in _threshold_row(quote, "A", *thresholds).items() if k != "alternative"}
+
+
+QF005 = (
+    "1.2.2006'da işe başladım, bugüne kadar 5800 gün primim var. Emeklilik nedeniyle kıdem "
+    "tazminatı alarak en erken ne zaman ayrılabilirim?"
+)
+
+
+def test_the_live_shape_is_grouped_by_the_or_of_the_source_and_computes_1200_days() -> None:
+    """QF-005 live: an ungrouped "7000 gün" row and an ungrouped "25 yıldan beri sigortalı
+    bulunmak ve en az 4500 gün" row of 5510 Geçici m.9."""
+    from agent.case_calc import case_calculation
+    from hukuk_models.chat import CaseFacts
+
+    drafted = HoldingDraft.model_validate(
+        {
+            "rows": [
+                _ungrouped(GECICI_9_7000, ("prim_gunu", 7000, "gün")),
+                _ungrouped(
+                    GECICI_9_4500, ("sigortalilik_yili", 25, "yıl"), ("prim_gunu", 4500, "gün")
+                ),
+            ]
+        }
+    )
+    verified = verify_rows(drafted, GECICI_9_READ, DAY)
+
+    found, _ = thresholds_of([drafted], verified.rows, GECICI_9_READ)
+
+    assert [(n, x.value, x.group) for n, x in found] == [
+        (1, 7000, "text:1"),
+        (2, 25, "text:2"),
+        (2, 4500, "text:2"),
+    ]
+    assert grouping_feedback(found, verified.rows) is None
+    calc, dropped = case_calculation(
+        question=QF005,
+        facts=CaseFacts(title="t", facts=[]),
+        thresholds=found,
+        question_type="olay",
+        asked_aspects=["kosul"],
+        today=date(2026, 12, 5),
+    )
+    assert calc is not None and dropped == {}
+    assert [a.missing_days for a in calc.calculation.alternatives] == [1200, 0]
+
+
+def test_quotes_joined_by_and_in_the_source_are_one_alternative() -> None:
+    years, days = "25 yıldan beri sigortalı bulunmak", "en az 4500 gün malullük"
+    drafted = HoldingDraft.model_validate(
+        {
+            "rows": [
+                _ungrouped(years, ("sigortalilik_yili", 25, "yıl")),
+                _ungrouped(days, ("prim_gunu", 4500, "gün")),
+            ]
+        }
+    )
+    verified = verify_rows(drafted, GECICI_9_READ, DAY)
+
+    found, _ = thresholds_of([drafted], verified.rows, GECICI_9_READ)
+
+    assert {x.group for _, x in found} == {"text:1"}
+    assert [a.thresholds for a in alternatives(found)[0]] == [
+        (("sigortalilik_yili", 25), ("prim_gunu", 4500))
+    ]
+
+
+def test_quotes_the_source_does_not_join_ask_for_the_group_ids() -> None:
+    apart = [
+        s
+        for s in [
+            as_read_source(
+                hit(
+                    "statute:5510:gecici9",
+                    "5510 m.Geçici 9",
+                    "5510 Geçici m.9",
+                    f"erkek ise 60 yaşını doldurmak ve {GECICI_9_7000}.",
+                    f"Erkek ise 60 yaşını doldurmak ve {GECICI_9_4500} primi ödemiş olmak.",
+                )
+            )
+        ]
+        if s is not None
+    ]
+    drafted = HoldingDraft.model_validate(
+        {
+            "rows": [
+                _ungrouped(GECICI_9_7000, ("prim_gunu", 7000, "gün")),
+                _ungrouped(GECICI_9_4500, ("prim_gunu", 4500, "gün")),
+            ]
+        }
+    )
+    verified = verify_rows(drafted, apart, DAY)
+
+    found, _ = thresholds_of([drafted], verified.rows, apart)
+
+    assert {x.group for _, x in found} == {None}
+    feedback = grouping_feedback(found, verified.rows)
+    assert feedback is not None and GECICI_9_7000 in feedback and GECICI_9_4500 in feedback

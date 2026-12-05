@@ -199,6 +199,20 @@ def test_the_needed_facts_keep_only_the_topic_s_keys_and_none_kept_is_no_analysi
     )
 
 
+def test_a_fact_taken_out_of_the_needed_facts() -> None:
+    """Task 154d: no analysis (None) is every critical fact; the key leaves either list."""
+    from agent.facts import needed_without
+
+    critical = [f.key for f in TOPIC.facts if f.critical]
+    assert needed_without(TOPIC, None, "bildirim_tarihi") == [
+        k for k in critical if k != "bildirim_tarihi"
+    ]
+    assert needed_without(TOPIC, ["bildirim_tarihi", "isci_sayisi"], "bildirim_tarihi") == [
+        "isci_sayisi"
+    ]
+    assert needed_without(TOPIC, ["bildirim_tarihi"], "bildirim_tarihi") == []
+
+
 def test_a_new_question_keeps_only_the_facts_its_message_says() -> None:
     """Task 154a review: for a `yeni` question the model saw the earlier facts and may copy them;
     a value the message does not say is dropped, an option stays when its aliases or the words of

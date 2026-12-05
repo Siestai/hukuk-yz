@@ -5,7 +5,10 @@
    "vermeliyim", "12 işçimizin"); a personal fact a former case turn of the thread gave, when
    the message continues that turn's question (task 154a). A **rule signal** makes it `bilgi`: a
    generic interrogative ("nedir", "nelerdir", "hangi", "kaç", "nasıl", "... mı") in a question
-   with no case signal and no **personal trace**, in a thread whose former turn was not `olay`.
+   with no case signal and no **personal trace**, in a thread whose former turn was not `olay`;
+   a date counts as no trace when it is the scope of the rule, the day a general subject began
+   ("3.4.2006'da işe başlayan kişi", task 154d), so earlier turns cannot make such a question
+   a case.
    A message that continues the former question, asks nothing of its own and carries no trace but
    a date or a number with its unit keeps that question's type (`code_thread`).
 2. The intake model's analysis decides everything else: its scope (`genel` is `bilgi`, `somut`
@@ -150,6 +153,17 @@ _TRACE = {
     ),
 }
 
+# A date that is the scope of a rule, not the day of a case (task 154d): the date of a beginning
+# told of a general subject by a participle, "3.4.2006'da işe başlayan kişi", "1.2.2006'da işe
+# giren bir sigortalı", "1.1.2010'da 4/c'ye geçen memur". The verbs of a beginning (start, entry,
+# insurance, registration, appointment, transition) and the general subjects are general words,
+# no topic's.
+_SCOPE_DATE = re.compile(
+    rf"(?:{_DATE.pattern})\S*\s+(?:\S+\s+){{0,3}}?"
+    rf"(?:başla|gir|sigortalı\s+ol|tescil|atan|geç)\w*[ae]n\s+"
+    rf"(?:kişi|kimse|biri|bir|işçi|sigortalı|çalışan|memur)"
+)
+
 # Rule signals: a generic interrogative. "... mı" is the bare particle, also "mıdır"; a
 # person-marked particle ("miyim", "mısın") is not one.
 _RULE = re.compile(
@@ -171,9 +185,16 @@ def _found(patterns: dict[str, re.Pattern[str]], text: str) -> list[str]:
     return [name for name, pattern in patterns.items() if pattern.search(text)]
 
 
+def _scope_dates_only(text: str) -> bool:
+    """Every full date of `text` (normalized) is a scope date (`_SCOPE_DATE`)."""
+    scoped = [m.span() for m in _SCOPE_DATE.finditer(text)]
+    return all(any(start <= m.start() < end for start, end in scoped) for m in _DATE.finditer(text))
+
+
 def code_signal(question: str) -> CodeSignal:
     """The type the code layer decides for `question` alone (no thread): `olay` on a case signal,
-    `bilgi` on a rule signal with no case signal and no personal trace, else None."""
+    `bilgi` on a rule signal with no case signal and no personal trace but scope dates (task
+    154d), else None."""
     text = _norm(question)
     case = _found(_CASE, text)
     if case and _SUPPOSED.search(text):
@@ -181,11 +202,30 @@ def code_signal(question: str) -> CodeSignal:
         return CodeSignal(None, ("supposed",))
     if case:
         return CodeSignal("olay", tuple(case))
-    if traces := _found(_TRACE, text):
+    traces = _found(_TRACE, text)
+    if traces == ["date"] and _RULE.search(text) and _scope_dates_only(text):
+        # The only trace is the scope of the rule (task 154d): a rule question, first or after a
+        # rule turn, whatever the thread's earlier context made the model think.
+        return CodeSignal("bilgi", ("interrogative", "scope_date"))
+    if traces:
         return CodeSignal(None, tuple(traces))
     if _RULE.search(text):
         return CodeSignal("bilgi", ("interrogative",))
     return CodeSignal(None, ())
+
+
+# A question about when something can still happen (task 154d): a "when" word ("ne zaman",
+# "hangi tarihte", "en erken", "en geç") with a verb in the potential mood ("ayrılabilirim",
+# "başvurabilir", "emekli olabilir miyim").
+_WHEN = re.compile(r"(?<!\w)(?:ne zaman|hangi tarih\w*|en erken|en geç)(?!\w)")
+_POTENTIAL = re.compile(r"\w[ae]bil(?:ir|ece|me)\w*")
+
+
+def asks_when_ahead(question: str) -> bool:
+    """`question` asks when something can happen ("en erken ne zaman ayrılabilirim"): the date
+    of that event lies ahead, it is what is asked, never a fact to ask (task 154d)."""
+    text = _norm(question)
+    return bool(_WHEN.search(text) and _POTENTIAL.search(text))
 
 
 def asks_of_its_own(message: str) -> bool:
