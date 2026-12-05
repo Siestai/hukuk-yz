@@ -667,8 +667,7 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
     needed = needed_of(topic, out.needed_facts)
     provisions = [ref for p in out.provisions if (ref := provision_ref(p)) is not None]
     if continues and thread.question is not None:
-        asked_question = f"{thread.question}
-{question}"
+        asked_question = f"{thread.question}\n{question}"
         search_queries = list(thread.search_queries) or search_queries
         needed = needed if needed is not None else needed_of(topic, thread.needed_facts)
         provisions = list(thread.provisions) or provisions
