@@ -403,15 +403,32 @@ def _words_in(words: str, text: str) -> bool:
     return bool(found) and all(_alias_in(w, text) for w in found)
 
 
-def _said_in(tf: TopicFact | None, found: IntakeFact, question: str) -> bool:
+def _said_in(
+    tf: TopicFact | None,
+    found: IntakeFact,
+    question: str,
+    earlier: Mapping[str, Fact] | None = None,
+) -> bool:
     """The message itself says the intake fact `found`: its value (a date as `stated_in` reads
-    it), or the aliases or the label of the option picked, occur in it."""
+    it), or the aliases or the label of the option picked, occur in it. An option the earlier
+    facts (`earlier`, by key) did not hold is the model's pick from this message and counts as
+    said (154b review); only one they held, the same option, may be copied and must be named.
+    `earlier` None: every option must be named."""
     text = alias_form(question)
     option = _matching_option(tf, found.option) if tf and tf.choices and found.option else None
-    if option is not None and (
-        any(_alias_in(a, text) for a in option.aliases) or _words_in(option.label, text)
-    ):
-        return True
+    if option is not None:
+        if any(_alias_in(a, text) for a in option.aliases) or _words_in(option.label, text):
+            return True
+        if earlier is not None and tf is not None:
+            held = earlier.get(found.key)
+            copied = (
+                held is not None
+                and held.status != "unknown"
+                and bool(held.value)
+                and _matching_option(tf, held.value or "") == option
+            )
+            if not copied:
+                return True
     value = (found.value or "").strip()
     if not value:
         return False
@@ -420,15 +437,20 @@ def _said_in(tf: TopicFact | None, found: IntakeFact, question: str) -> bool:
     return alias_form(value) in text
 
 
-def said_in_message(topic: Topic, extracted: IntakeOutput, question: str) -> IntakeOutput:
+def said_in_message(
+    topic: Topic, extracted: IntakeOutput, question: str, earlier: CaseFacts | None = None
+) -> IntakeOutput:
     """`extracted` with only the facts the message itself says (task 154a review). For a `yeni`
-    question: the model saw the earlier facts to judge the relation and may copy them; a fact it
-    gives that the message does not say is dropped (left unknown), the safe side. An unknown
-    fact stays as it is."""
+    question: the model saw the earlier facts (`earlier`, the thread's) to judge the relation and
+    may copy them; a fact it gives that the message does not say is dropped (left unknown), the
+    safe side. An option is dropped only when the earlier facts held that same option and the
+    message does not name it (154b review); a free-text value must occur in the message. An
+    unknown fact stays as it is."""
+    held = {f.key: f for f in earlier.facts} if earlier is not None else None
     kept = [
         f
         for f in extracted.facts
-        if f.status == "unknown" or _said_in(topic.fact(f.key), f, question)
+        if f.status == "unknown" or _said_in(topic.fact(f.key), f, question, held)
     ]
     return extracted.model_copy(update={"facts": kept})
 

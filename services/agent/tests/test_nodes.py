@@ -459,3 +459,63 @@ async def test_a_new_question_drops_the_earlier_facts_the_model_copied() -> None
 
     given = {f.key for f in made.facts.facts if f.status != "unknown"}
     assert given == {"soru_konusu"}
+
+
+async def test_a_new_question_keeps_the_option_the_model_picked_from_it() -> None:
+    """154b review, QF-011 turn 3: the IB-008 question after kıdem questions. `fiil` is not in
+    the earlier facts and its long label is not in the message: the model's pick stays, and
+    nothing is asked."""
+    from agent.llm_schemas import IntakeFact
+
+    out = IntakeOutput(
+        topic="idari_para_cezasi",
+        title="t",
+        scope="somut",
+        relation="yeni",
+        facts=[
+            IntakeFact(key="fiil", option="ise_giris_gec", status="known"),
+            IntakeFact(key="kendiliginden", option="kendiliginden", status="known"),
+        ],
+    )
+    message = (
+        "Denetim esnasında 1 kişinin işe giriş bildirgesi olmadığı denetöenler tarafından "
+        "farkediliyor. İşveren işçinin işe girişini tutanak saatinden önce kendiliğinden 2 gün "
+        "öncesine veriyor. Ceza ne olur"
+    )
+
+    made = await nodes.decide_intake(_Intake(out), message, _after_a_rule_turn(), TODAY)
+
+    assert (made.relation, made.kind.question_type) == ("yeni", "olay")
+    fiil = next(f for f in made.facts.facts if f.key == "fiil")
+    assert fiil.status == "known"
+    assert made.asked == []
+
+
+async def test_a_new_question_drops_an_earlier_option_its_message_does_not_name() -> None:
+    """The model gives the option the earlier facts held, the message does not name it: copied,
+    dropped. Another option of the same fact the earlier facts did not hold stays."""
+    from agent.llm_schemas import IntakeFact
+
+    def made_with(option: str) -> IntakeOutput:
+        return IntakeOutput(
+            topic="kidem_ihbar",
+            title="t",
+            scope="genel",
+            relation="yeni",
+            facts=[IntakeFact(key="soru_konusu", option=option, status="known")],
+            needed_facts=[],
+        )
+
+    message = "İşten ayrılan işçi hangi hakları alır?"
+    copied = await nodes.decide_intake(
+        _Intake(made_with("kidem_hakki")), message, _after_a_rule_turn(), TODAY
+    )
+    picked = await nodes.decide_intake(
+        _Intake(made_with("esas_ucret")), message, _after_a_rule_turn(), TODAY
+    )
+
+    def state(made: nodes.IntakeDecision) -> str:
+        return next(f.status for f in made.facts.facts if f.key == "soru_konusu")
+
+    assert state(copied) == "unknown"
+    assert state(picked) == "known"

@@ -637,9 +637,10 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
     if continues and thread.topic is not None:
         out = out.model_copy(update={"topic": thread.topic})
     topic = get_topic(out.topic)
-    # A new question: only the facts the message itself says (the model saw the earlier ones).
+    # A new question: only the facts the message itself says (the model saw the earlier ones and
+    # may copy them; an option the earlier ones did not hold is its pick from this message).
     if relation == "yeni":
-        out = said_in_message(topic, out, question)
+        out = said_in_message(topic, out, question, earlier)
     # What the user gave in earlier turns stays given, in this topic or, by key, in the one they
     # were moved to (a correction changes the fact it corrects, nothing else); not for a new
     # question of its own.
