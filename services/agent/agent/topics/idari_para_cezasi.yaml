@@ -15,6 +15,13 @@
 # dalında yükümlülüğü koyan 5510 m.11 (high) okunur (IB-006 beklentisi; 26a denetimi).
 # Görev 26d (zorunlu atıf): cezayı koyan 5510 m.102 her dalda, yükümlülüğü ve süresini koyan 5510 m.11
 # işyeri bildirgesi dalında (fiil biliniyorsa) cevapta atıf alır; uzman teyidi bekler.
+# Görev 154b (#154; IB-008, QF-004): işe giriş dallarında belirleyici olgu, bildirgenin verildiği an
+# ile denetim tutanağının tarih ve saatidir. Tutanaktan önce verilen bildirge kendiliğinden
+# verilmiş sayılır (2020/8 m.8.2.1; bir asgari ücret, m.102/2 indirimi, 2020/8 m.3.1); tutanakla
+# aynı anda veya sonra verilende iki asgari ücret (2020/8 m.8.2.2). fiil ve kendiliginden
+# seçenekleri bu ölçütü yazar, ise_giris_gec seçeneğinin takma adları "tutanaktan önce" anlatımını
+# adlandırır. m.8.2.1 ve m.8.2.2 (high) iki işe giriş dalında okunur ve atıf alır; biri yeter
+# (cite_group: tutanak_ani). Uzman teyidi bekler.
 id: idari_para_cezasi
 domain: sosyal_guvenlik
 title: SGK idari para cezası ve indirimler
@@ -54,13 +61,16 @@ facts:
       text: Belge kendiliğinden mi verildi?
       why: >-
         Mahkeme kararına, Kurum denetim memurlarının tespitine veya kamu idarelerinden alınan
-        belgelere dayanan cezalarda m.102/2 indirimi uygulanmamaktadır.
+        belgelere dayanan cezalarda m.102/2 indirimi uygulanmamaktadır; denetimde tutanağın tarih
+        ve saatinden önce verilen işe giriş bildirgesi kendiliğinden verilmiş sayılmaktadır
+        (2020/8 m.8.2.1).
       kind: choice
       options:
-        - {value: kendiliginden, label: Kendiliğinden verildi}
-        - {value: tespit, label: Denetim tespiti veya yazı üzerine verildi}
+        - {value: kendiliginden, label: "Kendiliğinden verildi (denetimde ise tutanağın tarih ve saatinden önce)"}
+        - {value: tespit, label: "Denetim tespiti veya yazı üzerine verildi (tutanağın tarih ve saatinde ya da sonra)"}
       basis:
         - {ref: "5510 m.102/2", category: statute}
+        - {ref: "2020/8 m.8.2.1", category: admin_act}
   - key: fiil
     label: Cezaya konu fiil (alt bent)
     critical: true
@@ -79,8 +89,11 @@ facts:
         - value: isyeri_bildirgesi
           label: "İşyeri bildirgesi süresinde verilmedi (m.102/1-b)"
           aliases: [işyeri bildirge]
-        - {value: ise_giris_gec, label: "İşe giriş bildirgesi süresinden sonra verildi"}
-        - {value: ise_giris_tespit, label: "İşe giriş bildirgesinin verilmediği denetim, mahkeme kararı veya kamu idaresi belgesiyle anlaşıldı"}
+        - value: ise_giris_gec
+          label: "İşe giriş bildirgesi süresinden sonra, kendiliğinden verildi (denetimde tutanağın tarih ve saatinden önce)"
+          aliases: [tutanaktan önce, tutanak saatinden önce, tutanak düzenlenmeden önce, tutanak tutulmadan önce]
+        - value: ise_giris_tespit
+          label: "İşe giriş bildirgesinin verilmediği denetim, mahkeme kararı veya kamu idaresi belgesiyle anlaşıldı (bildirge tutanağın tarih ve saatinde ya da sonra verildi veya hiç verilmedi)"
         - {value: defter_ibraz, label: "Defter ve belgeler istenen sürede ibraz edilmedi"}
         - value: bordro_gecersiz
           label: "Ücret tediye bordrosunda bir unsur (ör. imza) eksik"
@@ -228,6 +241,18 @@ must_read:
   # İşyeri bildirgesi yükümlülüğü ve süresi (görev 26c).
   - {ref: "5510 m.11", category: statute, cite: true, when: {fiil: [isyeri_bildirgesi, unknown]}}
   - {ref: "2020/8 m.2.1.1", category: admin_act, when: {fiil: [ise_giris_gec, ise_giris_tespit]}}
+  # Görev 154b: tutanağın tarih ve saatinden önce verilen bildirge kendiliğinden (m.8.2.1), aynı anda
+  # veya sonra verilen iki asgari ücret (m.8.2.2); ikisinden birine atıf yeter.
+  - ref: "2020/8 m.8.2.1"
+    category: admin_act
+    when: {fiil: [ise_giris_gec, ise_giris_tespit]}
+    cite: true
+    cite_group: tutanak_ani
+  - ref: "2020/8 m.8.2.2"
+    category: admin_act
+    when: {fiil: [ise_giris_gec, ise_giris_tespit]}
+    cite: true
+    cite_group: tutanak_ani
   # İşyeri bildirgesi cezası ve tutarı (#127, IB-002); fiil bilinmiyorsa (kural sorusu) da okunur.
   - {ref: "2020/8 m.2.5", category: admin_act, when: {fiil: [isyeri_bildirgesi, unknown]}}
   - {ref: "2020/8 m.2.8.1", category: admin_act, when: {fiil: [bordro_gecersiz]}}
@@ -256,6 +281,7 @@ traps:
   - SSİY m.102 bu konudaki indirim hükmünü içermez; atıf yapılmaz.
   - Atıftan önce m.102/1'in ilgili bendinin bütün alt bentleri vakayla tek tek eşlenir; ilk eşleşen alt bent cevap değildir.
   - Kanunda hüküm bulunması aramayı bitirmez; 2020/8 Genelgesinin ilgili bölümü de okunur.
+  - Denetimde tespit edilen sigortalının işe giriş bildirgesinde bildirgenin verildiği an ile tutanağın tarih ve saati karşılaştırılır; tutanaktan önce verilen bildirge kendiliğinden verilmiş sayılır ve ceza bir asgari ücrettir, m.102/2 indirimi uygulanır (2020/8 m.8.2.1, 2020/8 m.3.1); tutanakla aynı anda veya sonra verilen bildirgede ceza iki asgari ücrettir (2020/8 m.8.2.2). "Denetimde fark edildi" sözü tek başına tespit dalını seçmez.
   - İşe giriş bildirgesinde beş kat ceza için bir yıl, işyeri esas alınarak mahkeme karar tarihinden, denetim memurunun tespit tarihinden, denetim raporu tarihinden veya kamu idaresi belgesinin Kuruma intikal tarihinden başlar (m.102/1-a-3; 2020/8 m.2.1.1).
   - Sigortalı ve gün tam, yalnız prime esas kazanç eksikse m.102/1-m-4-ç uygulanır; defter türüne göre oranlar (m.102/1-m-4-a, b, c) bu hâle uygulanmaz ve defter türü sorulmaz.
   - m.102/1-m-4-ç cezası her işyeri için tespit edilen eksik kazanç tutarındadır; aylık asgari ücretin onda birinden az, iki katından fazla olamaz. Aynı dönem için sonraki tespitte iki kat sınırına kadar fark uygulanır (2020/8 m.2.6.2.5).

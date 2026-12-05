@@ -16,6 +16,7 @@ from agent.topics import (
     MONTHS,
     SEVERAL_YES,
     UNKNOWN,
+    DateCondition,
     Option,
     StatusRole,
     Topic,
@@ -285,6 +286,17 @@ def holds(topic: Topic, facts: CaseFacts, condition: Mapping[str, Sequence[str]]
         for key, states in condition.items()
         if (branch := topic.fact(key)) is not None
     )
+
+
+def holds_date(facts: CaseFacts, condition: DateCondition | None) -> bool:
+    """The date fact `condition` names is known and in its range (task 154b); no condition: it
+    always holds. An unknown date, or a value that is no date, never holds."""
+    if condition is None:
+        return True
+    fact = next((f for f in facts.facts if f.key == condition.fact), None)
+    if fact is None or fact.status != "known" or not fact.value:
+        return False
+    return condition.holds(parse_date(fact.value))
 
 
 def holds_known(topic: Topic, facts: CaseFacts, condition: Mapping[str, Sequence[str]]) -> bool:

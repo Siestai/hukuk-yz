@@ -31,6 +31,12 @@
 # Görev 26e: ihbar dalında 4857 m.24 / m.25 (haklı fesih: ihbar tazminatı doğmaz) atfı zorunlu,
 # ikisinden biri yeter (cite_group: fesih_hakli_neden); kıdem dalında zorunlu değil. Uzman sorusu
 # olarak teyit bekler (decisions.md, 26e).
+# Görev 154b (tarihe bağlı zorunlu kaynak, #154; IB-009, QF-001): ilk_sigortalilik_tarihi kapsam
+# olgusudur, hiç sorulmaz; giriş adımı sorudan doldurur ("3.4.2006'da işe başlayan"). Tarih
+# 8.9.1999 ile 30.4.2008 (dahil) arasındaysa emeklilik zincirinde 5510 Geçici m.9 okunur ve atıf
+# alır (yaş dışındaki şartlar: 7000 gün ya da 25 yıl ve 4500 gün; 4/a). Canlı KB'de onaylı
+# (05.12.2026 kontrolü; 30.11 manifestinde low). Soruda yalnız işe giriş tarihi varsa ilk
+# sigortalılık tarihi sayılır ve bu varsayım cevapta yazılır (tuzak). Uzman teyidi bekler.
 id: kidem_ihbar
 domain: is_hukuku
 title: Kıdem ve ihbar tazminatı
@@ -189,6 +195,20 @@ facts:
       basis:
         - {ref: "1475 m.14", category: statute}
         - {ref: "4857 m.109", category: statute}
+  - key: ilk_sigortalilik_tarihi
+    label: İlk sigortalılık tarihi (soruda yalnız işe giriş tarihi varsa o tarih)
+    question:
+      text: >-
+        İşçi herhangi bir sosyal güvenlik kanununa göre ilk kez hangi tarihte sigortalı oldu?
+      why: >-
+        Emeklilik için yaş dışındaki şartları tamamlayarak ayrılmada kıdem tazminatı, ilk
+        sigortalılık tarihine göre belirlenen yaşlılık aylığı şartlarına bağlıdır (1475 m.14/1-5);
+        8/9/1999 ile 30/4/2008 arasında ilk defa sigortalı sayılanların şartları 5510 Geçici m.9'da
+        yer almaktadır.
+      kind: date
+      basis:
+        - {ref: "1475 m.14", category: statute}
+        - {ref: "5510 m.Geçici 9", category: statute}
 event_date_fact: fesih_tarihi
 must_read:
   - {ref: "1475 m.14", category: statute, when: {soru_konusu: [kidem_hakki, esas_ucret, askerlik, unknown]}}
@@ -211,6 +231,12 @@ must_read:
   - ref: "5510 m.104"
     category: statute
     when: {soru_konusu: [kidem_hakki, unknown], fesih_nedeni: [isci_emeklilik, unknown]}
+  # Görev 154b: ilk sigortalılık 8.9.1999-30.4.2008 arasında (tarih soruda yazılıysa).
+  - ref: "5510 m.Geçici 9"
+    category: statute
+    when: {soru_konusu: [kidem_hakki, unknown], fesih_nedeni: [isci_emeklilik, unknown]}
+    when_date: {fact: ilk_sigortalilik_tarihi, on_or_after: 1999-09-08, before: 2008-05-01}
+    cite: true
   - ref: "4857 m.31"
     category: statute
     when: {soru_konusu: [askerlik, kidem_hakki, unknown], fesih_nedeni: [askerlik, unknown]}
@@ -239,6 +265,7 @@ traps:
   - Kıdem hesabında çıplak ücrete ek para ve para ile ölçülebilir menfaatler de girer; ihbar tazminatında da giydirilmiş ücret esastır (4857 m.17 son).
   - İhbar tazminatı işçinin kendi haklı feshinde doğmaz.
   - Emeklilik için yaş dışındaki şartlarla ayrılmada kıdem tazminatı 1475 m.14/1-5 ve 506 m.60/A'dan 5510 m.104/1 ile 5510 m.28'e uzanan zincire bağlıdır; 2016 girişliye eski sigortalılık süresi şartı uygulanmaz.
+  - İlk sigortalılığı 8/9/1999 ile 30/4/2008 arasında başlayan 4/a sigortalısının yaş dışındaki şartları 5510 Geçici m.9'dadır; 30/4/2008 sonrası girenlerin gün şartı (5510 m.28) ona uygulanmaz. Soruda yalnız işe giriş veya işe başlama tarihi verilmişse bu tarih ilk sigortalılık tarihi olarak alınır ve bu varsayım cevapta yazılır.
   - Giydirilmiş ücret kıdem (1475 m.14) ve ihbar (4857 m.17) tazminatının tabanıdır; yıllık izin ücretinde 4857 m.57 m.50'ye yollama yapar ve m.50 sosyal yardımları hesaba katmaz, giydirilmiş ücret izin ücretine taşınmaz.
   - SGK prime esas kazanç istisnaları (5510 m.80) ile kıdem tazminatına esas ücret (1475 m.14) ayrı hükümlerdir; birinin kapsamı ötekinden çıkarılmaz.
   - Yardımın sürekli ve düzenli olup olmadığı ile arızi ödeme ayrımı Yargıtay içtihadına dayanır; doğrulanmış karar okunmadan ölçüt kesin cümleyle verilmez.

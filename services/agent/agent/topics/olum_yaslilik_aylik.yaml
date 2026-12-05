@@ -25,6 +25,10 @@
 # ise taslak önce hangi hükmün / hangi halin esas alınacağını yazar. status_transition 2008-10-01:
 # 2018/38 K3-2 birden fazla halde kuralı 2008/Ekim öncesi ve sonrası girişliler için ayırır.
 # Zorunlu atıf (cite): Geçici m.2 ve K3-2, birden fazla hal bilindiğinde (uzman teyidi bekler).
+# Görev 154b (tarihe bağlı zorunlu kaynak, #154): 5510 Geçici m.9 canlı KB'de onaylıdır (05.12.2026
+# kontrolü; yukarıdaki "low" notu ve 30.11 manifesti eskidir). İlk sigortalılık tarihi (first_date
+# olgusu) 8.9.1999 ile 30.4.2008 (dahil) arasındaysa yaşlılık aylığı ve kıdem yazısı dallarında
+# okunur ve atıf alır; tarih bilinmiyorsa okunmaz. Uzman teyidi bekler.
 id: olum_yaslilik_aylik
 domain: sosyal_guvenlik
 title: Ölüm ve yaşlılık sigortası (aylık, toptan ödeme, kıdem yazısı)
@@ -186,6 +190,12 @@ must_read:
   - {ref: "5510 m.104", category: statute, when: {talep_turu: [kidem_yazisi, unknown]}}
   - {ref: "1475 m.14", category: statute, when: {talep_turu: [kidem_yazisi, unknown]}}
   - {ref: "2018/38 m.K2-B3-7", category: admin_act, when: {talep_turu: [kidem_yazisi, unknown]}}
+  - ref: "5510 m.Geçici 9"
+    category: statute
+    when: {talep_turu: [yaslilik_ayligi, kidem_yazisi, unknown]}
+    when_date: {fact: ilk_sigortalilik_tarihi, on_or_after: 1999-09-08, before: 2008-05-01}
+    cite: true
+    cite_when: {talep_turu: [yaslilik_ayligi, kidem_yazisi]}
   - ref: "5510 m.32"
     category: statute
     when: {talep_turu: [olum_ayligi, olum_toptan_odemesi, unknown]}

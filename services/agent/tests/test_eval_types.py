@@ -272,10 +272,11 @@ KIDEM_RULE = _a(
     _opt("fesih_nedeni", "isci_emeklilik"),
     needed_facts=[],
 )
+# Task 154b: given before the report's date and time, the declaration is the own-motion branch.
 ENTRY_PENALTY = _a(
     "idari_para_cezasi",
     "somut",
-    _opt("fiil", "ise_giris_tespit"),
+    _opt("fiil", "ise_giris_gec"),
     _opt("kendiliginden", "kendiliginden"),
     needed_facts=[],
 )

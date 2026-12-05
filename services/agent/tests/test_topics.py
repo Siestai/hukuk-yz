@@ -243,7 +243,7 @@ STATED: dict[str, dict[str, str]] = {
     "IB-007": {"fesih_tarihi": "10.10.2026", "fesih_nedeni": "isveren", "hizmet_suresi": "3 yıl"},
     # Task 154a: the hire declaration found missing at an inspection, given on the employer's own
     # motion before the report: the act and the own-motion fact are stated.
-    "IB-008": {"fiil": "ise_giris_tespit", "kendiliginden": "kendiliginden"},
+    "IB-008": {"fiil": "ise_giris_gec", "kendiliginden": "kendiliginden"},
     # "emeklilik nedeniyle": the reason of the leaving; the entry date is the rule's scope (the
     # template has no fact of it).
     "IB-009": {"soru_konusu": "kidem_hakki", "fesih_nedeni": "isci_emeklilik"},
@@ -478,6 +478,9 @@ def test_the_fine_template_reads_the_genelge_sections_of_its_branch_not_the_whol
         "2020/8 m.3.1": {},
         "2020/8 m.3.2": {},
         "2020/8 m.2.1.1": {"fiil": ["ise_giris_gec", "ise_giris_tespit"]},
+        # Task 154b: the report's date and time against the moment the declaration was given.
+        "2020/8 m.8.2.1": {"fiil": ["ise_giris_gec", "ise_giris_tespit"]},
+        "2020/8 m.8.2.2": {"fiil": ["ise_giris_gec", "ise_giris_tespit"]},
         "2020/8 m.2.5": {"fiil": ["isyeri_bildirgesi", "unknown"]},
         "2020/8 m.2.8.1": {"fiil": ["bordro_gecersiz"]},
         "2020/8 m.2.8.3": {"fiil": ["bordro_gecersiz"]},
@@ -521,7 +524,11 @@ def test_the_absence_template_asks_each_document_as_a_date_with_a_no_date_answer
 # readable band, or listed under `not_read` with the reason. The manifest is a snapshot of the live
 # KB (`eval/kb_manifest.json`, README "KB manifest").
 MANIFEST = json.loads((EVAL / "kb_manifest.json").read_text(encoding="utf-8"))
-BANDS: dict[str, str] = {**MANIFEST["statute"], **MANIFEST["admin_act"]}
+# The bands a live check found after the manifest's snapshot (task 154b, live KB read only on
+# 05.12.2026): 5510 Geçici 9 was approved after the 30.11 snapshot listed it as low. A later
+# manifest supersedes this; an entry here never lowers a band to readable without that check.
+LIVE_CHECK = {"5510 Geçici 9": "approved"}
+BANDS: dict[str, str] = {**MANIFEST["statute"], **MANIFEST["admin_act"], **LIVE_CHECK}
 READABLE = set(MANIFEST["readable_bands"])
 
 
@@ -854,9 +861,11 @@ def test_the_pay_of_the_worker_names_no_change_of_pay(message: str, picked: dict
 # The sources whose citation the answer must carry, per template: the expert reviews this list
 # (PR description); a change to it is a change of this table.
 CITED = {
-    "idari_para_cezasi": {"5510 m.102", "5510 m.11"},
-    "kidem_ihbar": {"4857 m.24", "4857 m.25"},
-    "olum_yaslilik_aylik": {"5510 m.Geçici 2", "2018/38 m.K3-2"},
+    # Task 154b: the report's date and time decide own motion (one of the two is enough).
+    "idari_para_cezasi": {"5510 m.102", "5510 m.11", "2020/8 m.8.2.1", "2020/8 m.8.2.2"},
+    # Task 154b: 5510 Geçici 9 when the first insurance falls in 8.9.1999-30.4.2008.
+    "kidem_ihbar": {"4857 m.24", "4857 m.25", "5510 m.Geçici 9"},
+    "olum_yaslilik_aylik": {"5510 m.Geçici 2", "2018/38 m.K3-2", "5510 m.Geçici 9"},
 }
 
 
@@ -972,7 +981,14 @@ def test_kidem_ihbar_cites_m24_or_m25_in_the_ihbar_branch_only() -> None:
         assert by_ref[ref].cite
         assert by_ref[ref].cite_when == {"soru_konusu": ["ihbar"]}
         assert by_ref[ref].cite_group == "fesih_hakli_neden"
-    assert [r.ref for r in by_ref.values() if r.cite] == ["4857 m.24", "4857 m.25"]
+    # Besides them only the date-conditioned retirement source (task 154b), outside the ihbar
+    # branch.
+    assert [r.ref for r in by_ref.values() if r.cite] == [
+        "4857 m.24",
+        "4857 m.25",
+        "5510 m.Geçici 9",
+    ]
+    assert "ihbar" not in by_ref["5510 m.Geçici 9"].when["soru_konusu"]
 
 
 STATUSES = [{"value": "a", "label": "4/a"}, {"value": "c", "label": "4/c"}]
@@ -1071,3 +1087,141 @@ def test_the_status_sources_are_read_unless_one_status_is_known() -> None:
     for source in topic.must_read:
         if source.ref in deciding:
             assert source.when["birden_fazla_hal"] == ["evet", "unknown"]
+
+
+# Task 154b (#154): a must-read conditioned on a date the question gives; the fine template as a
+# checklist of the report's date and time.
+
+SCOPE_DATE: dict[str, Any] = {
+    "key": "ilk_tarih",
+    "label": "İlk tarih",
+    "question": {"text": "Hangi tarih?", "why": "Gerekir.", "kind": "date"},
+}
+EVENT_DATE: dict[str, Any] = {
+    "key": "olay",
+    "label": "Olay",
+    "question": {"text": "Olay tarihi?", "why": "Gerekir.", "kind": "date"},
+}
+
+
+def _dated(when_date: dict[str, Any], *facts: dict[str, Any], **topic: Any) -> Topic:
+    return Topic.model_validate(
+        {
+            "id": "t",
+            "title": "T",
+            "description": "T.",
+            "facts": list(facts) or [SCOPE_DATE],
+            "must_read": [{"ref": "5510 m.28", "category": "statute", "when_date": when_date}],
+            **topic,
+        }
+    )
+
+
+@pytest.mark.parametrize("topic_id", sorted(EXPECTED))
+def test_every_date_condition_of_the_templates_is_well_formed(topic_id: str) -> None:
+    """Each one names a date fact of its template that is not the event date, with its bounds
+    in order; the model validation enforces it, this states it over the real templates."""
+    topic = get_topic(topic_id)
+    for source in topic.must_read:
+        if (condition := source.when_date) is None:
+            continue
+        fact = topic.fact(condition.fact)
+        assert fact is not None and fact.question is not None, source.ref
+        assert fact.question.kind == "date" and fact.key != topic.event_date_fact, source.ref
+        assert condition.on_or_after is not None or condition.before is not None, source.ref
+        if condition.on_or_after is not None and condition.before is not None:
+            assert condition.on_or_after < condition.before, source.ref
+
+
+def test_the_date_conditions_are_the_reviewed_list() -> None:
+    found = {
+        (t.id, r.ref, r.when_date.fact, r.when_date.on_or_after, r.when_date.before)
+        for t in load_topics().values()
+        for r in t.must_read
+        if r.when_date is not None
+    }
+    transition = (date(1999, 9, 8), date(2008, 5, 1))
+    assert found == {
+        ("kidem_ihbar", "5510 m.Geçici 9", "ilk_sigortalilik_tarihi", *transition),
+        ("olum_yaslilik_aylik", "5510 m.Geçici 9", "ilk_sigortalilik_tarihi", *transition),
+    }
+
+
+def test_the_date_condition_of_the_old_age_template_is_its_first_insurance_date() -> None:
+    """A template that holds the insurance history reuses its first-date fact (task 26d)."""
+    topic = get_topic("olum_yaslilik_aylik")
+    first = topic.status_fact("first_date")
+    assert first is not None
+    assert {r.when_date.fact for r in topic.must_read if r.when_date} == {first.key}
+
+
+def test_the_seniority_template_takes_the_first_insurance_date_from_the_question() -> None:
+    """A scope date the intake fills; never asked (not critical)."""
+    fact = get_topic("kidem_ihbar").fact("ilk_sigortalilik_tarihi")
+    assert fact is not None and fact.question is not None
+    assert (fact.question.kind, fact.critical) == ("date", False)
+
+
+@pytest.mark.parametrize(
+    ("when_date", "facts", "error"),
+    [
+        ({"fact": "ilk_tarih"}, [SCOPE_DATE], "on_or_after, before or both"),
+        (
+            {"fact": "ilk_tarih", "on_or_after": "2008-05-01", "before": "1999-09-08"},
+            [SCOPE_DATE],
+            "on_or_after is before before",
+        ),
+        ({"fact": "yok", "before": "2008-05-01"}, [SCOPE_DATE], "names no date fact yok"),
+        ({"fact": "dal", "before": "2008-05-01"}, [BRANCH], "names no date fact dal"),
+        ({"fact": "olay", "before": "2008-05-01"}, [EVENT_DATE], "names the event date"),
+    ],
+)
+def test_a_date_condition_on_no_date_fact_or_with_bad_bounds_is_refused(
+    when_date: dict[str, Any], facts: list[dict[str, Any]], error: str
+) -> None:
+    extra = {"event_date_fact": "olay"} if facts == [EVENT_DATE] else {}
+    with pytest.raises(ValidationError, match=error):
+        _dated(when_date, *facts, **extra)
+
+
+def test_a_date_condition_with_one_bound_is_accepted() -> None:
+    source = _dated({"fact": "ilk_tarih", "before": "2008-05-01"}).must_read[0]
+    assert source.when_date is not None
+    assert source.when_date.holds(date(2000, 1, 1))
+    assert not source.when_date.holds(date(2008, 5, 1))
+    assert not source.when_date.holds(None)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        # IB-008 and QF-004: given before the report, whatever the inspection found.
+        "Denetim esnasında 1 kişinin işe giriş bildirgesi olmadığı denetöenler tarafından "
+        "farkediliyor. İşveren işçinin işe girişini tutanak saatinden önce kendiliğinden 2 gün "
+        "öncesine veriyor. Ceza ne olur",
+        "SGK denetiminde sigortasız çalışan bir işçi tespit edildi. İşveren işe giriş "
+        "bildirgesini aynı gün, tutanak düzenlenmeden önce verdi. Hangi idari para cezası "
+        "uygulanır?",
+        "Bildirgeyi tutanaktan önce verdik, ceza ne olur",
+    ],
+)
+def test_a_declaration_given_before_the_report_names_the_own_motion_branch(message: str) -> None:
+    assert _picks("idari_para_cezasi", message) == {"fiil": "ise_giris_gec"}
+
+
+def test_the_fine_template_options_name_the_report_s_date_and_time() -> None:
+    """The decisive fact of the two hire-declaration branches is in the options the intake
+    reads (task 154b): before the report's date and time, or at or after it."""
+    topic = get_topic("idari_para_cezasi")
+    for key, values in (
+        ("fiil", ("ise_giris_gec", "ise_giris_tespit")),
+        ("kendiliginden", ("kendiliginden", "tespit")),
+    ):
+        fact = topic.fact(key)
+        assert fact is not None
+        labels = {o.value: o.label for o in fact.choices}
+        assert all("tutanağın tarih ve saat" in labels[v] for v in values), key
+    branch = {"fiil": ["ise_giris_gec", "ise_giris_tespit"]}
+    cited = {r.ref: r for r in topic.must_read if r.ref in ("2020/8 m.8.2.1", "2020/8 m.8.2.2")}
+    assert {r.when.get("fiil") == branch["fiil"] for r in cited.values()} == {True}
+    assert {(r.cite, r.cite_group) for r in cited.values()} == {(True, "tutanak_ani")}

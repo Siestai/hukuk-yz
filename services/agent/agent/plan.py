@@ -7,9 +7,10 @@ from typing import get_args
 
 from pydantic import BaseModel, Field
 
-from agent.facts import holds, holds_known
+from agent.facts import holds, holds_date, holds_known
 from agent.kb import Domain, KbHit
 from agent.kunye import named_in_question, statute_article
+from agent.sources import split_ref
 from agent.topics import SourceRef, Topic, alias_form
 from hukuk_models.chat import CaseFacts, QuestionType
 from hukuk_models.law_domain import LawDomain, statutes_domain
@@ -87,6 +88,11 @@ class Plan(BaseModel):
     laws: list[str] = []
     laws_ignored: list[str] = []
     laws_by_date: list[str] = []
+    # The determining provisions the intake model named (task 154b) that `must_read` does not
+    # hold: read like a must-read when the knowledge base has them in a readable band, else only
+    # counted in the trace; never required to be cited, never reported unread. After `retrieve`
+    # only those read remain.
+    model_named: list[SourceRef] = []
 
     def search_quotas(self) -> dict[str, int]:
         """The quotas a free search asks for: with a field, twice the core statutes it reads, so
@@ -164,6 +170,25 @@ def _with_named(must_read: list[SourceRef], question: str) -> list[SourceRef]:
     ]
 
 
+def _article(ref: SourceRef) -> tuple[str, str]:
+    """A künye as a source is read: a statute article without its paragraph."""
+    return (split_ref(ref.ref)[0] if ref.category == "statute" else ref.ref), ref.category
+
+
+def _model_named(
+    provisions: Sequence[SourceRef], must_read: Sequence[SourceRef]
+) -> list[SourceRef]:
+    """The model's provisions that `must_read` does not hold, each once, a statute as its
+    article (it is read whole)."""
+    have = {_article(r) for r in must_read}
+    named: list[SourceRef] = []
+    for ref in provisions:
+        if (key := _article(ref)) not in have:
+            have.add(key)
+            named.append(SourceRef(ref=key[0], category=ref.category))
+    return named
+
+
 def make_plan(
     topic: Topic,
     question: str,
@@ -173,9 +198,11 @@ def make_plan(
     question_type: QuestionType = "olay",
     domain: LawDomain | None = None,
     search_queries: Sequence[str] = (),
+    provisions: Sequence[SourceRef] = (),
 ) -> Plan:
     """`domain`: the question's field (`agent.classify`); None: the template's.
-    `search_queries`: the intake's legal-language rewrites of the question (task 26c)."""
+    `search_queries`: the intake's legal-language rewrites of the question (task 26c).
+    `provisions`: the determining provisions the intake named (task 154b, parsed künyes)."""
     domain = domain or topic.domain
     narrow = question_type == "bilgi" or domain == "sosyal_guvenlik"
     template = [q.text for q in topic.queries if holds(topic, facts, q.when)]
@@ -189,22 +216,26 @@ def make_plan(
     if facts.event_date is None and (dates := question_dates(question, today)):
         by_date = [n for n in repealed_after(min(dates)) if n not in laws and not is_core(n)]
         laws += by_date
+    # A must-read out of the branch of the facts, or out of its date range (an unknown date
+    # included), is not read, and so not unread either.
+    must_read = _with_named(
+        [
+            SourceRef(ref=r.ref, category=r.category)
+            for r in topic.must_read
+            if holds(topic, facts, r.when) and holds_date(facts, r.when_date)
+        ],
+        question,
+    )
     return Plan(
         as_of=facts.event_date or today,
         as_of_assumed=facts.event_date is None,
-        # A must-read out of the branch of the facts is not read, and so not unread either.
-        must_read=_with_named(
-            [
-                SourceRef(ref=r.ref, category=r.category)
-                for r in topic.must_read
-                if holds(topic, facts, r.when)
-            ],
-            question,
-        ),
+        must_read=must_read,
         must_cite=[
             CiteRef(ref=r.ref, category=r.category, group=r.cite_group)
             for r in topic.must_read
-            if r.cite and holds_known(topic, facts, r.when if r.cite_when is None else r.cite_when)
+            if r.cite
+            and holds_known(topic, facts, r.when if r.cite_when is None else r.cite_when)
+            and holds_date(facts, r.when_date)
         ],
         queries=queries,
         model_queries=[q for q in queries if _key(q) in model],
@@ -213,4 +244,5 @@ def make_plan(
         laws=laws[:MAX_NAMED_LAWS],
         laws_ignored=laws[MAX_NAMED_LAWS:],
         laws_by_date=by_date,
+        model_named=_model_named(provisions, must_read),
     )

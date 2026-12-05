@@ -425,3 +425,45 @@ def test_a_named_regulation_matches_the_key_of_the_longest_suffix_of_its_name(
     named = named_document(ref)
     assert named is not None
     assert document_match(named, keys) == match
+
+
+@pytest.mark.parametrize(
+    ("written", "ref", "category"),
+    [
+        ("5510 m.102", "5510 m.102", "statute"),
+        ("5510 m.102/2", "5510 m.102/2", "statute"),
+        ("5510 m.Geçici 9", "5510 m.Geçici 9", "statute"),
+        # The manifest's form and capitals: the reader's künye.
+        ("5510 Geçici 112", "5510 m.Geçici 112", "statute"),
+        ("5510  GEÇİCİ 9", "5510 m.Geçici 9", "statute"),
+        ("4857 Ek 2", "4857 m.Ek 2", "statute"),
+        ("2020/8 m.8.2.1", "2020/8 m.8.2.1", "admin_act"),
+        ("2026/8 m.3.3", "2026/8 m.3.3", "admin_act"),
+        # A form the question parser reads.
+        ("5510 sayılı Kanunun 102. maddesi", "5510 m.102", "statute"),
+    ],
+)
+def test_a_provision_the_model_names_is_one_article_or_section(
+    written: str, ref: str, category: str
+) -> None:
+    from agent.kunye import provision_ref
+
+    assert provision_ref(written) == SourceRef(ref=ref, category=category)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        # A whole law or genelge, two provisions, a decision, free text: nothing is guessed.
+        "4857",
+        "2020/8",
+        "4857 m.17 ve 4857 m.18",
+        "9. HD E.2016/1 K.2017/2",
+        "asgari ücret desteği",
+        "",
+    ],
+)
+def test_anything_but_one_provision_is_no_provision(written: str) -> None:
+    from agent.kunye import provision_ref
+
+    assert provision_ref(written) is None

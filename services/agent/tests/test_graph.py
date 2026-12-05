@@ -422,7 +422,12 @@ async def test_a_topic_with_all_facts_known_does_not_stop() -> None:
             "facts": [
                 *INTAKE_SB016["facts"],
                 {"key": "ceza_turu", "value": "bildirge", "status": "known"},
-                {"key": "kendiliginden", "value": "Kendiliğinden verildi", "status": "known"},
+                {
+                    "key": "kendiliginden",
+                    "value": "Kendiliğinden verildi",
+                    "option": "kendiliginden",
+                    "status": "known",
+                },
                 {"key": "fiil", "value": "ise_giris_gec", "status": "known"},
             ],
         },
@@ -446,6 +451,11 @@ async def test_a_topic_with_all_facts_known_does_not_stop() -> None:
         _section(ref, "Peşin ödeme halinde uygulanacak indirim")
         for ref in ("2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.1.1")
     ]
+    # Task 154b: the report's date and time against the declaration's moment (işe giriş branches).
+    sections += [
+        _section(ref, "tutanağın tanzim edildiği tarih ve saat")
+        for ref in ("2020/8 m.8.2.1", "2020/8 m.8.2.2")
+    ]
     kb = FakeKb([*labour_law_hits(), *sections])
     graph = make_graph(script, kb)
 
@@ -457,9 +467,18 @@ async def test_a_topic_with_all_facts_known_does_not_stop() -> None:
     # The sections of 2020/8 the template names for the reductions and for this act (işe giriş
     # bildirgesi), read whole; those of the other acts are not read. The parent of the section
     # the search found (2.1.1) is tried once, though two reads of the search find it.
-    # The first three are sources of the template; "2020/8 m.2.1" is a fourth read, the parent.
-    assert kb.sections_read == ["2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.1.1", "2020/8 m.2.1"]
-    assert answer.read_sources.admin_acts == 3
+    # The first five are sources of the template; "2020/8 m.2.1" is read as the parent of 2.1.1
+    # and "2020/8 m.8.2" of the two 8.2 sections (once).
+    assert kb.sections_read == [
+        "2020/8 m.3.1",
+        "2020/8 m.3.2",
+        "2020/8 m.2.1.1",
+        "2020/8 m.2.1",
+        "2020/8 m.8.2.1",
+        "2020/8 m.8.2",
+        "2020/8 m.8.2.2",
+    ]
+    assert answer.read_sources.admin_acts == 5
     assert [e.node for e in events if isinstance(e, StepEvent)] == [
         "intake",
         "plan",
@@ -3365,3 +3384,235 @@ async def test_a_message_that_only_gives_a_date_answers_the_former_question_agai
     # The user's words stay out of the trace (KVKK md.31).
     traced = json.dumps(_trace_outputs(caplog), ensure_ascii=False, default=str)
     assert "Çıraklık" not in traced and "Olay tarihi" not in traced
+
+
+# Task 154b (#154): required sources from the question, the template as a checklist.
+
+GECICI_9_TEXT = (
+    "8/9/1999 tarihinden 30/4/2008 tarihine kadar ilk defa sigortalı sayılanlar; kadın ise 58, "
+    "erkek ise 60 yaşını doldurmak ve 7000 gün malullük, yaşlılık ve ölüm sigortaları primi "
+    "ödemiş olmak şartıyla"
+)
+GECICI_9 = hit("statute:5510:gecici9", "5510 m.Geçici 9", "5510 Geçici m.9", GECICI_9_TEXT)
+SECTION_8_2_1 = "tutanağın tanzim edildiği tarih ve saatten önce verilen işe giriş bildirgesi"
+
+
+async def test_an_entry_date_in_the_transition_range_reads_and_requires_gecici_9(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """IB-009: the entry date the question gives (the first insurance date, as an assumption)
+    falls in 8.9.1999-30.4.2008: 5510 Geçici m.9 is read and its citation is required; the
+    question stays a rule question, nothing is asked."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    script = Script(
+        intake={
+            "topic": "kidem_ihbar",
+            "title": "Emeklilik nedeniyle kıdem",
+            "scope": "genel",
+            "facts": [
+                {"key": "soru_konusu", "option": "kidem_hakki", "status": "known"},
+                {"key": "fesih_nedeni", "option": "isci_emeklilik", "status": "known"},
+                {"key": "ilk_sigortalilik_tarihi", "value": "3.4.2006", "status": "known"},
+            ],
+            "needed_facts": [],
+        },
+        holding={"rows": [row("statute:5510:gecici9", GECICI_9_TEXT)]},
+        drafts=[
+            general_draft(
+                headline="Yaş dışındaki şartlar 7000 gündür.",
+                source_id="statute:5510:gecici9",
+                quote=GECICI_9_TEXT,
+            )
+        ],
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_9]))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=ENTRY_DATE_QUESTION))
+
+    assert _asked(events) == []
+    assert only(events, AnswerEvent).answer.status == "general"
+    outputs = _trace_outputs(caplog)
+    assert "5510 m.Geçici 9" in outputs["node plan"]["must_read"]
+    assert "5510 m.Geçici 9" in outputs["node retrieve"]["read"]
+    assert outputs["node draft"]["must_cite"] == ["5510 m.Geçici 9"]
+    assert outputs["node draft"]["uncited_required"] == []
+    assert "Atfı zorunlu kaynaklar (okunmuştur): 5510 m.Geçici 9." in script.of("draft")[0]
+    # The date is the question's scope, never the event date.
+    assert outputs["node intake"]["event_date"] is None
+
+
+async def test_an_entry_date_after_the_range_does_not_read_gecici_9(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    script = Script(
+        intake={
+            "topic": "kidem_ihbar",
+            "title": "Emeklilik nedeniyle kıdem",
+            "scope": "genel",
+            "facts": [
+                {"key": "soru_konusu", "option": "kidem_hakki", "status": "known"},
+                {"key": "fesih_nedeni", "option": "isci_emeklilik", "status": "known"},
+                {"key": "ilk_sigortalilik_tarihi", "value": "1.5.2008", "status": "known"},
+            ],
+            "needed_facts": [],
+        },
+        drafts=[KIDEM_RULE_DRAFT],
+    )
+    text = "1.5.2008 de işe başlayan kişi emeklilik nedeniyle kıdem tazminatını nasıl alır"
+
+    await turn(
+        make_graph(script, FakeKb([*labour_law_hits(), GECICI_9])),
+        RunRequest(thread_id=unique_thread(), text=text),
+    )
+
+    outputs = _trace_outputs(caplog)
+    assert "5510 m.Geçici 9" not in outputs["node plan"]["must_read"]
+    assert outputs["node draft"]["must_cite"] == []
+
+
+IB008_QUESTION = (
+    "Denetim esnasında 1 kişinin işe giriş bildirgesi olmadığı denetöenler tarafından "
+    "farkediliyor. İşveren işçinin işe girişini tutanak saatinden önce kendiliğinden 2 gün "
+    "öncesine veriyor. Ceza ne olur"
+)
+
+
+async def test_a_declaration_given_before_the_report_goes_to_the_own_motion_branch(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """IB-008: the model leaves the act unknown; the message says the declaration was given
+    before the report, which names the own-motion option: 2020/8 m.8.2.1 is read and one of
+    m.8.2.1 / m.8.2.2 must be cited. Nothing is asked."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    sections = [
+        _section("2020/8 m.8.2.1", SECTION_8_2_1),
+        _section("2020/8 m.8.2.2", "tutanakla aynı anda veya sonra verilen işe giriş bildirgesi"),
+        *(_section(ref, "indirim") for ref in ("2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.1.1")),
+    ]
+    script = Script(
+        intake={
+            "topic": "idari_para_cezasi",
+            "title": "İşe giriş bildirgesi cezası",
+            "scope": "somut",
+            "facts": [
+                {"key": "kendiliginden", "option": "kendiliginden", "status": "known"},
+            ],
+            "needed_facts": [],
+        },
+        holding={"rows": [row("extraction:2020/8 m.8.2.1", SECTION_8_2_1)]},
+        drafts=[
+            draft(
+                "definite",
+                missing=False,
+                topic_id="idari_para_cezasi",
+                headline="Ceza bir asgari ücrettir.",
+                points=[
+                    {
+                        "text": "Tutanaktan önce verilen bildirge kendiliğinden sayılır.",
+                        "citations": [
+                            {"source_id": "extraction:2020/8 m.8.2.1", "quote": SECTION_8_2_1}
+                        ],
+                    }
+                ],
+            )
+        ],
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), *sections]))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=IB008_QUESTION))
+
+    assert _asked(events) == []
+    facts = {f.key: f.value for f in only(events, FactsEvent).facts.facts}
+    assert facts["fiil"] is not None and "kendiliğinden" in facts["fiil"]
+    outputs = _trace_outputs(caplog)
+    assert outputs["node intake"]["alias_filled"] == ["fiil"]
+    assert {"2020/8 m.8.2.1", "2020/8 m.8.2.2"} <= set(outputs["node retrieve"]["read"])
+    assert outputs["node draft"]["must_cite"] == ["5510 m.102", "2020/8 m.8.2.1", "2020/8 m.8.2.2"]
+    # One of the two sections is enough: only 5510 m.102 is still owed.
+    assert outputs["node draft"]["uncited_required"] == ["5510 m.102"]
+    assert outputs["node draft"]["fallback"] is False
+    assert "2020/8 m.8.2.1 veya 2020/8 m.8.2.2" in script.of("draft")[0]
+
+
+GECICI_112_TEXT = "asgari ücret desteği prime esas kazançları eksik bildirilen sigortalılar"
+GECICI_112 = hit(
+    "statute:5510:gecici112", "5510 m.Geçici 112", "5510 Geçici m.112", GECICI_112_TEXT
+)
+
+
+async def test_a_provision_the_model_names_is_read_and_one_it_cannot_resolve_is_only_counted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """IB-011 shape: no template; the intake names three provisions. The one the knowledge base
+    has is read as a must-read; one the knowledge base has only in the low band, and one it has
+    not, are counted in the trace, never read, never unread, never required to be cited."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    low = hit(
+        "analyzed:5510:m81",
+        "5510 m.81",
+        "5510 m.81",
+        "prim indirimi",
+        review_status="analyzed",
+        band="low",
+    )
+    script = Script(
+        intake={
+            "topic": "genel",
+            "title": "Elden ücret ve destek",
+            "scope": "somut",
+            "facts": [],
+            "needed_facts": [],
+            "provisions": ["5510 Geçici 112", "5510 m.81", "2026/8 m.3.3", "4857 m.32"],
+        },
+        holding={"rows": [row("statute:5510:gecici112", GECICI_112_TEXT)]},
+        drafts=[
+            draft(
+                "definite",
+                missing=False,
+                topic_id="genel",
+                points=[
+                    {
+                        "text": "Asgari ücret desteği eksik bildirimde geri alınır.",
+                        "citations": [
+                            {"source_id": "statute:5510:gecici112", "quote": GECICI_112_TEXT}
+                        ],
+                    }
+                ],
+            )
+        ],
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_112, low]))
+    text = (
+        "İşçilerime elden ücret verdiğim denetimle tespit edildi. Asgari ücret desteği ve "
+        "teşvikler açısından sıkıntı yaşar mıyım?"
+    )
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=text))
+
+    answer = only(events, AnswerEvent).answer
+    assert (answer.status, answer.source_gap) == ("definite", None)
+    outputs = _trace_outputs(caplog)
+    # At most three, as the schema cuts them; künyes only.
+    assert outputs["node intake"]["provisions"] == [
+        "5510 m.Geçici 112",
+        "5510 m.81",
+        "2026/8 m.3.3",
+    ]
+    assert outputs["node plan"]["model_named"] == ["5510 m.Geçici 112", "5510 m.81", "2026/8 m.3.3"]
+    retrieve = outputs["node retrieve"]
+    assert retrieve["named_by_model"] == {"resolved": 1, "unresolved": 2}
+    assert "5510 m.Geçici 112" in retrieve["read"]
+    assert "5510 m.81" not in retrieve["read"]
+    assert retrieve["missing_source"] == []
+    assert outputs["node draft"]["must_cite"] == []
+    assert "5510 m.Geçici 112" in script.of("holding")[0]
+    assert "Okunamayan kaynaklar" not in script.of("draft")[0]

@@ -1,0 +1,33 @@
+# Hukukçu terimleri (görev 154b, #154): kanun metninin anlatımı (statute) → hukukçunun kullandığı terim
+# (term). Taslak adımına kural olarak verilir (`prompts.DRAFT_INSTRUCTIONS`): cevabın kendi metni
+# terimi yazar, kanunun başka maddeye göndermesini kopyalamaz; atıf alıntısı (quote) kaynaktan birebir
+# kalır. Kapı, cevap metninde kanun göndermesi kalıbı görürse bir düzeltme turu ister (`gate`).
+# Liste veridir, konuya ya da tek bir soruya özel kod yoktur; her satır uzman incelemesine tabidir.
+# Kaynak: ortak geri bildirimi 05.12.2026 (KB `eval/ibrahim-test-seti-taslak.md`, T5; IB-003, IB-010).
+terms:
+  - statute: 1475 m.14/1-1 "İşveren tarafından bu Kanunun 17 nci maddesinin II numaralı bendinde gösterilen sebepler dışında" fesih
+    term: >-
+      işverenin, ahlak ve iyiniyet kurallarına uymayan haller (bugün 4857 m.25/II) dışında kalan bir
+      sebeple feshi; işverenin haklı sebebe dayanmayan feshi (haksız fesih) bu kapsamdadır
+  - statute: 1475 m.14/1-2 "İşçi tarafından bu Kanunun 16 ncı maddesi uyarınca" fesih
+    term: işçinin haklı nedenle feshi (bugün 4857 m.24); haklı fesih
+  - statute: 4857 m.24'te gösterilen hallerde işçinin sözleşmeyi süresinin bitimini beklemeden feshetmesi
+    term: işçinin haklı nedenle (derhal) feshi; haklı fesih
+  - statute: 4857 m.25'te gösterilen hallerde işverenin sözleşmeyi süresinin bitimini beklemeden feshetmesi
+    term: işverenin haklı nedenle (derhal) feshi; haklı fesih
+  - statute: m.24 ve m.25'te gösterilen haller dışında, bildirim süresine uyulmadan yapılan fesih
+    term: bildirimsiz fesih; işveren yönünden haklı sebebe dayanmayan fesih (haksız fesih)
+  - statute: belirsiz süreli iş sözleşmesinin feshinden önce durumun diğer tarafa bildirilmesi; bildirim süreleri
+    term: bildirim süresi (ihbar öneli)
+  - statute: bildirim şartına uymayan tarafın ödediği "bildirim süresine ilişkin ücret tutarında tazminat"
+    term: ihbar tazminatı
+  - statute: 4857 m.18-21'e göre geçerli bir sebebe dayanmayan fesih ve fesih bildirimine itiraz
+    term: geçersiz fesih (iş güvencesi); işe iade davası
+  - statute: belgenin Kurumca tespit edilmeden, denetim tutanağının tarih ve saatinden önce işverence verilmesi
+    term: belgenin kendiliğinden verilmesi
+  - statute: mahkeme kararına, Kurum denetim memurlarının tespitine veya kamu idarelerinden alınan belgelere dayanan ceza
+    term: tespite dayanan ceza (belge kendiliğinden verilmiş sayılmaz)
+  - statute: 1475 m.14/1-5 "yaşlar dışında kalan diğer şartları ... tamamlayarak kendi istekleri ile işten ayrılmaları"
+    term: yaş dışındaki emeklilik şartlarını tamamlayarak kendi isteğiyle ayrılma
+  - statute: 5510 m.4'ün birinci fıkrasının (a), (b) veya (c) bendi kapsamındaki sigortalı
+    term: 4/a (hizmet akdiyle çalışan), 4/b (kendi adına ve hesabına çalışan) veya 4/c (kamu görevlisi) sigortalısı

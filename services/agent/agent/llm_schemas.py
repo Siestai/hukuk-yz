@@ -60,6 +60,21 @@ def _search_queries(value: Any) -> Any:
     return [q for q in queries if q][:MAX_SEARCH_QUERIES]
 
 
+# The determining provisions the intake may name (task 154b): at most three künyes.
+MAX_PROVISIONS = 3
+
+
+def _provisions(value: Any) -> Any:
+    """The named künyes, each once, the first `MAX_PROVISIONS`; an empty or non-text item drops,
+    more of them are cut, not refused (a turn does not fail on them)."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return value
+    written = [" ".join(p.split()) for p in value if isinstance(p, str)]
+    return list(dict.fromkeys(p for p in written if p))[:MAX_PROVISIONS]
+
+
 def _asked_aspects(value: Any) -> Any:
     """The aspects the question asks, each once, in the order given; an item that is no aspect
     drops, it does not fail the turn (task 26d)."""
@@ -119,6 +134,12 @@ class IntakeOutput(LlmModel):
     # question itself (task 26c); none when the question already speaks that language.
     search_queries: Annotated[
         list[str], BeforeValidator(_search_queries), Field(max_length=MAX_SEARCH_QUERIES)
+    ] = []
+    # The künyes of the provisions that decide this question (task 154b), as the model is sure of
+    # them; code reads those the knowledge base has (`kunye.provision_ref`, `nodes.retrieve`). A
+    # name never makes a claim citable: a citation still needs a quote of a source read (md. 25).
+    provisions: Annotated[
+        list[str], BeforeValidator(_provisions), Field(max_length=MAX_PROVISIONS)
     ] = []
 
     @model_validator(mode="before")

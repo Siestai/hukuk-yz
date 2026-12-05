@@ -16,6 +16,7 @@ from agent.gate import (
     check_draft,
     cite_sets,
     cited_by_status,
+    cross_references,
     not_answered,
     progressive_in,
     uncited_required,
@@ -1268,3 +1269,70 @@ def test_an_answer_refused_for_a_hard_issue_keeps_nothing() -> None:
     result = check_aspects(draft(headline="Dava açılıyor."), [], must_cite=["5510 m.11"])
 
     assert result.answer is None and result.kept is None
+
+
+# Task 154b: the answer names the institution in the lawyer's term, not the statute's
+# cross-reference; a soft issue, asked once.
+CROSS_REFERENCE = "İşverenin 17. maddenin II numaralı bendi dışındaki feshinde kıdem doğar."
+LAWYER = "İşverenin haklı sebebe dayanmayan feshinde (haksız fesih) kıdem tazminatı doğar."
+
+
+def _point(text: str) -> dict[str, Any]:
+    cited = [{"source_id": "statute:4857:m18", "sub": "1", "quote": M18_1}]
+    return {"text": text, "citations": cited}
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        (CROSS_REFERENCE, ["numaralı bendi dışındaki"]),
+        (
+            "5510 sayılı Kanunun 4 üncü maddesinin birinci fıkrasının (a) bendi kapsamındaki "
+            "sigortalı",
+            ["maddesinin birinci fıkrasının (a) bendi"],
+        ),
+        ("Ceza (a) bendi uyarınca verilir.", ["(a) bendi uyarınca"]),
+        # The lawyer's term, and an article cited as a künye, are no cross-reference.
+        (LAWYER, []),
+        ("Ceza 5510 m.102/1-a uyarınca bir asgari ücrettir.", []),
+        # What the text quotes is the source's words.
+        ('Kanun "17 nci maddesinin II numaralı bendinde gösterilen" sebepleri ayırır.', []),
+    ],
+)
+def test_the_cross_reference_wording_is_found_in_the_answer_s_own_text(
+    text: str, found: list[str]
+) -> None:
+    output = DraftOutput.model_validate(draft(points=[_point(text)]))
+    assert cross_references(output) == found
+
+
+def test_the_cross_reference_is_looked_for_in_the_headline_points_and_branches_only() -> None:
+    in_branch = draft(headline=CROSS_REFERENCE)
+    in_branch["missing_info"][0]["result"] = (
+        "Kanunun 25 inci maddesinin II numaralı bendi uygulanır."
+    )
+    found = cross_references(DraftOutput.model_validate(in_branch))
+    assert found == ["numaralı bendi dışındaki", "numaralı bendi uygulanır"]
+    # A citation's quote and its purpose are the source's words and the model's label.
+    quoted = draft()
+    quoted["points"][0]["citations"][0]["used_for"] = "II numaralı bendi dışındaki fesih"
+    quoted["reasoning_summary"] = "Kanunun II numaralı bendi dışındaki fesih kıdem doğurur."
+    assert cross_references(DraftOutput.model_validate(quoted)) == []
+
+
+def test_a_cross_reference_asks_one_correction_and_never_costs_the_answer() -> None:
+    first = check(draft(points=[_point(CROSS_REFERENCE)]))
+
+    assert first.answer is None
+    assert first.issue_counts == {"statute_cross_reference": 1}
+    assert any("numaralı bendi dışındaki" in i and "terim" in i for i in first.issues)
+    # Refused for that alone: the answer is kept in case the correction fails.
+    assert first.kept is not None
+    # The corrected (final) draft is not asked again: the answer stands as it is.
+    last = check(draft(points=[_point(CROSS_REFERENCE)]), final=True)
+    assert last.answer is not None and last.issues == []
+
+
+def test_the_lawyer_s_term_passes_the_gate() -> None:
+    result = check(draft(points=[_point(LAWYER)]))
+    assert result.answer is not None and result.issues == []

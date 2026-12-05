@@ -2,8 +2,11 @@
 
 import json
 from datetime import date
+from pathlib import Path
 
+import pytest
 from agent_fakes import M18_1, row
+from pydantic import ValidationError
 from test_holding import READ
 
 from agent.holding import verify_rows
@@ -399,3 +402,44 @@ def test_the_aspect_texts_use_no_progressive_form() -> None:
 
     texts = [STATUS_ORDER, NO_PROCEDURE, ASPECT_RULE, must_cite_block(["x"])]
     assert progressive_forms([*texts, *ASPECT_SKELETONS.values()]) == []
+
+
+# Task 154b: the lawyer's terms and the determining provisions.
+
+
+def test_the_draft_is_told_the_lawyer_s_terms_and_not_to_copy_cross_references() -> None:
+    from agent.prompts import DRAFT_INSTRUCTIONS, load_terms
+
+    assert "Hukukçu dili" in DRAFT_INSTRUCTIONS
+    assert "17. maddenin II numaralı bendi" in DRAFT_INSTRUCTIONS
+    assert "quote kaynaktan birebir kalır" in DRAFT_INSTRUCTIONS
+    terms = load_terms()
+    assert all(f"{t.statute} → {t.term}" in DRAFT_INSTRUCTIONS for t in terms)
+    named = " ".join(t.term for t in terms)
+    for term in ("haklı fesih", "haksız fesih", "bildirim süresi", "kendiliğinden verilmesi"):
+        assert term in named, term
+
+
+def test_the_terms_file_lists_each_statute_wording_once_in_the_formal_register(
+    tmp_path: Path,
+) -> None:
+
+    from agent.prompts import load_terms
+    from hukuk_models.formal_turkish import progressive_forms
+
+    assert progressive_forms([t.term for t in load_terms()]) == []
+    twice = tmp_path / "terms.yaml"
+    twice.write_text("terms:\n  - {statute: aynı, term: bir}\n  - {statute: aynı, term: iki}\n")
+    with pytest.raises(ValueError, match="listed once"):
+        load_terms(twice)
+    empty = tmp_path / "empty.yaml"
+    empty.write_text("terms: []\n")
+    with pytest.raises(ValidationError):
+        load_terms(empty)
+
+
+def test_the_intake_is_told_to_name_only_the_provisions_it_is_sure_of() -> None:
+    assert "provisions:" in INTAKE_INSTRUCTIONS
+    rule = INTAKE_INSTRUCTIONS.split("provisions:", 1)[1].split("\n- ", 1)[0]
+    assert "en çok üç" in rule and "uydurma" in rule and "boş kalabilir" in rule
+    assert '"5510 m.Geçici 9"' in rule and '"2020/8 m.8.2.1"' in rule

@@ -68,6 +68,7 @@ from agent.kunye import (
     mapped,
     named_document,
     parent_section,
+    provision_ref,
 )
 from agent.llm import Llm, StopRun
 from agent.llm_schemas import (
@@ -233,6 +234,9 @@ class State(TypedDict, total=False):
     # The facts the question analysis says change this answer (`IntakeOutput.needed_facts`); None:
     # no analysis, every critical unknown fact counts (`facts.critical_unknown`).
     needed_facts: list[str] | None
+    # The determining provisions the intake named (task 154b), as parsed künyes
+    # (`kunye.provision_ref`; `{"ref", "category"}`): never the model's own words.
+    provisions: list[dict[str, Any]]
     gate: dict[str, Any]
     # The dropped rows as the model wrote them; only with `Deps.keep_dropped_text`.
     dropped_text: list[dict[str, str]]
@@ -555,6 +559,7 @@ class Thread:
     question: str | None = None
     search_queries: Sequence[str] = ()
     needed_facts: list[str] | None = None
+    provisions: Sequence[SourceRef] = ()
 
     @classmethod
     def of(cls, state: State) -> "Thread":
@@ -569,6 +574,7 @@ class Thread:
             question=state.get("asked_question"),
             search_queries=state.get("search_queries", []),
             needed_facts=state.get("needed_facts"),
+            provisions=[SourceRef.model_validate(p) for p in state.get("provisions", [])],
         )
 
 
@@ -593,6 +599,8 @@ class IntakeDecision(NamedTuple):
     asked_question: str
     search_queries: list[str]
     needed: list[str] | None
+    # The determining provisions the intake named that are a künye (task 154b); the others drop.
+    provisions: list[SourceRef]
     # The fact keys to ask, after the ask guard; empty for a `bilgi` question.
     asked: list[str]
     alias_filled: list[str]
@@ -657,10 +665,13 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
     search_queries = list(out.search_queries)
     # Only the template's own facts; a list of none of them counts as no analysis.
     needed = needed_of(topic, out.needed_facts)
+    provisions = [ref for p in out.provisions if (ref := provision_ref(p)) is not None]
     if continues and thread.question is not None:
-        asked_question = f"{thread.question}\n{question}"
+        asked_question = f"{thread.question}
+{question}"
         search_queries = list(thread.search_queries) or search_queries
         needed = needed if needed is not None else needed_of(topic, thread.needed_facts)
+        provisions = list(thread.provisions) or provisions
     aspects = asked_aspects(asked_question, out.asked_aspects)
     guard = None
     asked: list[str] = []
@@ -682,6 +693,7 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         asked_question=asked_question,
         search_queries=search_queries,
         needed=needed,
+        provisions=provisions,
         asked=asked,
         alias_filled=[p.key for p in picks],
         guard=guard,
@@ -781,6 +793,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "unknown_critical": critical_unknown(topic, facts),
                 "event_date": facts.event_date,
                 "search_queries": made.search_queries,
+                # Künyes only, and how many the model wrote that are none (task 154b).
+                "provisions": [p.ref for p in made.provisions],
+                "provisions_dropped": len(made.out.provisions) - len(made.provisions),
                 "alias_filled": made.alias_filled,
                 "asked_aspects": made.aspects.aspects,
                 "aspects_by": made.aspects.decided_by,
@@ -806,6 +821,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "asked_aspects": made.aspects.aspects,
                 "asked_question": made.asked_question,
                 "needed_facts": made.needed,
+                "provisions": _dumps(list(made.provisions)),
             }
 
     async def clarify(state: State) -> dict[str, Any]:
@@ -863,6 +879,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 question_type=state.get("question_type", "olay"),
                 domain=state.get("domain"),
                 search_queries=state.get("search_queries", []),
+                provisions=[SourceRef.model_validate(p) for p in state.get("provisions", [])],
             )
             rec.output = {
                 "as_of": made.as_of,
@@ -875,6 +892,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "laws_by_date": made.laws_by_date,
                 "queries": len(made.queries),
                 "model_queries": len(made.model_queries),
+                "model_named": [r.ref for r in made.model_named],
             }
             return {"plan": made.model_dump(mode="json")}
 
@@ -927,6 +945,27 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     named |= {s.source_id for s in sources}
                 missing += [m for m in not_read if m not in missing]
                 read = merge(read, sources)
+            # The determining provisions the intake named (task 154b): one the knowledge base has
+            # in a readable band is read as a must-read is; any other is counted, never cited,
+            # never reported unread. A low band is not readable (decision K1), whatever came back.
+            by_model = {"resolved": 0, "unresolved": 0}
+            model_read: list[SourceRef] = []
+            for ref in made.model_named:
+                target = await _resolve(deps.kb, ref, made.as_of, reads)
+                sources = []
+                if not unresolved(target):
+                    sources, _ = await _read_ref(
+                        deps.kb, target, made.as_of, section_queries, tried_parents, reads
+                    )
+                sources = [s for s in sources if s.band != "low"]
+                if not any(covers(s.ref, target.ref) for s in sources):
+                    by_model["unresolved"] += 1
+                    continue
+                by_model["resolved"] += 1
+                model_read.append(target)
+                named |= {s.source_id for s in sources if covers(s.ref, target.ref)}
+                read = merge(read, sources)
+            made = made.model_copy(update={"model_named": model_read})
             free: dict[str, ReadSource] = {}
             # The budget (`free_list`) each free source was counted against.
             free_lists: dict[str, str] = {}
@@ -969,7 +1008,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 read = merge(
                     read, await _read_parents(deps.kb, found, made.as_of, tried_parents, read)
                 )
-            read, over_cap = cap_sources(read, made.must_read, named, set(free), TOTAL_READ_CAP)
+            read, over_cap = cap_sources(
+                read, [*made.must_read, *made.model_named], named, set(free), TOTAL_READ_CAP
+            )
             for ref in made.must_read:
                 if ref.ref in unread or not any(covers(c.ref, ref.ref) for c, _ in over_cap):
                     continue
@@ -1003,6 +1044,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     Counter(c for c, _ in {(s.category, unit_of(s)) for s in read})
                 ),
                 "unresolved_names": not_found,
+                "named_by_model": by_model,
                 "over_cap": [
                     {"ref": c.ref, "category": c.category, "tier": t} for c, t in over_cap
                 ],
@@ -1025,7 +1067,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         plan_made = Plan.model_validate(state["plan"])
         applied_on = plan_made.as_of
         # The model is shown, and its rows are checked against, the sources within the budget.
-        shown_to_model = holding_input(read, plan_made.must_read)
+        # The provisions the intake named and that were read (task 154b) are shown as must-reads.
+        shown_to_model = holding_input(read, [*plan_made.must_read, *plan_made.model_named])
         # A bilgi question judges no case: its map is a map of rules, whose case fields code sets.
         rule_map = state.get("question_type", "olay") == "bilgi"
         async with trace().node("holding_map", {"sources": len(read)}) as rec:
@@ -1099,12 +1142,18 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     "subs_dropped": verified.subs_dropped,
                 },
             }
-            if shown_to_model.left_out:
-                # A required source with no room in the holding input was not read for the rows:
-                # the answer is flagged source-insufficient, not only traced.
+            # A required source with no room in the holding input was not read for the rows: the
+            # answer is flagged source-insufficient, not only traced. A provision the intake named
+            # is no required source (task 154b): left out, it is only traced.
+            left_out = [
+                ref
+                for ref in shown_to_model.left_out
+                if any(covers(ref, r.ref) for r in plan_made.must_read)
+            ]
+            if left_out:
                 unread = list(state["unread"])
                 missing: list[Any] = list(state.get("missing", []))
-                for ref in shown_to_model.left_out:
+                for ref in left_out:
                     if ref not in unread:
                         unread.append(ref)
                     if (m := _missing(ref, "truncated")) not in missing:

@@ -51,8 +51,39 @@ class Branched(TopicModel):
         return self
 
 
+class DateCondition(TopicModel):
+    """A date a must-read is read on (task 154b): the template's date fact `fact` (a scope date
+    the intake fills from the question, such as the first insurance date) is known and falls in
+    [`on_or_after`, `before`). An unknown date never holds: the source is not read, and so not
+    unread either. One bound may be left open."""
+
+    fact: str
+    on_or_after: date | None = None
+    before: date | None = None
+
+    @model_validator(mode="after")
+    def _bounded(self) -> Self:
+        if self.on_or_after is None and self.before is None:
+            raise ValueError(f"when_date {self.fact}: on_or_after, before or both")
+        if self.on_or_after is not None and self.before is not None:
+            if self.on_or_after >= self.before:
+                raise ValueError(f"when_date {self.fact}: on_or_after is before before")
+        return self
+
+    def holds(self, day: date | None) -> bool:
+        return (
+            day is not None
+            and (self.on_or_after is None or self.on_or_after <= day)
+            and (self.before is None or day < self.before)
+        )
+
+
 class MustRead(SourceRef, Branched):
     """A source the topic requires to be read."""
+
+    # Read only when a date the question gives is in a range (task 154b), besides `when`; its
+    # citation is required (`cite`) under the same date condition.
+    when_date: DateCondition | None = None
 
     # The answer must cite it (task 26d) when it was read and its branch is known to hold: the
     # source that imposes the obligation a penalty question asks about, or that decides which
@@ -221,6 +252,8 @@ class Topic(TopicModel):
             self._check_condition(source.ref, "when", source.when)
             if source.cite_when is not None:
                 self._check_cite_when(source.ref, source.cite_when, source.when)
+            if source.when_date is not None:
+                self._check_date_condition(source.ref, source.when_date)
         for query in self.queries:
             self._check_condition(query.text, "when", query.when)
         if read := {r.ref for r in self.not_read} & {r.ref for r in self.must_read}:
@@ -354,6 +387,16 @@ class Topic(TopicModel):
             self._check_condition(owner, "cite_when", {key: [*states, UNKNOWN]})
             if key in when and (outside := sorted(set(states) - set(when[key]))):
                 raise ValueError(f"{owner}: cite_when {key} {outside} not in its when")
+
+    def _check_date_condition(self, owner: str, condition: DateCondition) -> None:
+        """A date condition names a date fact other than the event date: a scope date the
+        question gives or not (task 154b); the condition itself asks nothing. The event date
+        picks the law's version (md. 4), not a source."""
+        fact = self.fact(condition.fact)
+        if fact is None or fact.question is None or fact.question.kind != "date":
+            raise ValueError(f"{owner}: when_date names no date fact {condition.fact}")
+        if fact.key == self.event_date_fact:
+            raise ValueError(f"{owner}: when_date names the event date {fact.key}")
 
     def fact(self, key: str) -> TopicFact | None:
         return next((f for f in self.facts if f.key == key), None)

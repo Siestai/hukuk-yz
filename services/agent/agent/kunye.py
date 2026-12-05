@@ -365,6 +365,44 @@ def named_in_question(question: str) -> list["SourceRef"]:
     return refs
 
 
+# A transitional or additional article written without the article mark ("5510 Geçici 9"), as
+# the manifest writes it: the reader's künye has the mark ("5510 m.Geçici 9").
+_SPECIAL_ARTICLE = re.compile(
+    r"(?P<law>\d{3,4})\s+(?:m\.\s*)?(?P<kind>(?i:geçici|ek))\s+(?P<n>\d+)"
+)
+
+
+def provision_ref(text: str) -> "SourceRef | None":
+    """The one article, genelge section or document unit a künye names (task 154b: the
+    determining provisions the intake model names): "5510 m.102/2", "5510 m.Geçici 9" (also
+    "5510 Geçici 9"), "2020/8 m.8.2.1", a yönetmelik unit by key or by name, or a form the
+    question parser reads ("5510 sayılı Kanunun 102. maddesi"). None for anything else: a whole
+    law or genelge, a decision, two provisions, free text. Deterministic; nothing is guessed."""
+    from agent.topics import SourceRef
+
+    written = " ".join(text.split())
+    if (special := _SPECIAL_ARTICLE.fullmatch(written)) is not None:
+        kind = special["kind"].replace("İ", "i").lower().capitalize()
+        return SourceRef(ref=f"{special['law']} m.{kind} {special['n']}", category="statute")
+    if (article := statute_article(written)) is not None:
+        # One article ("102/2", "18/A", "Geçici 6"), not a list or prose after the mark.
+        one = _article_key(article.number, article.article) is not None
+        return SourceRef(ref=written, category="statute") if one else None
+    if (act := admin_act_section(written)) is not None:
+        return SourceRef(ref=written, category="admin_act") if act.section is not None else None
+    if (doc := document_kunye(written)) is not None:
+        found = SourceRef(ref=written, category=doc.category)
+        return found if doc.unit is not None and mapped(found) else None
+    named = named_in_question(written)
+    if len(named) != 1:
+        return None
+    ref = named[0]
+    if ref.category == "admin_act":
+        act = admin_act_section(ref.ref)
+        return ref if act is not None and act.section is not None else None
+    return ref
+
+
 _SECTION_REF = re.compile(r"(?P<act>\d{4}/\d+)\b.*?\bm\.(?P<section>\S+)$")
 
 
