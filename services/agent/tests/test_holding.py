@@ -9,6 +9,7 @@ import pytest
 from agent_fakes import M18_1, M18_4, hit, row
 from pydantic import ValidationError
 
+from agent.case_calc import alternatives
 from agent.holding import (
     CHARS_PER_TOKEN,
     MAX_FEEDBACK_QUOTE_CHARS,
@@ -16,6 +17,8 @@ from agent.holding import (
     Verified,
     is_thin,
     thin_feedback,
+    thresholds_of,
+    union_verified,
     verify_rows,
 )
 from agent.llm_schemas import HoldingDraft, RuleMapDraft
@@ -787,3 +790,118 @@ def test_a_holding_row_stored_before_the_aspect_still_validates() -> None:
     del stored["aspect"]
 
     assert HoldingRow.model_validate(stored).aspect is None
+
+
+# Task 154c: the thresholds of a row stand on its verified quote.
+
+GECICI_9_7000 = "7000 gün malullük, yaşlılık ve ölüm sigortaları primi ödemiş olmak şartıyla"
+GECICI_9_4500 = "25 yıldan beri sigortalı bulunmak ve en az 4500 gün malullük"
+GECICI_9_READ = [
+    s
+    for s in [
+        as_read_source(
+            hit(
+                "statute:5510:gecici9",
+                "5510 m.Geçici 9",
+                "5510 Geçici m.9",
+                f"erkek ise 60 yaşını doldurmak ve {GECICI_9_7000} veya {GECICI_9_4500}",
+            )
+        )
+    ]
+    if s is not None
+]
+
+
+def _threshold_row(quote: str, alternative: str, *thresholds: tuple[str, int, str]) -> dict:  # type: ignore[type-arg]
+    return {
+        **row("statute:5510:gecici9", quote, "unknown"),
+        "thresholds": [{"kind": k, "value": v, "unit": u} for k, v, u in thresholds],
+        "alternative": alternative,
+    }
+
+
+def test_a_threshold_stays_only_if_the_rows_quote_writes_its_number() -> None:
+    drafted = HoldingDraft.model_validate(
+        {
+            "rows": [
+                _threshold_row(
+                    GECICI_9_7000,
+                    "A",
+                    ("prim_gunu", 7000, "gün"),
+                    # Not in this quote: the model's arithmetic.
+                    ("prim_gunu", 1200, "gün"),
+                ),
+                _threshold_row(
+                    GECICI_9_4500,
+                    "B",
+                    ("sigortalilik_yili", 25, "yıl"),
+                    ("prim_gunu", 4500, "gün"),
+                    # The number is in the quote, but not as an age.
+                    ("yas", 25, "yaş"),
+                ),
+            ]
+        }
+    )
+    verified = verify_rows(drafted, GECICI_9_READ, DAY)
+
+    found, dropped = thresholds_of([drafted], verified.rows, GECICI_9_READ)
+
+    assert [(n, x.kind, x.value, x.group) for n, x in found] == [
+        (1, "prim_gunu", 7000, "0:A"),
+        (2, "sigortalilik_yili", 25, "0:B"),
+        (2, "prim_gunu", 4500, "0:B"),
+    ]
+    assert found[0][1].ref == "5510 m.Geçici 9"
+    assert dropped == {"not_in_quote": 2}
+
+
+def test_a_dropped_row_has_no_threshold_and_a_correction_keeps_the_numbers_of_its_rows() -> None:
+    first = HoldingDraft.model_validate(
+        {
+            "rows": [
+                _threshold_row(GECICI_9_7000, "A", ("prim_gunu", 7000, "gün")),
+                _threshold_row("uydurma bir alıntı 9000 gün", "C", ("prim_gunu", 9000, "gün")),
+            ]
+        }
+    )
+    second = HoldingDraft.model_validate(
+        {"rows": [_threshold_row(GECICI_9_4500, "B", ("prim_gunu", 4500, "gün"))]}
+    )
+    verified = union_verified(
+        verify_rows(first, GECICI_9_READ, DAY), verify_rows(second, GECICI_9_READ, DAY)
+    )
+
+    found, _ = thresholds_of([first, second], verified.rows, GECICI_9_READ)
+
+    # The correction's row first, then the first draft's.
+    assert [(n, x.value) for n, x in found] == [(1, 4500), (2, 7000)]
+
+
+def test_group_ids_of_different_drafts_are_never_one_alternative() -> None:
+    """Task 154c review: "A" of the first draft and "A" of the correction are different groups,
+    so they are not merged into one "and"; the same id within one draft is."""
+    first = HoldingDraft.model_validate(
+        {"rows": [_threshold_row(GECICI_9_7000, "A", ("prim_gunu", 7000, "gün"))]}
+    )
+    second = HoldingDraft.model_validate(
+        {
+            "rows": [
+                _threshold_row(
+                    GECICI_9_4500, "A", ("sigortalilik_yili", 25, "yıl"), ("prim_gunu", 4500, "gün")
+                )
+            ]
+        }
+    )
+    verified = union_verified(
+        verify_rows(first, GECICI_9_READ, DAY), verify_rows(second, GECICI_9_READ, DAY)
+    )
+
+    found, _ = thresholds_of([first, second], verified.rows, GECICI_9_READ)
+
+    assert [(x.value, x.group) for _, x in found] == [(25, "1:A"), (4500, "1:A"), (7000, "0:A")]
+    merged, dropped = alternatives(found)
+    assert [a.thresholds for a in merged] == [
+        (("sigortalilik_yili", 25), ("prim_gunu", 4500)),
+        (("prim_gunu", 7000),),
+    ]
+    assert dropped == {}

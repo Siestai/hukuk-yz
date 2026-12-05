@@ -5,10 +5,12 @@ word, in the paragraph the row cites (docs/architecture.md §5.1, item 6)."""
 import hashlib
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import NamedTuple
 
+from agent.case_calc import RowThreshold, row_thresholds
 from agent.kb import GROUP_CATEGORIES
 from agent.llm_schemas import HoldingDraft, RowDraft
 from agent.sources import (
@@ -296,6 +298,40 @@ def union_verified(first: Verified, second: Verified) -> Verified:
             have.append(_row_key(row))
             rows.append(row)
     return Verified(rows, second.dropped_by, second.subs_dropped, second.dropped_rows)
+
+
+def thresholds_of(
+    drafts: Sequence[HoldingDraft], rows: Sequence[HoldingRow], read: list[ReadSource]
+) -> tuple[list[tuple[int, RowThreshold]], Counter[str]]:
+    """The verified thresholds of the kept rows (task 154c), each with the number of its row
+    (1-based), and the codes of those dropped. A kept row's thresholds are those of the draft row
+    it was kept from (the same source and quote; the last draft first); each is kept only if the
+    row's verified quote writes its number with its unit (`case_calc.threshold_problem`). A group
+    id is scoped to its draft: "A" of the first draft and "A" of the correction are not one
+    alternative."""
+    sources = {s.source_id: s for s in read}
+    found: list[tuple[int, RowThreshold]] = []
+    dropped: Counter[str] = Counter()
+    for number, kept in enumerate(rows, start=1):
+        key = _row_key(kept)
+        for index, draft in reversed(list(enumerate(drafts))):
+            match = next(
+                (
+                    r
+                    for r in draft.rows
+                    if (source := named_source(sources, r.source_id)) is not None
+                    and _same_row(
+                        (source.source_id, " ".join(r.condition_quote.casefold().split())), key
+                    )
+                ),
+                None,
+            )
+            if match is not None:
+                verified, lost = row_thresholds(match, kept, scope=index)
+                found += [(number, t) for t in verified]
+                dropped.update(lost)
+                break
+    return found, dropped
 
 
 def is_thin(rows: list[HoldingRow], *, rule_map: bool = False) -> bool:

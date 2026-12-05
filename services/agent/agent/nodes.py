@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent import prompts
+from agent.case_calc import RowThreshold, case_calculation
 from agent.classify import (
     Aspects,
     Classified,
@@ -56,6 +57,7 @@ from agent.holding import (
     holding_input,
     is_thin,
     thin_feedback,
+    thresholds_of,
     union_verified,
     verify_rows,
 )
@@ -213,6 +215,8 @@ class State(TypedDict, total=False):
     unread: list[str]
     missing: list[dict[str, Any]]
     rows: list[dict[str, Any]]
+    # The verified thresholds of the rows (task 154c, `case_calc.RowThreshold.as_state`).
+    thresholds: list[dict[str, Any]]
     answer: dict[str, Any] | None
     # The "kaynak yetersiz" content of a fallback (`SourceGap`); None otherwise.
     source_gap: dict[str, Any] | None
@@ -1074,6 +1078,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         async with trace().node("holding_map", {"sources": len(read)}) as rec:
             _step("holding_map")
             verified = Verified([], {}, 0, [])
+            drafts: list[HoldingDraft] = []
             feedback: list[str] = []
             first_rows = 0
             thin = False
@@ -1098,6 +1103,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     )
 
                 draft = await made([])
+                drafts = [draft]
                 verified = verify_rows(draft, shown_to_model.sources, applied_on, facts=facts)
                 first_rows = len(verified.rows)
                 # Corrected once; the rows that still fail drop below. The correction adds to the
@@ -1112,17 +1118,25 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     feedback = [*feedback, thin_feedback(verified.rows, rule_map=rule_map)]
                 if feedback:
                     draft = await made(feedback)
+                    drafts.append(draft)
                     verified = union_verified(
                         verified,
                         verify_rows(draft, shown_to_model.sources, applied_on, facts=facts),
                     )
             dropped = sum(verified.dropped_by.values())
+            # Task 154c: the numbers of the rows' conditions, each in its verified quote.
+            thresholds, thresholds_dropped = thresholds_of(
+                drafts, verified.rows, shown_to_model.sources
+            )
             rec.output = {
                 "rows": len(verified.rows),
                 "rule_map": rule_map,
                 "dropped": dropped,
                 "dropped_by": verified.dropped_by,
                 "dropped_rows": [d.trace for d in verified.dropped_rows],
+                # Task 154c: the thresholds kept (number in the quote) and dropped, by code.
+                "thresholds": len(thresholds),
+                "thresholds_dropped_by": dict(thresholds_dropped),
                 "corrected": bool(feedback),
                 "thin": thin,
                 "first_draft_rows": first_rows,
@@ -1136,6 +1150,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             }
             update: dict[str, Any] = {
                 "rows": _dumps(list(verified.rows)),
+                "thresholds": [t.as_state(n) for n, t in thresholds],
                 "gate": {
                     "rows_dropped": dropped,
                     "rows_dropped_by": verified.dropped_by,
@@ -1191,6 +1206,18 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         # Of a group (task 26e), one cited is enough.
         cite_groups = {r.ref: r.group for r in made.must_cite if r.group}
         order = status_order(topic, facts)
+        today = deps.today()
+        # Task 154c: the case computed by code against the verified thresholds (md. 29).
+        calc, groups_dropped = case_calculation(
+            question=_answered(state),
+            facts=facts,
+            thresholds=[
+                (t["row"], RowThreshold.from_state(t)) for t in state.get("thresholds", [])
+            ],
+            question_type=question_type,
+            asked_aspects=aspects,
+            today=today,
+        )
         async with trace().node("draft", {"rows": len(rows), "sources": len(read)}) as rec:
             _step("draft")
             drops = GateDrops(
@@ -1228,6 +1255,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                             status_order=bool(order),
                             must_cite=must_cite,
                             cite_groups=cite_groups,
+                            calculation=calc,
                         ),
                     )
                     if forms := progressive_in(output):
@@ -1267,6 +1295,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     must_cite=must_cite,
                     cite_groups=cite_groups,
                     needed=needed,
+                    calc=calc,
+                    question=_answered(state),
+                    today=today,
                 )
                 drops.citations += result.drops.citations
                 drops.points += result.drops.points
@@ -1299,6 +1330,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     unread=state["unread"],
                     question_type=question_type,
                     needed=needed,
+                    calc=calc,
                 )
             cited = cited_by_status(answer)
             gate = {
@@ -1322,6 +1354,13 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             rec.output["asked_aspects"] = aspects
             rec.output["status_order"] = order
             rec.output["must_cite"] = must_cite
+            # Non-personal facts of the computation only (KVKK md. 31, task 154c review): no
+            # missing days, no date, nothing derived from the user's facts; the answer has them.
+            rec.output["calculation"] = (
+                None
+                if calc is None
+                else {**calc.trace(), "groups_dropped_by": dict(groups_dropped)}
+            )
             # The draft sees every source read, unbudgeted in v1 (docs/tasks/25, "draft input
             # budget: follow-up"); its size is traced next to the holding input's.
             draft_chars = sum(len(p.text) for s in read for p in s.passages)

@@ -25,6 +25,7 @@ from hukuk_models.chat import (
     HoldingResult,
     QuestionType,
     RowAspect,
+    ThresholdKind,
 )
 from hukuk_models.law_domain import LawDomain
 
@@ -173,6 +174,49 @@ class AskGuardOutput(LlmModel):
     answers: list[GuardFact]
 
 
+class ThresholdDraft(LlmModel):
+    """A number a condition row states (task 154c): kept only if the row's quote has it, with its
+    unit, word for word (`agent.case_calc.threshold_in_quote`); code computes with it, never the
+    model."""
+
+    kind: ThresholdKind
+    value: Annotated[int, Field(ge=1, le=100_000)]
+    unit: Literal["gün", "yıl", "yaş"]
+
+
+# The thresholds one row may state ("X yıldan beri sigortalı ... M gün": two).
+MAX_ROW_THRESHOLDS = 3
+
+
+def _thresholds(value: Any) -> Any:
+    """The row's thresholds; an item that is no threshold drops, it does not fail the turn."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return value
+    kinds, units = get_args(ThresholdKind), ("gün", "yıl", "yaş")
+    kept = [
+        t
+        for t in value
+        if isinstance(t, dict)
+        and t.get("kind") in kinds
+        and t.get("unit") in units
+        and isinstance(t.get("value"), int)
+        and not isinstance(t.get("value"), bool)
+        and 1 <= t["value"] <= 100_000
+    ]
+    return kept[:MAX_ROW_THRESHOLDS]
+
+
+def _alternative(value: Any) -> Any:
+    """A group id: a short text; anything else is none."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()[:20]
+
+
 class RowDraft(LlmModel):
     source_id: str
     # The paragraph the condition is in ("1" for m.18/1); None for the whole source.
@@ -186,6 +230,12 @@ class RowDraft(LlmModel):
     depends_on_facts: list[str] = []
     # What the row says of the right (task 26d); an unknown label is none.
     aspect: Annotated[RowAspect | None, BeforeValidator(_row_aspect)] = None
+    # The numbers of the condition (task 154c), each as the quote writes it.
+    thresholds: Annotated[list[ThresholdDraft], BeforeValidator(_thresholds)] = []
+    # The alternative the row's thresholds belong to: rows of one alternative ("X yıl sigortalılık
+    # ve M gün") share an id; another id is an "or" ("N gün"). Code keeps a group only if all its
+    # rows cite the same source; ids are scoped to the draft (`holding.thresholds_of`).
+    alternative: Annotated[str | None, BeforeValidator(_alternative)] = None
 
 
 class HoldingDraft(LlmModel):

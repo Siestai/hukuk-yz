@@ -1061,13 +1061,64 @@ export interface components {
         };
         /**
          * Calculation
-         * @description v1 only says what a calculation needs ("brüt ücret gerekli"); the engine comes in v2.
+         * @description What a calculation needs ("brüt ücret gerekli"); since task 154c, in a case that gives a
+         *     start date or a day count, also the result code computed against the verified thresholds
+         *     (md. 29: never the model's arithmetic).
          */
         Calculation: {
-            /** Needs */
+            /**
+             * Alternatives
+             * @default []
+             */
+            alternatives: components["schemas"]["CalculationAlternative"][];
+            /**
+             * Assumptions
+             * @default []
+             */
+            assumptions: string[];
+            /**
+             * Conditions
+             * @default []
+             */
+            conditions: string[];
+            /** Earliest */
+            earliest?: string | null;
+            /**
+             * Inputs
+             * @default []
+             */
+            inputs: string[];
+            /**
+             * Needs
+             * @default []
+             */
             needs: string[];
+            /** Summary */
+            summary?: string | null;
             /** Title */
             title: string;
+        };
+        /**
+         * CalculationAlternative
+         * @description One alternative condition of a computed case (task 154c), e.g. "N gün prim" or "X yıl
+         *     sigortalılık ve M gün prim", every number written by code from verified rows.
+         */
+        CalculationAlternative: {
+            /** Earliest */
+            earliest?: string | null;
+            /** Label */
+            label: string;
+            /** Missing Days */
+            missing_days?: number | null;
+            /**
+             * Open Conditions
+             * @default []
+             */
+            open_conditions: string[];
+            /** Ref */
+            ref: string;
+            /** Years Met On */
+            years_met_on?: string | null;
         };
         /**
          * CaseFacts

@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import type { Answer, CaseFacts, ChatMode, CitationRef, SourceGap } from "@/lib/chat-types";
 import { useDisplayValue } from "@/lib/use-display-value";
+import { CalculationBox } from "./calculation-box";
 import { CitationList } from "./citation-list";
 import { FactsCard } from "./facts-card";
 import { FoldSection } from "./fold-section";
@@ -182,17 +183,7 @@ export function AnswerView({
                 </ol>
             )}
             {answer.calculations.map((calculation, index) => (
-                <FoldSection
-                    key={index}
-                    title={t("calculation", { title: calculation.title })}
-                    hint={t("needs", { needs: calculation.needs.join(", ") })}
-                >
-                    <ul className="list-disc pl-5 text-ink-2">
-                        {calculation.needs.map((need, position) => (
-                            <li key={position}>{need}</li>
-                        ))}
-                    </ul>
-                </FoldSection>
+                <CalculationBox key={index} calculation={calculation} />
             ))}
             <FoldSection title={t("reads")} hint={reads.join(", ")}>
                 <CitationList citations={answer.read_sources.items} onOpen={onOpenCitation} />

@@ -747,6 +747,8 @@ async def test_holding_rejection_logs_counts_and_keeps_private_text_out(
                 "quote_sha8": hashlib.sha256(echoed["condition_quote"].encode()).hexdigest()[:8],
             },
         ],
+        "thresholds": 0,
+        "thresholds_dropped_by": {},
         "corrected": True,
         "thin": False,
         "first_draft_rows": 1,
@@ -3617,3 +3619,224 @@ async def test_a_provision_the_model_names_is_read_and_one_it_cannot_resolve_is_
     assert outputs["node draft"]["must_cite"] == []
     assert "5510 m.Geçici 112" in script.of("holding")[0]
     assert "Okunamayan kaynaklar" not in script.of("draft")[0]
+
+
+# Task 154c (#154): the case computed by code, against the verified thresholds.
+
+GECICI_9_7000 = "7000 gün malullük, yaşlılık ve ölüm sigortaları primi ödemiş olmak şartıyla"
+GECICI_9_4500 = "25 yıldan beri sigortalı bulunmak ve en az 4500 gün malullük"
+GECICI_9_FULL = hit(
+    "statute:5510:gecici9",
+    "5510 m.Geçici 9",
+    "5510 Geçici m.9",
+    "8/9/1999 tarihinden 30/4/2008 tarihine kadar ilk defa sigortalı sayılanlar; kadın ise 58, "
+    f"erkek ise 60 yaşını doldurmak ve {GECICI_9_7000} veya kadın ise 58, erkek ise 60 yaşını "
+    f"doldurmak ve {GECICI_9_4500}, yaşlılık ve ölüm sigortaları primi ödemiş olmak şartıyla",
+)
+# A case question: an entry date and a day count, the earliest date asked.
+CASE_QUESTION = (
+    "İşe giriş tarihim 1.2.2006, şu ana kadar ödenmiş 5800 gün prim var. Kıdem tazminatımı "
+    "alıp emekliliğe dayanarak işten en erken ne zaman çıkabilirim?"
+)
+
+
+def _gecici_9_rows(seven_thousand: int = 7000) -> dict[str, Any]:
+    def threshold_row(quote: str, group: str, *found: tuple[str, int, str]) -> dict[str, Any]:
+        return {
+            **row("statute:5510:gecici9", quote, "not_met"),
+            "condition": "Prim günü ve sigortalılık süresi koşulu",
+            "fact_value": "5800 gün",
+            "thresholds": [{"kind": k, "value": v, "unit": u} for k, v, u in found],
+            "alternative": group,
+        }
+
+    return {
+        "rows": [
+            threshold_row(GECICI_9_7000, "A", ("prim_gunu", seven_thousand, "gün")),
+            threshold_row(
+                GECICI_9_4500, "B", ("sigortalilik_yili", 25, "yıl"), ("prim_gunu", 4500, "gün")
+            ),
+        ]
+    }
+
+
+def _case_draft(headline: str, text: str) -> dict[str, Any]:
+    cited = [{"source_id": "statute:5510:gecici9", "quote": GECICI_9_7000}]
+    return {
+        "status": "conditional",
+        "headline": headline,
+        "headline_rows": [1],
+        "points": [{"text": text, "citations": cited}],
+        "missing_info": [
+            {
+                "fact_key": None,
+                "condition": "Çalışma kesintisiz sürmekte ise",
+                "result": "Hesaplanan tarih geçerlidir.",
+                "citations": cited,
+            }
+        ],
+        "reasoning_summary": "7000 gün koşulu henüz sağlanmamaktadır.",
+    }
+
+
+def _case_intake(scope: str = "somut") -> dict[str, Any]:
+    return {
+        "topic": "kidem_ihbar",
+        "title": "Emeklilik nedeniyle kıdem",
+        "scope": scope,
+        "facts": [
+            {"key": "soru_konusu", "option": "kidem_hakki", "status": "known"},
+            {"key": "fesih_nedeni", "option": "isci_emeklilik", "status": "known"},
+            {"key": "ilk_sigortalilik_tarihi", "value": "1.2.2006", "status": "known"},
+        ],
+        "needed_facts": [],
+    }
+
+
+async def test_a_case_question_has_its_missing_days_and_earliest_date_computed_by_code(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An entry date and a day count, the earliest date asked: nothing is asked, the
+    holding rows' verified thresholds (7000 days; or 25 years and 4500 days) are computed by
+    code, the draft is given the fixed numbers and its answer states them, citing Geçici m.9."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    script = Script(
+        intake=_case_intake(),
+        holding=_gecici_9_rows(),
+        drafts=[
+            # The model's own arithmetic, wrong: corrected once.
+            _case_draft(
+                "En erken 01.03.2030 tarihinde ayrılabilirsiniz.",
+                "Eksik prim günü 1.300 gündür.",
+            ),
+            _case_draft(
+                "Kesintisiz çalışma varsayımıyla en erken 28.02.2030 tarihinde ayrılabilirsiniz.",
+                "7000 gün koşulu için eksik prim günü 1.200 gündür.",
+            ),
+        ],
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_9_FULL]))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=CASE_QUESTION))
+
+    assert _asked(events) == []
+    answer = only(events, AnswerEvent).answer
+    assert answer.source_gap is None
+    computed = answer.calculations[0]
+    assert [(a.label, a.missing_days, a.earliest) for a in computed.alternatives] == [
+        ("7.000 gün prim", 1200, date(2030, 2, 28)),
+        ("25 yıl sigortalılık ve 4.500 gün prim", 0, date(2031, 2, 1)),
+    ]
+    assert computed.earliest == date(2030, 2, 28)
+    assert any("30 gün prim" in a for a in computed.assumptions)
+    assert "1.200" in answer.points[0].text
+    assert any(c.ref.startswith("5510 m.Geçici 9") for p in answer.points for c in p.citations)
+    # The draft was told the fixed numbers and corrected for its own.
+    first, second = script.of("draft")
+    assert "Hesap motorunun sonucu" in first
+    assert "eksik prim günü 1.200" in first and "en erken tarih 28.02.2030" in first
+    assert "1.300 gün" in second
+    outputs = _trace_outputs(caplog)
+    assert outputs["node holding_map"]["thresholds"] == 3
+    calculation = outputs["node draft"]["calculation"]
+    assert calculation == {
+        "computed": True,
+        "alternatives": 2,
+        "kinds": ["sigortalilik_yili", "prim_gunu"],
+        "not_computed": None,
+        "groups_dropped_by": {},
+    }
+    assert outputs["node draft"]["issue_counts"] == {}
+    # No user value in the trace (KVKK md. 31), nor anything computed from one: no missing days,
+    # no date met, no earliest date (task 154c review); the answer alone has them.
+    traced = json.dumps(_trace_outputs(caplog), ensure_ascii=False, default=str)
+    for value in (
+        "5800",
+        "5.800",
+        "İşe giriş tarihim",
+        "1200",
+        "1.200",
+        "1300",
+        "1.300",
+        "missing_days",
+        "earliest",
+        "2030",
+        "2031",
+        "28.02",
+        "01.02",
+        "2006",
+    ):
+        assert value not in traced, value
+
+
+async def test_a_threshold_the_quote_does_not_write_is_not_computed() -> None:
+    """The model's 7200 is not in the quote: that alternative drops; the other one is still
+    computed, and no number stands on the model's arithmetic."""
+    script = Script(
+        intake=_case_intake(),
+        holding=_gecici_9_rows(seven_thousand=7200),
+        drafts=[
+            _case_draft(
+                "Kesintisiz çalışma varsayımıyla en erken 01.02.2031 tarihinde ayrılabilirsiniz.",
+                "4500 gün koşulu sağlanmıştır; 25 yıllık süre 01.02.2031 tarihinde dolmaktadır.",
+            )
+        ],
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_9_FULL]))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=CASE_QUESTION))
+
+    computed = only(events, AnswerEvent).answer.calculations[0]
+    assert [a.label for a in computed.alternatives] == ["25 yıl sigortalılık ve 4.500 gün prim"]
+    assert computed.earliest == date(2031, 2, 1)
+
+
+async def test_with_no_verified_threshold_the_answer_says_what_is_missing() -> None:
+    script = Script(
+        intake=_case_intake(),
+        holding={"rows": [row("statute:5510:gecici9", GECICI_9_7000, "unknown")]},
+        drafts=[
+            _case_draft(
+                "Doğrulanmış eşik bulunamadığından en erken tarih hesaplanamamıştır.",
+                "Prim günü koşulu 5510 Geçici m.9'da düzenlenmektedir.",
+            )
+        ],
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_9_FULL]))
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=CASE_QUESTION))
+
+    answer = only(events, AnswerEvent).answer
+    computed = answer.calculations[0]
+    assert computed.alternatives == [] and computed.earliest is None
+    assert computed.needs[0].startswith("Okunan kaynaklarda doğrulanmış sayısal eşik")
+    assert "Eksik gün veya en erken tarih için sayı yazma" in script.of("draft")[0]
+
+
+async def test_a_general_question_computes_nothing() -> None:
+    """T2: the same entry date, but the conditions are asked as a rule: nothing is computed."""
+    script = Script(
+        intake=_case_intake(scope="genel"),
+        holding={"rows": [row("statute:5510:gecici9", GECICI_9_7000)]},
+        drafts=[
+            general_draft(
+                headline="Yaş dışındaki şartlar 7000 gün prim ya da 25 yıl ve 4500 gündür.",
+                source_id="statute:5510:gecici9",
+                quote=GECICI_9_7000,
+            )
+        ],
+    )
+    graph = make_graph(script, FakeKb([*labour_law_hits(), GECICI_9_FULL]))
+
+    question = (
+        "1.2.2006'da işe başlayan kişi emeklilik nedeniyle kıdem tazminatına hangi şartlarda hak "
+        "kazanır?"
+    )
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=question))
+
+    answer = only(events, AnswerEvent).answer
+    assert answer.status == "general"
+    assert answer.calculations == []
+    assert "Hesap motoru" not in script.of("draft")[0]

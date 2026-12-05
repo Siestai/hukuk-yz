@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from agent_fakes import M18_1, M18_4, draft, hit, row
 
+from agent.case_calc import Alternative, CaseCalc, CaseInputs, compute
 from agent.facts import build_facts, critical_unknown
 from agent.gate import (
     DATE_ASSUMED_NOTE,
@@ -1347,3 +1348,125 @@ def test_a_cross_reference_asks_one_correction_and_never_costs_the_answer() -> N
 def test_the_lawyer_s_term_passes_the_gate() -> None:
     result = check(draft(points=[_point(LAWYER)]))
     assert result.answer is not None and result.issues == []
+
+
+# Task 154c: the answer states no other number than the computation.
+
+CALC_TODAY = date(2026, 10, 28)
+
+
+def _calc(computed: bool = True) -> CaseCalc:
+    found = (
+        [
+            Alternative("5510 m.Geçici 9", (("prim_gunu", 7000),)),
+            Alternative("5510 m.Geçici 9", (("sigortalilik_yili", 25), ("prim_gunu", 4500))),
+        ]
+        if computed
+        else []
+    )
+    calc = compute(found, CaseInputs(start=date(2006, 2, 1), days=5800), CALC_TODAY)
+    assert calc is not None
+    return calc
+
+
+def check_calc(output: dict[str, Any], calc: CaseCalc, *, final: bool = False) -> GateResult:
+    return check_draft(
+        DraftOutput.model_validate(output),
+        topic=TOPIC,
+        facts=facts(False),
+        rows=rows(),
+        read=read(),
+        applied_on=DAY,
+        date_assumed=False,
+        final=final,
+        calc=calc,
+        question="İşe giriş tarihim 1.2.2006, ödenmiş 5800 gün prim var.",
+        today=CALC_TODAY,
+    )
+
+
+def test_the_computed_numbers_pass_and_the_calculation_is_in_the_answer() -> None:
+    calc = _calc()
+    result = check_calc(
+        draft(
+            points=[
+                _point("Eksik prim günü 1.200 gündür; en erken tarih 28.02.2030'dur."),
+                _point("25 yıllık süre 01.02.2031 tarihinde dolmaktadır."),
+            ]
+        ),
+        calc,
+    )
+
+    assert result.issues == []
+    assert result.answer is not None
+    assert result.answer.calculations[0] == calc.calculation
+    # The template's calculation needs follow.
+    assert [c.title for c in result.answer.calculations[1:]] == [
+        c.title for c in TOPIC.calculations
+    ]
+
+
+def test_a_different_number_of_missing_days_is_corrected() -> None:
+    result = check_calc(draft(points=[_point("Eksik prim günü 1.300 gündür.")]), _calc())
+
+    assert result.answer is None and result.kept is None
+    assert result.issue_counts["calculation_mismatch"] == 1
+    assert "1.300 gün" in result.issues[0] and "1.200" in result.issues[0]
+
+
+def test_a_different_earliest_date_is_corrected() -> None:
+    result = check_calc(
+        draft(headline="En erken 01.03.2030 tarihinde ayrılabilirsiniz.", points=[_point("x.")]),
+        _calc(),
+    )
+
+    assert result.answer is None
+    assert result.issue_counts["calculation_mismatch"] == 1
+    assert "01.03.2030" in result.issues[0] and "28.02.2030" in result.issues[0]
+
+
+def test_the_last_draft_loses_the_point_with_a_wrong_number() -> None:
+    result = check_calc(
+        draft(points=[_point("Eksik prim günü 1.300 gündür."), _point("Kıdem şartı aranır.")]),
+        _calc(),
+        final=True,
+    )
+
+    assert result.answer is not None
+    assert [p.text for p in result.answer.points] == ["Kıdem şartı aranır."]
+    assert result.drops.points == 1
+
+
+def test_the_last_draft_with_a_wrong_headline_is_refused() -> None:
+    result = check_calc(
+        draft(headline="Eksik prim günü 900 gündür.", points=[_point("Kıdem şartı aranır.")]),
+        _calc(),
+        final=True,
+    )
+
+    assert result.answer is None
+    assert "calculation_mismatch" in result.issue_counts
+
+
+def test_with_nothing_computed_no_number_is_guessed() -> None:
+    calc = _calc(computed=False)
+    result = check_calc(draft(points=[_point("Yaklaşık 1.200 gün daha prim gerekir.")]), calc)
+
+    assert result.answer is None
+    assert "hesap yapılamamıştır" in result.issues[0]
+
+
+def test_the_fallback_keeps_the_computation() -> None:
+    calc = _calc()
+    answer = not_answered(
+        topic=TOPIC,
+        facts=facts(False),
+        rows=rows(),
+        read=read(),
+        applied_on=DAY,
+        date_assumed=False,
+        gap=GAP,
+        calc=calc,
+    )
+
+    assert answer.calculations == [calc.calculation]
