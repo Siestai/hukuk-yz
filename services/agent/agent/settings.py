@@ -14,8 +14,13 @@ class LlmSettings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore", env_ignore_empty=True)
 
     # Pydantic AI model names (provider:model). Fast: intake and holding map. Strong: the draft.
-    agent_model_fast: str = "anthropic:claude-haiku-4-5-20251001"
+    agent_model_fast: str = "anthropic:claude-sonnet-5-5"
     agent_model_strong: str = "anthropic:claude-sonnet-5-5"
+    # The subscription-token pool of the test phase (task 28). The tokens themselves are numbered
+    # variables (CLAUDE_CODE_OAUTH_TOKEN_1..N, read in `agent.credentials`); these two tune the
+    # usage probe: a cheap model, and how long one key's reading is reused.
+    claude_oauth_probe_model: str = "claude-haiku-4-5-20251001"
+    claude_oauth_probe_cache_seconds: float = 30.0
     # Langfuse over OpenTelemetry; without the keys only the structured log is written.
     langfuse_host: str | None = None
     langfuse_public_key: str | None = None

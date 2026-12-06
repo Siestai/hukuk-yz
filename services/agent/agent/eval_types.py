@@ -54,7 +54,7 @@ import yaml
 from agent import prompts
 from agent.classify import classify, code_signal, statute_numbers
 from agent.facts import today_tr
-from agent.llm import Llm, Models, Tier
+from agent.llm import Llm, Models, Tier, pool_from_env
 from agent.llm_schemas import AskGuardOutput, IntakeOutput
 from agent.settings import LlmSettings
 from agent.topics import GENERAL, get_topic, load_topics
@@ -175,7 +175,9 @@ async def model_layer(questions: Sequence[str], llm: Llm) -> dict[str, Classifie
 
 def live_llm() -> Llm:
     settings = LlmSettings()
-    return Llm(Models(settings.agent_model_fast, settings.agent_model_strong))
+    return Llm(
+        Models(settings.agent_model_fast, settings.agent_model_strong), pool_from_env(settings)
+    )
 
 
 @dataclass

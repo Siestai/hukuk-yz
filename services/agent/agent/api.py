@@ -19,7 +19,7 @@ from pydantic_ai.exceptions import ModelHTTPError, ModelRequestRejectedError
 from agent.db import open_database
 from agent.graph import build_graph
 from agent.kb import HttpKbClient, KbClient, KbUnavailable
-from agent.llm import Llm, Models
+from agent.llm import Llm, LlmUnavailable, Models, pool_from_env
 from agent.logging_setup import configure_logging
 from agent.nodes import Deps, State
 from agent.settings import Settings
@@ -112,6 +112,9 @@ async def turn_events(graph: Graph, request: RunRequest, trace: Trace) -> AsyncI
     except KbUnavailable:
         logger.error("knowledge base unavailable", extra={"fields": fields})
         yield ErrorEvent(code=ErrorCode.internal_error, params={"reason": "kb_unavailable"})
+    except LlmUnavailable:
+        logger.error("model quota exhausted", extra={"fields": fields})
+        yield ErrorEvent(code=ErrorCode.internal_error, params={"reason": "model_quota"})
     except Exception as exc:
         # Provider exceptions may embed prompts or personal data. Log only their type, and for a
         # rejected request the provider's own error message, which says what it refused.
@@ -167,7 +170,14 @@ def create_app(
         client = kb or HttpKbClient(
             settings.app_base_url, settings.kb_service_key, settings.kb_timeout_seconds
         )
-        llm = Llm(models or Models(settings.agent_model_fast, settings.agent_model_strong))
+        llm = (
+            Llm(models)
+            if models
+            else Llm(
+                Models(settings.agent_model_fast, settings.agent_model_strong),
+                pool_from_env(settings),
+            )
+        )
         async with open_database(settings.database_url) as db:
             app.state.db = db
             app.state.tracing = tracing

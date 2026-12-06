@@ -4,16 +4,20 @@
 import json
 import os
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+import httpx2
 import pytest
+from anthropic import AsyncAnthropic
+from pydantic import SecretStr
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from agent.api import Graph, RunRequest, turn_events
+from agent.credentials import OAUTH_BETA, OAuthPool, PoolKey
 from agent.kb import (
     GROUP_CATEGORIES,
     Domain,
@@ -466,3 +470,87 @@ def only[T](events: list[Any], kind: type[T]) -> T:
 
 def unique_thread() -> str:
     return f"t-{uuid.uuid4().hex[:8]}"
+
+
+@dataclass
+class FakeAnthropic:
+    """The Anthropic API behind a subscription-token pool: a usage probe (`max_tokens: 1`) is
+    answered with the utilization of the token it came with, any other request with the tool
+    call in `output` (or the status in `status`, per token). Every request is kept."""
+
+    used: dict[str, tuple[float, float]] = field(default_factory=dict)
+    status: dict[str, int] = field(default_factory=dict)
+    probe_status: dict[str, int] = field(default_factory=dict)
+    output: dict[str, Any] = field(default_factory=lambda: {"word": "evet"})
+    headers: bool = True
+    requests: list[httpx2.Request] = field(default_factory=list)
+
+    def probes(self) -> list[httpx2.Request]:
+        return [r for r in self.requests if json.loads(r.content)["max_tokens"] == 1]
+
+    def calls(self) -> list[httpx2.Request]:
+        return [r for r in self.requests if json.loads(r.content)["max_tokens"] != 1]
+
+    def _handle(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        token = request.headers["authorization"].removeprefix("Bearer ")
+        probe = json.loads(request.content)["max_tokens"] == 1
+        status = (self.probe_status if probe else self.status).get(token, 200)
+        if status != 200:
+            return httpx2.Response(status, json={"type": "error", "error": {"type": "x"}})
+        five, seven = self.used.get(token, (0.0, 0.0))
+        headers = (
+            {
+                "anthropic-ratelimit-unified-5h-utilization": str(five),
+                "anthropic-ratelimit-unified-7d-utilization": str(seven),
+            }
+            if self.headers
+            else {}
+        )
+        message: dict[str, Any] = {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-sonnet-5-5",
+            "content": [],
+            "stop_reason": None,
+            "stop_sequence": None,
+            "usage": {"input_tokens": 10, "output_tokens": 5},
+        }
+        if probe:
+            done = message | {"content": [{"type": "text", "text": "x"}], "stop_reason": "end_turn"}
+            return httpx2.Response(200, headers=headers, json=done)
+        # Pydantic AI streams its requests: the answer is one tool call, as server-sent events.
+        tool = {"type": "tool_use", "id": "tu_1", "name": "final_result", "input": {}}
+        delta = {"type": "input_json_delta", "partial_json": json.dumps(self.output)}
+        events: list[dict[str, Any]] = [
+            {"type": "message_start", "message": message},
+            {"type": "content_block_start", "index": 0, "content_block": tool},
+            {"type": "content_block_delta", "index": 0, "delta": delta},
+            {"type": "content_block_stop", "index": 0},
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": "tool_use", "stop_sequence": None},
+                "usage": {"output_tokens": 5},
+            },
+            {"type": "message_stop"},
+        ]
+        stream = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+        return httpx2.Response(
+            200, headers={**headers, "content-type": "text/event-stream"}, text=stream
+        )
+
+    def pool(self, *keys: PoolKey, clock: Callable[[], float] = lambda: 0.0) -> OAuthPool:
+        def client(token: SecretStr) -> AsyncAnthropic:
+            return AsyncAnthropic(
+                auth_token=token.get_secret_value(),
+                default_headers={"anthropic-beta": OAUTH_BETA},
+                max_retries=0,
+                http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(self._handle)),
+            )
+
+        return OAuthPool(list(keys), "claude-haiku-4-5", 30.0, client_factory=client, clock=clock)
+
+
+def pool_key(index: int, limit_5h: float = 1.0, limit_7d: float = 1.0) -> PoolKey:
+    return PoolKey(index, SecretStr(f"token-{index}"), limit_5h, limit_7d)

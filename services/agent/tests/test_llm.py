@@ -1,11 +1,19 @@
 """The model calls: typed output, counted into the trace of the node."""
 
+import json
+import logging
+
 import pytest
+from agent_fakes import FakeAnthropic, pool_key
 from pydantic import BaseModel
 from pydantic_ai.models.test import TestModel
 
-from agent.llm import Llm, Models, _cost
+from agent.credentials import IDENTITY, OAUTH_BETA
+from agent.llm import Llm, LlmUnavailable, Models, _cost, pool_from_env
+from agent.settings import LlmSettings
 from agent.trace import current_trace
+
+SONNET = "anthropic:claude-sonnet-5-5"
 
 
 class Out(BaseModel):
@@ -27,6 +35,80 @@ async def test_a_call_returns_the_typed_output_and_counts_its_tokens() -> None:
     assert record.input_tokens > 0 and record.output_tokens > 0
     assert record.models == ["test:test"]
     assert record.cost is None
+    assert record.auth_modes == [] and llm.auth_modes == set()
+
+
+async def test_with_a_pool_a_call_goes_out_on_the_subscription_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "api-key")
+    api = FakeAnthropic()
+    llm = Llm(Models(SONNET, SONNET), api.pool(pool_key(1)))
+
+    async with current_trace().node("draft", {}) as record:
+        out = await llm.run("strong", Out, "talimat", "soru")
+
+    (call,) = api.calls()
+    body = json.loads(call.content)
+    assert out.word == "evet"
+    assert call.headers["authorization"] == "Bearer token-1"
+    assert call.headers["anthropic-beta"] == OAUTH_BETA and "x-api-key" not in call.headers
+    # The identity is its own first block; the instructions follow untouched.
+    assert [block["text"] for block in body["system"]] == [IDENTITY, "talimat"]
+    assert body["model"] == "claude-sonnet-5-5"
+    assert record.models == [SONNET] and record.cost is not None
+    assert record.auth_modes == ["oauth"] and record.key_indexes == [1]
+    assert llm.auth_modes == {"oauth"}
+
+
+@pytest.mark.parametrize("status", [429, 401])
+async def test_a_key_the_call_was_refused_on_gives_way_to_the_next(status: int) -> None:
+    api = FakeAnthropic(status={"token-1": status})
+    pool = api.pool(pool_key(1), pool_key(2))
+    llm = Llm(Models(SONNET, SONNET), pool)
+
+    async with current_trace().node("draft", {}) as record:
+        await llm.run("strong", Out, "talimat", "soru")
+    chosen = await pool.select()
+
+    assert [c.headers["authorization"] for c in api.calls()] == ["Bearer token-1", "Bearer token-2"]
+    assert record.key_indexes == [2]
+    assert chosen is not None and chosen.index == 2
+
+
+async def test_with_no_key_left_and_no_api_key_the_run_stops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    api = FakeAnthropic(used={"token-1": (1.0, 0.0)})
+    llm = Llm(Models(SONNET, SONNET), api.pool(pool_key(1)))
+
+    with pytest.raises(LlmUnavailable):
+        await llm.run("fast", Out, "talimat", "soru")
+
+    assert api.calls() == [] and llm.quota_exhausted
+
+
+async def test_a_model_that_is_not_anthropics_never_asks_the_pool() -> None:
+    api = FakeAnthropic()
+    model = TestModel(custom_output_args={"word": "sahte"})
+    llm = Llm(Models(model, model), api.pool(pool_key(1)))
+
+    assert (await llm.run("fast", Out, "talimat", "soru")).word == "sahte"
+    assert api.requests == []
+
+
+def test_the_pool_is_built_from_the_environment_and_only_when_a_token_is_set(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    settings = LlmSettings()
+
+    assert pool_from_env(settings, {"ANTHROPIC_API_KEY": "k"}) is None
+    with caplog.at_level(logging.WARNING, logger="agent.llm"):
+        pool = pool_from_env(settings, {"CLAUDE_CODE_OAUTH_TOKEN_1": "sk-ant-oat-secret"})
+
+    assert pool is not None and len(pool) == 1
+    assert "test phase" in caplog.text and "sk-ant" not in caplog.text
 
 
 @pytest.mark.parametrize(

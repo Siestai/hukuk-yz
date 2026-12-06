@@ -8,7 +8,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from agent_fakes import INTAKE_SB016, FailingKb, Script, draft, row, scripted
+from agent_fakes import (
+    INTAKE_SB016,
+    FailingKb,
+    FakeAnthropic,
+    Script,
+    draft,
+    pool_key,
+    row,
+    scripted,
+)
 
 from agent.eval import (
     Budget,
@@ -162,6 +171,8 @@ async def test_the_smoke_run_scores_the_cases_with_fake_models(
     assert saved["cases"][0]["error"] is None and saved["cases"][0]["cost"] is None
     assert saved["cases"][0]["retrieved"]["read"] and saved["cases"][0]["nodes"]
     assert saved["not_run"] == [] and isinstance(saved["passed"], bool)
+    # The fake models are not Anthropic's: the run ran on neither a token nor the API key.
+    assert saved["auth_mode"] is None and saved["cases"][0]["nodes"][0]["auth_modes"] == []
     # A run below the thresholds exits with 1.
     assert code == (0 if saved["passed"] else 1)
     table = saved_path.with_suffix(".md").read_text()
@@ -273,6 +284,33 @@ async def test_the_budget_gate_stops_a_case_at_the_cap_and_calls_no_model_after(
     assert len(script.calls) == 2
     assert [r.error for r in run.results] == ["budget_exceeded"]
     assert run.not_run == ["SB-016"]
+
+
+async def test_a_run_whose_subscription_keys_ran_dry_stops_and_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    api = FakeAnthropic(used={"token-1": (1.0, 0.0)})
+    sonnet = "anthropic:claude-sonnet-5-5"
+    llm = EvalLlm(Models(sonnet, sonnet), None, api.pool(pool_key(1)))
+    graph = build_eval_graph(llm, FixtureKb())
+
+    run = await run_eval(graph, llm, Tracing(), CASES, only=["SB-001", "SB-016"])
+
+    assert api.calls() == []
+    assert [r.error for r in run.results] == ["quota_exhausted"]
+    assert run.not_run == ["SB-016"]
+
+
+def test_the_run_names_what_its_calls_ran_on() -> None:
+    model = scripted(Script(**vars(SB016_SCRIPT) | {"calls": []}))
+    llm = EvalLlm(Models(model, model))
+
+    assert llm.auth_mode is None
+    llm.auth_modes.add("oauth")
+    assert llm.auth_mode == "oauth"
+    llm.auth_modes.add("api")
+    assert llm.auth_mode == "mixed"
 
 
 def earlier(cases: list[dict[str, object]], fast: str = "anthropic:a") -> dict[str, object]:

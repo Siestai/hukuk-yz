@@ -15,6 +15,7 @@ from agent_fakes import (
     M18_1,
     M18_4,
     M102_5,
+    FakeAnthropic,
     FakeKb,
     Script,
     answer_all,
@@ -24,6 +25,7 @@ from agent_fakes import (
     hit,
     labour_law_hits,
     only,
+    pool_key,
     row,
     scripted,
     turn,
@@ -39,6 +41,7 @@ from agent.kunye import parent_section
 from agent.llm import Llm, Models, Tier
 from agent.llm_schemas import DraftOutput
 from agent.nodes import Deps
+from hukuk_models import ErrorCode
 from hukuk_models.chat import (
     Answer,
     AnswerEvent,
@@ -3954,3 +3957,19 @@ async def test_a_general_question_computes_nothing() -> None:
     assert answer.status == "general"
     assert answer.calculations == []
     assert "Hesap motoru" not in script.of("draft")[0]
+
+
+async def test_a_turn_with_no_subscription_key_left_ends_with_the_quota_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    api = FakeAnthropic(used={"token-1": (1.0, 0.0)})
+    sonnet = "anthropic:claude-sonnet-5-5"
+    llm = Llm(Models(sonnet, sonnet), api.pool(pool_key(1)))
+    graph = build_graph(Deps(llm=llm, kb=FakeKb(labour_law_hits())), InMemorySaver())
+
+    events = await turn(graph, ask(unique_thread()))
+
+    error = only(events, ErrorEvent)
+    assert error.code == ErrorCode.internal_error and error.params == {"reason": "model_quota"}
+    assert api.calls() == []
