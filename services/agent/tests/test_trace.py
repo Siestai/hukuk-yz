@@ -51,3 +51,34 @@ def test_with_the_langfuse_variables_the_run_has_an_opentelemetry_trace_id() -> 
     assert tracing._provider is not None
     assert len(trace.trace_id) == 32 and trace.trace_id != "0" * 32
     tracing._provider.shutdown()
+
+
+@pytest.mark.parametrize(("level", "logged"), [("INFO", True), ("WARNING", False)])
+async def test_a_node_record_reaches_the_production_log_at_the_configured_level(
+    level: str, logged: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Task 154d: the agent's log as `api.create_app` sets it up (JSON lines on stdout) carries
+    one line per node at INFO, the default `LOG_LEVEL`; a higher level silences them."""
+    import json
+
+    from agent.logging_setup import configure_logging
+
+    root = logging.getLogger()
+    saved = (root.handlers[:], root.level)
+    try:
+        configure_logging(level)
+        with Tracing().run("thread-1") as trace:
+            async with current_trace().node("intake", {"question_chars": 12}) as record:
+                record.output = {"question_type": "bilgi"}
+    finally:
+        root.handlers, root.level = saved[0], saved[1]
+
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line]
+    nodes = [line for line in lines if line.get("logger") == "agent.trace"]
+    if not logged:
+        assert nodes == []
+        return
+    (node,) = nodes
+    assert (node["level"], node["message"]) == ("INFO", "node intake")
+    assert node["trace_id"] == trace.trace_id
+    assert node["output"] == {"question_type": "bilgi"}

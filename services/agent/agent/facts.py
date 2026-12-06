@@ -385,6 +385,12 @@ def critical_unknown(
     ]
 
 
+def needed_without(topic: Topic, needed: Sequence[str] | None, key: str) -> list[str]:
+    """`needed` (None: every critical fact of `topic`, as in `critical_unknown`) without `key`."""
+    base = needed if needed is not None else [f.key for f in topic.facts if f.critical]
+    return [k for k in base if k != key]
+
+
 def needed_of(topic: Topic, keys: Sequence[str] | None) -> list[str] | None:
     """The keys of the analysis' `needed_facts` that are facts of `topic` (task 154a review): a
     key of another template or a misspelled one is dropped. None stays None (no analysis); a

@@ -10,7 +10,14 @@ from dataclasses import dataclass
 from datetime import date
 from typing import NamedTuple
 
-from agent.case_calc import RowThreshold, row_thresholds
+from agent.case_calc import (
+    Join,
+    RowThreshold,
+    grouped_by_text,
+    joined_by,
+    row_thresholds,
+    ungrouped_rows,
+)
 from agent.kb import GROUP_CATEGORIES
 from agent.llm_schemas import HoldingDraft, RowDraft
 from agent.sources import (
@@ -22,6 +29,7 @@ from agent.sources import (
     locate,
     named_source,
     quote_paragraph,
+    quote_span,
     shown,
     valid_on,
 )
@@ -331,7 +339,36 @@ def thresholds_of(
                 found += [(number, t) for t in verified]
                 dropped.update(lost)
                 break
-    return found, dropped
+    return _grouped_by_text(found, rows, sources), dropped
+
+
+def _grouped_by_text(
+    found: list[tuple[int, RowThreshold]],
+    rows: Sequence[HoldingRow],
+    sources: dict[str, ReadSource],
+) -> list[tuple[int, RowThreshold]]:
+    """`found` with group ids from the source's words (task 154d) when the model gave none: the
+    threshold rows are several, none has a group id, all cite one source read, and their quotes
+    stand in one passage of it; each row is joined to the next by the text between their quotes
+    (`case_calc.joined_by`). Otherwise `found` as it was."""
+    numbers = list(dict.fromkeys(n for n, _ in found))
+    ids = {t.source_id for _, t in found}
+    if len(numbers) < 2 or len(ids) != 1 or any(t.group is not None for _, t in found):
+        return found
+    source = sources.get(ids.pop())
+    if source is None:
+        return found
+    spans = {n: quote_span(source, rows[n - 1].condition_quote) for n in numbers}
+    located = {n: span for n, span in spans.items() if span is not None}
+    if len(located) != len(numbers):
+        return found
+    order = sorted(numbers, key=lambda n: located[n])
+    gaps: list[Join | None] = []
+    for first, second in zip(order, order[1:], strict=False):
+        (passage, _, end), (other, start, _) = located[first], located[second]
+        text = source.passages[passage].text
+        gaps.append(joined_by(text[end:start]) if passage == other and end <= start else None)
+    return grouped_by_text([(n, t) for n in order for m, t in found if m == n], gaps)
 
 
 def is_thin(rows: list[HoldingRow], *, rule_map: bool = False) -> bool:
@@ -352,6 +389,25 @@ def is_thin(rows: list[HoldingRow], *, rule_map: bool = False) -> bool:
 
 # The longest condition quote put back into the correction prompt.
 MAX_FEEDBACK_QUOTE_CHARS = 300
+
+
+def grouping_feedback(
+    thresholds: Sequence[tuple[int, RowThreshold]], rows: Sequence[HoldingRow]
+) -> str | None:
+    """What the holding model is told when the thresholds of its rows cannot be grouped into
+    alternatives (task 154d; `case_calc.ungrouped_rows`): which rows lack a group id and how to
+    give one. None: nothing is ambiguous."""
+    if not (numbers := ungrouped_rows(thresholds)):
+        return None
+    quoted = "; ".join(
+        f"«{rows[n - 1].condition_quote.strip()[:MAX_FEEDBACK_QUOTE_CHARS]}»" for n in numbers
+    )
+    return (
+        f"Sayısal eşik yazılan şu satırların alternative kimliği yoktur: {quoted}. Eşik yazdığın "
+        'her satıra alternative kimliği ver: birlikte aranan koşullara ("ve") aynı kimliği, '
+        'birbirinin seçeneği olan koşullara ("veya", "ya da") ayrı kimlikleri yaz; tek seçenek '
+        'varsa "A" yaz. Kimliği belirsiz kalan eşik hesaba girmez.'
+    )
 
 
 RULE_MAP_THIN = (

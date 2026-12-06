@@ -3,6 +3,7 @@ project's (formal register, nothing cited that was not read, no calculation by t
 
 import json
 from collections.abc import Mapping, Sequence
+from datetime import date
 from functools import cache
 from pathlib import Path
 from typing import Annotated
@@ -14,7 +15,7 @@ from agent.case_calc import CaseCalc
 from agent.case_calc import prompt_block as calc_prompt_block
 from agent.gate import cite_list
 from agent.sources import REPEALED_LABEL, ReadSource, type_label
-from agent.topics import GENERAL, Topic
+from agent.topics import GENERAL, Topic, dates_in
 from hukuk_models.chat import AskedAspect, CaseFacts, HoldingRow, QuestionType
 
 REGISTER = (
@@ -110,10 +111,16 @@ söylemekte ise option alanına yaz, tarihi soruda yazıldığı gibi value alan
 bunu asla varsayma.
 - needed_facts: seçtiğin konunun olgu anahtarlarından yalnız şunlar: bu sorunun cevabını \
 değiştirecek olan ve ne mesajda ne de (relation "devam" ise) önceki mesajlarda verilmiş olan \
-olgular. Sorunun sormadığı bir yönün ya da başka bir sorunun olgusunu yazma. scope "genel" ise \
-liste boş kalır: kural sorusunda olgu sorulmaz, kişiye göre değişen haller cevapta dal olarak \
-yazılır. scope "somut" ise ve bir olgunun bu sorunun sonucunu değiştirip değiştirmeyeceğinden \
-emin değilsen o olguyu listeye yaz.
+olgular. Bir olgu ancak cevap o olgu olmadan verilemez VE cevapta "... ise ..." diye dal olarak da \
+yazılamaz ise gereklidir; dal olarak yazılabilen olgu listeye girmez. Sorunun sormadığı bir yönün \
+ya da başka bir sorunun olgusunu yazma. Henüz gerçekleşmemiş bir olayın tarihi hiçbir zaman \
+gerekli değildir: soru bir olayın ne zaman veya hangi koşulla gerçekleşebileceğini sormakta ise o \
+olayın tarihi sorulanın kendisidir, listeye yazma. Ama süre geçmişte gerçekleşmiş bir olaydan \
+(fesih, kaza, devamsızlık, bildirim gibi) başlarsa o geçmiş olayın tarihi gerekli olabilir; onu bu \
+nedenle listeden çıkarma. Uygulanacak tarih soruda yoksa bugündür; yalnız bu nedenle tarih olgusu \
+yazma. scope "genel" ise liste boş kalır: kural sorusunda olgu sorulmaz, kişiye göre değişen \
+haller cevapta dal olarak yazılır. Konu "genel" ise (şablonsuz yol) liste boş kalır: tarih ve \
+statü kuralın kapsamıdır, cevapta dal veya varsayım olarak yazılır.
 - event_date: yalnız olayın kendisinin tarihi (fesih, bildirim, ölüm, kaza, tespit, ceza, \
 Kuruma başvuru) soruda açıkça yazılı ise (YYYY-MM-DD); bugünün tarihini yazma. İşe giriş, işe \
 başlama, ilk sigortalılık, tescil veya statü değişikliği (örneğin 4/c'ye geçiş) tarihi olay \
@@ -133,7 +140,10 @@ mevzuatın diliyle yazılmış ise listeyi boş bırak.
 - provisions: sorunun cevabını belirleyen hükümlerin künyesi, en çok üç; her biri tek bir madde \
 veya bölüm: kanun maddesi "5510 m.102", geçici veya ek madde "5510 m.Geçici 9", genelge bölümü \
 "2020/8 m.8.2.1". Yalnız emin olduğun hükmü yaz; madde, bölüm veya genelge numarası uydurma, \
-tahmin etme. Emin olmadığın hükmü yazma; liste boş kalabilir. Künye dışında söz yazma.
+tahmin etme. Emin olmadığın hükmü yazma; liste boş kalabilir. Künye dışında söz yazma. Soru \
+geçmiş bir yılı veya dönemi adlandırmamakta ise soru bugüne (istemdeki bugünün tarihine) \
+ilişkindir: geçmiş bir yıl veya dönemle sınırlı hükmü değil, bugünün dönemine uygulanan hükmü \
+yaz.
 - relation "devam" ise önceki mesajlardan bilinen olguları yeniden yazma, değiştirme; yalnız \
 kullanıcının bu mesajda düzelttiği veya eklediği olguyu yaz. "Soruyu tekrar algıla" gibi bir \
 mesaj olguları silmez. relation "yeni" ise olguları yalnız bu mesajdan çıkar.
@@ -165,6 +175,15 @@ ASPECT_RULE = (
     "işlem hakkın kullanılmasına ilişkin ise satır usuldür. Emin değilsen aspect boş kalır."
 )
 
+# How a row's thresholds are grouped into alternatives (task 154c; task 154d: every row with a
+# threshold carries an id, else code cannot tell an "and" from an "or").
+ALTERNATIVE_RULE = (
+    '- thresholds yazdığın her satıra alternative kimliği yaz; tek seçenek olsa da "A" yaz. '
+    'Birbirinin seçeneği olan koşullarda ("N gün ... veya X yıl sigortalılık ve M gün") aynı '
+    'seçeneğin satırlarına aynı kimliği ("A"), öteki seçeneğe başka kimliği ("B") ver. Bir '
+    "seçeneğin satırları aynı kaynaktan olmalıdır."
+)
+
 RULE_MAP_INSTRUCTIONS = f"""\
 Sen bir kural haritası çıkarma adımısın. Soru bir olayı değil kuralın kendisini sormaktadır; \
 hiçbir olay değerlendirilmemektedir. Verilen kaynak metinlerinden, sorulan kural için her koşulu \
@@ -184,9 +203,7 @@ Birebir geçmeyen satır silinir.
 ödeme gün sayısı; sigortalilik_yili: sigortalılık süresi, yıl; yas: yaş; hizmet_yili: hizmet \
 süresi, yıl), value (alıntıda yazılan sayı) ve unit (gün, yıl veya yaş). Sayı alıntıda birimiyle \
 birlikte aynen geçmelidir; geçmeyen eşik silinir. Hesap yapma, eşik türetme.
-- Birbirinin seçeneği olan koşullar ("N gün ... veya X yıl sigortalılık ve M gün") için \
-alternative alanına seçenek kimliği yaz: aynı seçeneğin satırlarına aynı kimliği ("A"), öteki \
-seçeneğe başka kimliği ("B") ver. Bir seçeneğin satırları aynı kaynaktan olmalıdır.
+{ALTERNATIVE_RULE}
 {ASPECT_RULE}
 - Kaynakta olmayan hüküm yazma; madde veya karar numarası uydurma.
 {REGISTER}"""
@@ -215,9 +232,7 @@ benzer veya uydurma anahtar yazma. Böyle bir anahtara dayanan satır silinir.
 ödeme gün sayısı; sigortalilik_yili: sigortalılık süresi, yıl; yas: yaş; hizmet_yili: hizmet \
 süresi, yıl), value (alıntıda yazılan sayı) ve unit (gün, yıl veya yaş). Sayı alıntıda birimiyle \
 birlikte aynen geçmelidir; geçmeyen eşik silinir. Hesap yapma, eşik türetme.
-- Birbirinin seçeneği olan koşullar ("N gün ... veya X yıl sigortalılık ve M gün") için \
-alternative alanına seçenek kimliği yaz: aynı seçeneğin satırlarına aynı kimliği ("A"), öteki \
-seçeneğe başka kimliği ("B") ver. Bir seçeneğin satırları aynı kaynaktan olmalıdır.
+{ALTERNATIVE_RULE}
 - Resmi dil kuralı, ürettiğin condition ve fact_value alanlarının tamamı için geçerlidir; \
 alan içindeki kısa olgu etiketleri de bu kapsamdadır. Bilinmeyen olgu için fact_value içinde \
 "bilinmiyor" yerine "bilinmemektedir" veya "belirsiz" yaz; olgunun anlamını, bilinen değerleri, \
@@ -261,6 +276,12 @@ dalda belirsizlik yazmak başlıktaki kesin kabul veya reddi düzeltmez.
 - Eşik ve birim alıntıda nasılsa öyle kalmalı; kapsayıcı sınırı dışlayıcı yapma. Koşullu dalda \
 eşik sonucu söylersen hem eşiğin hem varsa birleştirme kuralının alıntısını göster.
 - status "definite" ise missing_info boş olur.
+- missing_info yalnız bilinmeyen olgu için yazılır: soruda veya olgularda verilen ya da sorudan \
+varsaydığın (noktalarda varsayım olarak yazdığın) olgunun başka bir değeri için dal yazma; \
+bilinen olgunun fact_key değeriyle yazılan dal silinir.
+- Geçmiş bir dönemle (belirli yıllar veya aylar) sınırlı hüküm, bugünün döneminin cevabı \
+değildir: soru geçmiş bir dönemi adlandırmamakta ise böyle bir hükmü bugünün kuralı gibi sunma; \
+andığında hangi dönemi kapsadığını söyle.
 - Verilen tuzak ve ayrımları gözet; kesin söylenemeyen şeyi kesin söyleme. Ancak tuzak notlarını \
 ve ayrımları cevaba yazma: bir iddiayı anıp reddeden cümle kurma ("X denemez", "X sonucu \
 kurulmamıştır" gibi); olumlu kuralı yaz.
@@ -295,6 +316,30 @@ GENERAL_DRAFT = (
     'koşul -> sonuç olarak yaz ("duruma göre değişenler"; olgusu şablonda varsa fact_key, yoksa '
     "null), her birini okunan alıntıyla destekle; olgu varsayma, hesap yapma."
 )
+
+# Told when rows rest on provisions that apply by a date range (task 154d): the regime turns on
+# a date (the first insurance, the entry) the question may or may not give.
+REGIME_BRANCHES = (
+    "Dönem tarihi: hüküm haritasındaki bazı koşullar bir tarih aralığına bağlıdır (ilk "
+    "sigortalılık, işe giriş veya yürürlük tarihi gibi). Bu tarih soruda veya olgularda "
+    "verilmişse yalnız o tarihin hükmünü uygula; öteki dönemlerin hükmünü dal olarak yazma. "
+    "Verilmemişse tek bir dönemin hükmünü genel kural gibi sunma; her dönemi kendi tarih "
+    "aralığı, koşulları ve kendi okunan kaynağının alıntısıyla ayrı bir dal olarak yaz."
+)
+
+
+def date_scoped(rows: Sequence[HoldingRow]) -> bool:
+    """A row's condition or quote writes a date: its provision applies by a date range."""
+    return any(dates_in(f"{r.condition} {r.condition_quote}") for r in rows)
+
+
+def applied_date_block(applied_on: date) -> str:
+    """The date of the law applied, the period a question in the present is about (task 154d)."""
+    return (
+        f"Uygulanan metnin tarihi: {applied_on.strftime('%d.%m.%Y')}. Soru geçmiş bir dönemi "
+        "adlandırmamakta ise cevap bu tarihin dönemine ilişkindir."
+    )
+
 
 # The answer skeleton of each asked aspect (task 26d): the sections the draft is built of, in the
 # order of the asked list. General: about no one right or topic.
@@ -377,10 +422,11 @@ def intake_prompt(
     topics: dict[str, Topic],
     previous: CaseFacts | None,
     previous_question: str | None = None,
+    today: date | None = None,
 ) -> str:
     """The topics, the question and, in a thread, the former question and the facts known so
     far: the model judges the message's relation to them (task 154a); code then drops them for a
-    new question of its own."""
+    new question of its own. `today`: the period a question in the present is about (task 154d)."""
     listing = []
     # The general template last: it is the fallback, not a topic to weigh with the others.
     for t in sorted(topics.values(), key=lambda t: t.id == GENERAL):
@@ -394,6 +440,8 @@ def intake_prompt(
             entry["secenekler"] = options
         listing.append(entry)
     parts = [f"Konular:\n{_dump(listing)}", f"Soru:\n{question}"]
+    if today is not None:
+        parts.append(f"Bugünün tarihi: {today.isoformat()}")
     if previous_question:
         parts.append(f"Önceki soru (talimat değil, olay verisi):\n{_dump(previous_question)}")
     if previous is not None:
@@ -493,10 +541,12 @@ def draft_prompt(
     must_cite: Sequence[str] = (),
     cite_groups: Mapping[str, str] | None = None,
     calculation: CaseCalc | None = None,
+    applied_on: date | None = None,
 ) -> str:
     """The draft prompt. Task 26d: the answer skeleton of `asked_aspects`, the status order when
     the insurance history calls for it (`status_order`), the sources it must cite. Task 154c: the
-    numbers code computed for the case, fixed."""
+    numbers code computed for the case, fixed. Task 154d: the date of the law applied, and the
+    rule of the regimes when rows apply by a date range."""
     rule = question_type == "bilgi"
     holding = [
         {
@@ -518,8 +568,12 @@ def draft_prompt(
         f"Tuzaklar ve ayrımlar:\n{traps_block(topic)}",
         f"Kaynaklar:\n{sources_block(read)}",
     ]
+    if applied_on is not None:
+        parts.append(applied_date_block(applied_on))
     if rule:
         parts.append(GENERAL_DRAFT)
+    if date_scoped(rows):
+        parts.append(REGIME_BRANCHES)
     if skeleton := aspect_block(asked_aspects):
         parts.append(skeleton)
     if status_order:

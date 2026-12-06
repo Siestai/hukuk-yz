@@ -21,11 +21,14 @@ from agent.case_calc import (
     case_inputs,
     compute,
     date_after_days,
+    grouped_by_text,
     has_or,
+    joined_by,
     prompt_block,
     quote_numbers,
     stated_days,
     threshold_problem,
+    ungrouped_rows,
     words_value,
     wrong_numbers,
 )
@@ -238,6 +241,45 @@ def test_the_same_alternative_twice_counts_once() -> None:
     found, _ = alternatives([(1, t("prim_gunu", 7000, "A")), (2, t("prim_gunu", 7000, "C"))])
 
     assert found == [SEVEN_THOUSAND]
+
+
+@pytest.mark.parametrize(
+    ("gap", "join"),
+    [
+        (" veya kadın ise 58, erkek ise 60 yaşını doldurmak ve ", "or"),
+        (" ya da ", "or"),
+        (" ve ", "and"),
+        (", ", None),
+        # A sentence ends between them, or the gap is long: nothing is joined.
+        (". Kadın ise 58 yaşını doldurmak ve ", None),
+        (" ve " + "x" * 300, None),
+    ],
+)
+def test_the_source_s_words_between_two_quotes_join_them(gap: str, join: str | None) -> None:
+    """Task 154d: "veya" binds looser than "ve": an "or" anywhere between makes alternatives."""
+    assert joined_by(gap) == join
+
+
+def test_rows_with_no_group_id_are_grouped_by_the_joins_between_them() -> None:
+    numbered = [
+        (1, t("prim_gunu", 7000)),
+        (2, t("sigortalilik_yili", 25)),
+        (3, t("prim_gunu", 4500)),
+    ]
+
+    grouped = grouped_by_text(numbered, ["or", "and"])
+
+    assert [(n, x.group) for n, x in grouped] == [(1, "text:1"), (2, "text:2"), (3, "text:2")]
+    found, dropped = alternatives(grouped)
+    assert found == [SEVEN_THOUSAND, TWENTY_FIVE] and dropped == {}
+
+
+def test_an_unknown_join_leaves_the_rows_ungrouped() -> None:
+    numbered = [(1, t("prim_gunu", 7000)), (2, t("prim_gunu", 4500))]
+
+    assert grouped_by_text(numbered, [None]) == numbered
+    assert ungrouped_rows(numbered) == [1, 2]
+    assert ungrouped_rows([(1, t("prim_gunu", 7000, "A"))]) == []
 
 
 # Dates

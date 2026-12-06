@@ -12,16 +12,20 @@ from test_holding import READ
 from agent.holding import verify_rows
 from agent.llm_schemas import HoldingDraft
 from agent.prompts import (
+    ALTERNATIVE_RULE,
     ASPECT_RULE,
     ASPECT_SKELETONS,
+    DRAFT_INSTRUCTIONS,
     HOLDING_INSTRUCTIONS,
     INTAKE_INSTRUCTIONS,
     NO_PROCEDURE,
+    REGIME_BRANCHES,
     RULE_MAP_INSTRUCTIONS,
     STATUS_ORDER,
     draft_prompt,
+    intake_prompt,
 )
-from agent.topics import get_topic
+from agent.topics import get_topic, load_topics
 from hukuk_models.chat import CaseFacts
 
 
@@ -120,7 +124,6 @@ def test_a_source_is_named_by_its_turkish_type_and_a_repealed_one_as_mulga() -> 
 
 def test_the_intake_prompt_tells_every_template_apart_and_lists_the_branches() -> None:
     from agent.prompts import intake_prompt
-    from agent.topics import load_topics
 
     topics = load_topics()
     listing = json.loads(
@@ -457,3 +460,85 @@ def test_the_intake_is_told_to_name_only_the_provisions_it_is_sure_of() -> None:
     rule = INTAKE_INSTRUCTIONS.split("provisions:", 1)[1].split("\n- ", 1)[0]
     assert "en çok üç" in rule and "uydurma" in rule and "boş kalabilir" in rule
     assert '"5510 m.Geçici 9"' in rule and '"2020/8 m.8.2.1"' in rule
+
+
+# Task 154d: no needed fact for an event ahead or on the template-free path, the current period,
+# the regimes by a date, branches only on unknown facts, a group id on every threshold row.
+
+
+def test_the_intake_needs_no_fact_that_a_branch_can_carry_nor_the_date_of_an_event_ahead() -> None:
+    flat = " ".join(INTAKE_INSTRUCTIONS.split("needed_facts:", 1)[1].split("\n- ", 1)[0].split())
+    assert "dal olarak da yazılamaz ise gereklidir" in flat
+    assert "Henüz gerçekleşmemiş bir olayın tarihi hiçbir zaman gerekli değildir" in flat
+    # 154d review: a time limit that runs from a past event still needs that event's date.
+    assert "geçmiş olayın tarihi gerekli olabilir; onu bu nedenle listeden çıkarma" in flat
+    # No eval question's wording as the example (154d review).
+    assert "ayrılabilirim" not in flat
+    assert "Uygulanacak tarih soruda yoksa bugündür" in flat
+    assert 'Konu "genel" ise (şablonsuz yol) liste boş kalır' in flat
+
+
+def test_the_intake_names_the_provision_of_the_current_period_and_is_told_today() -> None:
+    rule = " ".join(INTAKE_INSTRUCTIONS.split("provisions:", 1)[1].split("\n- ", 1)[0].split())
+    assert "bugünün dönemine uygulanan hükmü yaz" in rule
+    told = intake_prompt("Soru", load_topics(), None, today=date(2026, 12, 5))
+    assert "Bugünün tarihi: 2026-12-05" in told
+    assert "Bugünün tarihi" not in intake_prompt("Soru", load_topics(), None)
+
+
+def test_the_draft_is_told_branches_only_on_unknown_facts_and_the_period_of_a_provision() -> None:
+    flat = " ".join(DRAFT_INSTRUCTIONS.split())
+    assert "missing_info yalnız bilinmeyen olgu için yazılır" in flat
+    assert "bilinen olgunun fact_key değeriyle yazılan dal silinir" in flat
+    assert "Geçmiş bir dönemle (belirli yıllar veya aylar) sınırlı hüküm" in flat
+    assert "hangi dönemi kapsadığını söyle" in flat
+
+
+def _rule_rows(condition: str) -> list:  # type: ignore[type-arg]
+    drafted = row("statute:4857:m18", M18_1, "unknown")
+    drafted["condition"] = condition
+    rows, _, _, _ = verify_rows(
+        HoldingDraft.model_validate({"rows": [drafted]}), READ, date(2026, 10, 3)
+    )
+    return rows
+
+
+@pytest.mark.parametrize("question_type", ["bilgi", "olay"])
+def test_rows_that_apply_by_a_date_range_tell_the_draft_to_branch_on_the_regime(
+    question_type: str,
+) -> None:
+    """A row whose condition carries a date range (the first insurance between two dates): the
+    draft applies the regime of a given date, else writes each regime as its own branch."""
+    dated = _rule_rows(
+        "1.10.2000 ile 31.3.2008 arasında ilk kez sigortalı olanlara uygulanan koşul"
+    )
+    plain = _rule_rows("Altı aylık kıdem koşulu")
+
+    def prompt(rows: list) -> str:  # type: ignore[type-arg]
+        return draft_prompt(
+            get_topic("kidem_ihbar"),
+            CaseFacts(title="t", facts=[]),
+            rows,
+            READ,
+            [],
+            [],
+            question="Emeklilik nedeniyle kıdem tazminatı koşulları nelerdir?",
+            question_type=question_type,  # type: ignore[arg-type]
+        )
+
+    assert REGIME_BRANCHES in prompt(dated)
+    assert REGIME_BRANCHES not in prompt(plain)
+    flat = " ".join(REGIME_BRANCHES.split())
+    assert "tek bir dönemin hükmünü genel kural gibi sunma" in flat
+    assert "yalnız o tarihin hükmünü uygula" in flat
+
+
+def test_the_draft_is_told_the_date_of_the_law_applied_as_the_period_of_the_question() -> None:
+    prompt = _draft_prompt(applied_on=date(2026, 12, 5))
+    assert "Uygulanan metnin tarihi: 05.12.2026." in prompt
+    assert "Uygulanan metnin tarihi" not in _draft_prompt()
+
+
+def test_every_threshold_row_is_told_to_carry_a_group_id() -> None:
+    assert ALTERNATIVE_RULE in HOLDING_INSTRUCTIONS and ALTERNATIVE_RULE in RULE_MAP_INSTRUCTIONS
+    assert 'tek seçenek olsa da "A" yaz' in ALTERNATIVE_RULE

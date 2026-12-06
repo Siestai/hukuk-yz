@@ -154,7 +154,7 @@ async def model_layer(questions: Sequence[str], llm: Llm) -> dict[str, Classifie
                 "fast",
                 IntakeOutput,
                 prompts.INTAKE_INSTRUCTIONS,
-                prompts.intake_prompt(question, topics, None),
+                prompts.intake_prompt(question, topics, None, today=today_tr()),
             )
         topic = get_topic(out.topic)
         kind = classify(

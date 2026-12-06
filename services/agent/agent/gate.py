@@ -18,6 +18,10 @@ counted. And a source the template requires to be cited (`must_cite`, read and i
 cited by a point or a branch: the draft is corrected once, then the answer passes and the trace
 names it (`uncited_required`).
 
+Task 154d: a branch (`missing_info`) on a fact the case gives (known, or said not to apply) is
+noise, a rule the case does not fall under: it drops from every draft, of a conditional answer
+only while another branch stays.
+
 Task 154c: a case whose numbers code computed (`agent.case_calc`) may state no other number of
 missing days and no other future date than computed (or written in the question, the facts or the
 sources): the draft is corrected once, then such a point or branch drops, such a sentence of the
@@ -33,7 +37,7 @@ from pydantic import BaseModel, ValidationError
 
 from agent.case_calc import CaseCalc, mismatch_feedback, wrong_numbers
 from agent.facts import critical_unknown
-from agent.llm_schemas import CitationPick, DraftOutput
+from agent.llm_schemas import CitationPick, DraftOutput, MissingDraft
 from agent.sources import (
     ReadSource,
     checked_sub,
@@ -102,6 +106,9 @@ class GateDrops(BaseModel):
     # Of the last draft (task 26d): the points resting on `usul` rows alone and the `usul` rows
     # named as the headline's basis, in a question about conditions.
     usul: int = 0
+    # The branches on a fact the case gives (task 154d): a known fact has no other value to branch
+    # on; dropped from every draft (of a conditional one only while another branch stays).
+    known: int = 0
 
 
 class GateCited(BaseModel):
@@ -608,10 +615,24 @@ def check_draft(
         )
     if not points:
         reject("no_verified_points", "atıfı doğrulanan nokta kalmamıştır")
-    missing_info = []
-    for m in draft.missing_info:
+
+    def dropped_last(m: MissingDraft) -> bool:
         texts = [m.condition, m.result, *(c.used_for for c in m.citations)]
-        if final and (_informal(texts) or m.fact_key in invented or any(map(wrong_in, texts))):
+        return final and (_informal(texts) or m.fact_key in invented or any(map(wrong_in, texts)))
+
+    missing_info = []
+    given = {f.key for f in facts.facts if f.status != "unknown"}
+    kept_branches = [m for m in draft.missing_info if not dropped_last(m)]
+    on_given = [m for m in kept_branches if m.fact_key in given]
+    # A conditional answer says what it depends on: its branches on given facts drop only while
+    # another branch stays (else the draft is judged as written, as before task 154d).
+    if not general and len(on_given) == len(kept_branches):
+        on_given = []
+    drops.known += len(on_given)
+    for m in draft.missing_info:
+        if m in on_given:
+            continue
+        if dropped_last(m):
             drops.branches += 1
             continue
         cited = _cite(m.citations, sources, applied_on, drops)

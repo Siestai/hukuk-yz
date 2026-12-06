@@ -16,12 +16,13 @@ from pydantic import BaseModel
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent import prompts
-from agent.case_calc import RowThreshold, case_calculation
+from agent.case_calc import RowThreshold, case_calculation, computes
 from agent.classify import (
     Aspects,
     Classified,
     asked_aspects,
     asks_of_its_own,
+    asks_when_ahead,
     classify,
     gives_facts_only,
 )
@@ -34,6 +35,7 @@ from agent.facts import (
     follow_up,
     guard_fill,
     needed_of,
+    needed_without,
     said_in_message,
     status_order,
     today_tr,
@@ -53,6 +55,7 @@ from agent.gate import (
 from agent.holding import (
     CHARS_PER_TOKEN,
     Verified,
+    grouping_feedback,
     holding_feedback,
     holding_input,
     is_thin,
@@ -609,6 +612,8 @@ class IntakeDecision(NamedTuple):
     asked: list[str]
     alias_filled: list[str]
     guard: Guarded | None
+    # The question asks when its event can happen: the event date is no needed fact (task 154d).
+    event_ahead: bool = False
 
 
 async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) -> IntakeDecision:
@@ -628,7 +633,7 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         "fast",
         IntakeOutput,
         prompts.INTAKE_INSTRUCTIONS,
-        prompts.intake_prompt(question, load_topics(), earlier, thread.question),
+        prompts.intake_prompt(question, load_topics(), earlier, thread.question, today),
     )
     relation: ThreadRelation | None = None
     relation_by: RelationBy | None = None
@@ -665,6 +670,7 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         earlier_type=thread.question_type if earlier is not None else None,
         general=topic.id == GENERAL,
         relation=relation,
+        today=today,
     )
     asked_question = question
     search_queries = list(out.search_queries)
@@ -676,11 +682,24 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         search_queries = list(thread.search_queries) or search_queries
         needed = needed if needed is not None else needed_of(topic, thread.needed_facts)
         provisions = list(thread.provisions) or provisions
+    # The date of an event the question asks the time of ("hangi tarihte emekli olabilirim") is
+    # what is asked, not a fact of the case: neither asked nor a branch; the law applied is
+    # today's (task 154d).
+    event_ahead = False
+    if topic.event_date_fact is not None and asks_when_ahead(asked_question):
+        event_ahead = True
+        needed = needed_without(topic, needed, topic.event_date_fact)
     aspects = asked_aspects(asked_question, out.asked_aspects)
     guard = None
     asked: list[str] = []
     # A bilgi question is answered with the rule, not with questions about a case it has not.
-    if kind.question_type == "olay" and (asked := critical_unknown(topic, facts, needed)):
+    # The template-free path asks nothing either (task 154d): the general template's facts (the
+    # date, the status) are the scope of the rule, written as branches or assumptions.
+    if (
+        kind.question_type == "olay"
+        and topic.id != GENERAL
+        and (asked := critical_unknown(topic, facts, needed))
+    ):
         # Before a question is asked: is its fact written in the message after all?
         guard = await ask_guard(llm, topic, out, facts, carried, asked, question, today)
         facts = guard.facts
@@ -701,6 +720,7 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         asked=asked,
         alias_filled=[p.key for p in picks],
         guard=guard,
+        event_ahead=event_ahead,
     )
 
 
@@ -773,10 +793,11 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 if rule
                 else await _question_sources(deps.kb, topic, made.asked, facts.event_date or today)
             )
+            # Exactly the facts the intake decided to ask (none on the template-free path).
             clarification = (
                 None
                 if rule
-                else clarification_for(topic, facts, sources, today=today, needed=made.needed)
+                else clarification_for(topic, facts, sources, today=today, needed=made.asked)
             )
             _facts_event(facts, kind.question_type, kind.domain)
             if clarification:
@@ -794,6 +815,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "continues": made.continues,
                 "needed_facts": made.needed,
                 "asked": made.asked,
+                "event_ahead": made.event_ahead,
                 "unknown_critical": critical_unknown(topic, facts),
                 "event_date": facts.event_date,
                 "search_queries": made.search_queries,
@@ -1082,6 +1104,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             feedback: list[str] = []
             first_rows = 0
             thin = False
+            regrouped: str | None = None
             if shown_to_model.sources:
 
                 async def made(feedback: list[str]) -> HoldingDraft:
@@ -1116,6 +1139,19 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 )
                 if thin:
                     feedback = [*feedback, thin_feedback(verified.rows, rule_map=rule_map)]
+                # Task 154d: thresholds the case computes with that neither the model's ids nor
+                # the source's words group into alternatives: one targeted correction.
+                if not rule_map and computes(
+                    question=_answered(state),
+                    facts=facts,
+                    question_type=state.get("question_type", "olay"),
+                    asked_aspects=state.get("asked_aspects", []),
+                    today=deps.today(),
+                ):
+                    found, _ = thresholds_of([draft], verified.rows, shown_to_model.sources)
+                    regrouped = grouping_feedback(found, verified.rows)
+                if regrouped is not None:
+                    feedback = [*feedback, regrouped]
                 if feedback:
                     draft = await made(feedback)
                     drafts.append(draft)
@@ -1139,6 +1175,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "thresholds_dropped_by": dict(thresholds_dropped),
                 "corrected": bool(feedback),
                 "thin": thin,
+                "regrouped": regrouped is not None,
                 "first_draft_rows": first_rows,
                 "sources_shown": len(shown_to_model.sources),
                 "input_tokens_est": shown_to_model.tokens,
@@ -1256,6 +1293,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                             must_cite=must_cite,
                             cite_groups=cite_groups,
                             calculation=calc,
+                            applied_on=made.as_of,
                         ),
                     )
                     if forms := progressive_in(output):
@@ -1305,6 +1343,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 drops.branches += result.drops.branches
                 drops.subs += result.drops.subs
                 drops.usul += result.drops.usul
+                drops.known += result.drops.known
                 issues = result.issues
                 issue_counts = result.issue_counts
                 uncited = result.uncited
@@ -1342,6 +1381,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "sentences_dropped": drops.sentences,
                 "branches_dropped": drops.branches,
                 "usul_dropped": drops.usul,
+                "known_branches_dropped": drops.known,
                 "uncited_required": uncited if not fell_back else [],
                 "cited_approved": cited.approved,
                 "cited_unreviewed": cited.unreviewed,
@@ -1354,6 +1394,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             rec.output["asked_aspects"] = aspects
             rec.output["status_order"] = order
             rec.output["must_cite"] = must_cite
+            # The draft was told to branch on the regime by date (rows apply by a date range).
+            rec.output["regime_rule"] = prompts.date_scoped(rows)
             # Non-personal facts of the computation only (KVKK md. 31, task 154c review): no
             # missing days, no date, nothing derived from the user's facts; the answer has them.
             rec.output["calculation"] = (

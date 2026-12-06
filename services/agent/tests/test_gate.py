@@ -1028,6 +1028,84 @@ def test_a_general_answer_keeps_what_varies_with_the_case_as_verified_branches()
     assert answer.missing_info[0].citations[0].quote == M18_1
 
 
+ENTRY_QUESTION = (
+    "5.6.2005 tarihinde işe başlayan kişi yaşlılık aylığı nedeniyle kıdem tazminatını hangi "
+    "koşullarla alır"
+)
+
+
+def test_a_general_answer_drops_a_branch_on_the_date_the_question_gives() -> None:
+    """Task 154d (IB-009 live): the first insurance date is given (the entry date of the
+    question); a branch "if it is after 30.4.2008, 5510 m.28" states a rule the case does not fall
+    under. It drops; a branch on what the question leaves open stays."""
+    kidem = get_topic("kidem_ihbar")
+    given = build_facts(
+        kidem,
+        IntakeOutput.model_validate(
+            {
+                "topic": "kidem_ihbar",
+                "title": "t",
+                "facts": [
+                    {"key": "ilk_sigortalilik_tarihi", "value": "5.6.2005", "status": "known"}
+                ],
+            }
+        ),
+        None,
+        question=ENTRY_QUESTION,
+        today=DAY,
+    )
+    cited = [{"source_id": "statute:4857:m18", "quote": M18_1}]
+    regime = {
+        "fact_key": "ilk_sigortalilik_tarihi",
+        "condition": "İlk sigortalılık 30/4/2008 tarihinden sonra ise",
+        "result": "Başka bir hükmün gün şartı uygulanır.",
+        "citations": cited,
+    }
+    open_branch = {
+        "fact_key": "hizmet_suresi",
+        "condition": "Çalışma süresi bir yıldan az ise",
+        "result": "Kıdem tazminatı doğmaz.",
+        "citations": cited,
+    }
+
+    result = check_general(general(missing_info=[regime, open_branch]), topic=kidem, given=given)
+
+    assert result.answer is not None
+    assert [m.fact_key for m in result.answer.missing_info] == ["hizmet_suresi"]
+    assert result.drops.known == 1
+
+
+def test_a_conditional_answer_drops_a_branch_on_a_known_fact_while_another_stays() -> None:
+    known_branch = {
+        "fact_key": "kidem",
+        "condition": "Kıdem altı aydan az ise",
+        "result": "İş güvencesi uygulanmaz.",
+    }
+    output = draft()
+    output["missing_info"] = [known_branch, *output["missing_info"]]
+
+    result = check(output)
+
+    assert result.answer is not None
+    assert "kidem" not in [m.fact_key for m in result.answer.missing_info]
+    assert result.drops.known == 1
+
+
+def test_a_conditional_answer_whose_every_branch_is_on_a_known_fact_is_judged_as_written() -> None:
+    """A conditional answer must say what it depends on: with no other branch, the branches on
+    known facts stay (the answer is not lost to a branch it wrote too many)."""
+    output = draft()
+    output["missing_info"] = [
+        {"fact_key": "kidem", "condition": "Kıdem altı aydan az ise", "result": "Uygulanmaz."}
+    ]
+
+    result = check(output, known=True)
+
+    assert result.answer is not None
+    assert [m.fact_key for m in result.answer.missing_info] == ["kidem"]
+    assert result.drops.known == 0
+
+
 @pytest.mark.parametrize(
     "headline",
     [
