@@ -255,8 +255,9 @@ Gerçek kullanıcıdan önce kaldırılır (`docs/decisions.md`, 2026-12-06).
 - **Token:** kendi makinenizde `claude setup-token` çalıştırın; çıktı `sk-ant-oat` ile başlar.
 - **Nereye:** Dokploy → proje `hukuk-yz` → compose servisi → **Environment** sekmesi:
   `CLAUDE_CODE_OAUTH_TOKEN_1=<token>`. İsteğe bağlı tavanlar: `CLAUDE_OAUTH_LIMIT_5H_1`,
-  `CLAUDE_OAUTH_LIMIT_7D_1` (0 ile 1 arası; `.env.example`). Kaydedip yeniden deploy edin; değişkeni
-  yalnız `agent` servisi okur.
+  `CLAUDE_OAUTH_LIMIT_7D_1` (0 ile 1 arası; `.env.example`). Kaydedip yeniden deploy edin. Değişkeni
+  yalnız `agent` servisi okur; ortak `env_file` yüzünden `app`, `worker` ve `migrate`
+  kapsayıcılarının ortamında da bulunur. Numarasız `CLAUDE_CODE_OAUTH_TOKEN` okunmaz.
 - **Kontrol:** agent açılış logunda `subscription OAuth mode with 1 key(s)` uyarısı; bir sorudan
   sonra düğüm satırlarında `"auth_modes": ["oauth"]`. Token loglara yazılmaz.
 - **Kota:** abonelik kotası token sahibinin kendi Claude Code kullanımıyla ortaktır. Tavan dolunca

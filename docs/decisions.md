@@ -541,3 +541,12 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **İz alanları:** düğüm kaydında `auth_modes` ve `key_indexes` (liste: bir düğüm birden çok çağrı yapar); eval sonuç dosyasında `auth_mode` (`oauth` / `api` / `mixed`).
 - **Reddedilen anahtar:** gerçek çağrıda 401/403 alan anahtar da (yalnız yoklamada değil) süreç boyunca devre dışı kalır ve sıradaki anahtar denenir.
 
+### 2026-12-06 - Görev 28 inceleme düzeltmeleri (Claude Code; inceleme: Opus 5.5)
+
+- **Harcama her denemede sayılır:** bir çağrı ikinci anahtarda ya da API anahtarında yeniden denendiğinde başarısız denemenin token'ları ize ve eval bütçesine yazılmıyordu (tek yakalama bloğu yalnız ilk denemeyi görür). Sayım `Llm._call` içine alındı; başarısız çağrının token'ları artık chat izinde de görünür, kullandığı mod ve anahtar sırasıyla.
+- **Geçici yoklama hatası kota değildir:** yoklama 5xx, zaman aşımı ya da bağlantı hatası verirse (ya da kullanım başlıkları gelmezse) anahtar yine denenir; sonucu asıl çağrı söyler. Önceden tek bir 529 "kota doldu" sayılıp eval koşusunu durduruyordu. 401/403 ve 429 alan anahtar atlanmaya devam eder.
+- **Numarasız `CLAUDE_CODE_OAUTH_TOKEN` okunmaz** (spec'ten sapma): Claude Code'un kendi değişkenidir; kabuğunda tanımlı olan bir geliştiricide ajan sessizce abonelik moduna geçerdi. Yalnız `_1..N`.
+- **Tavanı 0 olan anahtar** yoklanmaz (kapalı sayılır).
+- **Kabul satırı düzeltildi:** chat'te özel Türkçe kota mesajı bu görevin kabulü değildir; takip işi: `app` ajan hata nedenini (`model_quota`) iletsin, `web` mesajı göstersin.
+- **Yapılmayanlar (bilinen):** 402 (`billing_error`) alan anahtar atlanmaz, hata genel hata olarak çıkar; eval tablosu ve özet satırı modu yazmaz (yalnız JSON); tahmin, OAuth koşularının itibari maliyetini önceki gerçek harcamayla birlikte sayar; bir modele özel 403 anahtarı bütün modeller için kapatır.
+

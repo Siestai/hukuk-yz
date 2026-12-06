@@ -24,8 +24,9 @@ def test_the_numbered_tokens_are_the_pool_in_order_with_their_ceilings() -> None
     assert [(k.limit_5h, k.limit_7d) for k in keys] == [(0.5, 1.0), (1.0, 1.0)]
 
 
-def test_a_single_token_is_a_pool_of_one_and_no_token_is_no_pool() -> None:
-    assert [k.index for k in keys_from_env({"CLAUDE_CODE_OAUTH_TOKEN": "only"})] == [1]
+def test_only_the_numbered_tokens_make_a_pool() -> None:
+    # The unnumbered variable is Claude Code's own: a shell that exports it changes nothing.
+    assert keys_from_env({"CLAUDE_CODE_OAUTH_TOKEN": "claude code's"}) == []
     assert keys_from_env({"CLAUDE_CODE_OAUTH_TOKEN_1": "", "ANTHROPIC_API_KEY": "k"}) == []
 
 
@@ -46,7 +47,10 @@ async def test_no_key_under_its_ceilings_is_no_key() -> None:
     api = FakeAnthropic(used={"token-1": (1.0, 0.0)})
 
     assert await api.pool(pool_key(1)).select() is None
+    # A ceiling of zero turns a key off: it is not even probed.
+    probes = len(api.requests)
     assert await api.pool(pool_key(1, limit_5h=0.0)).select() is None
+    assert len(api.requests) == probes
 
 
 async def test_a_probe_is_reused_for_the_cache_period() -> None:
@@ -98,12 +102,23 @@ async def test_a_rate_limited_key_is_skipped_for_one_cache_period() -> None:
     assert later is not None and later.index == 1
 
 
-async def test_a_failed_probe_is_not_cached_and_missing_headers_make_a_key_unavailable() -> None:
-    api = FakeAnthropic(probe_status={"token-1": 500})
-    pool = api.pool(pool_key(1))
-    assert await pool.select() is None
+@pytest.mark.parametrize(
+    "api", [FakeAnthropic(probe_status={"token-1": 529}), FakeAnthropic(headers=False)]
+)
+async def test_a_key_whose_usage_cannot_be_read_is_still_given(api: FakeAnthropic) -> None:
+    """A passing probe failure is not a used-up quota: the call itself will say."""
+    pool = api.pool(pool_key(1), pool_key(2))
 
-    api.probe_status.clear()
-    assert await pool.select() is not None
+    first = await pool.select()
+    second = await pool.select()
 
-    assert await FakeAnthropic(headers=False).pool(pool_key(1)).select() is None
+    assert first is not None and second is not None and first.index == second.index == 1
+    # Nothing was cached: the next selection probes again.
+    assert len(api.probes()) == 2
+
+
+async def test_a_rate_limited_probe_skips_the_key() -> None:
+    api = FakeAnthropic(probe_status={"token-1": 429})
+    chosen = await api.pool(pool_key(1), pool_key(2)).select()
+
+    assert chosen is not None and chosen.index == 2

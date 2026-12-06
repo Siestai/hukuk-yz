@@ -34,8 +34,6 @@ from types import ModuleType
 from typing import Any
 
 from langgraph.checkpoint.memory import InMemorySaver
-from pydantic_ai import capture_run_messages
-from pydantic_ai.messages import ModelResponse
 
 from agent import llm as llm_module
 from agent.api import Graph, RunRequest, turn_events
@@ -218,7 +216,7 @@ class EvalLlm(Llm):
     """The models of an eval run: after every call the spend is charged to the budget, and the
     output of the intake is kept for the case in progress (`--record-intake`). A call that fails
     (the schema retries spent, a provider error) is counted too: its tokens and cost go to the
-    trace and the budget before the error goes on."""
+    trace (`Llm._call`) and the budget before the error goes on."""
 
     def __init__(
         self, models: Models, budget: Budget | None = None, pool: OAuthPool | None = None
@@ -246,17 +244,11 @@ class EvalLlm(Llm):
     async def run[T](self, tier: Tier, output_type: type[T], instructions: str, prompt: str) -> T:
         record = current_record()
         before = (record.input_tokens, record.output_tokens, record.cost) if record else None
-        with capture_run_messages() as messages:
-            try:
-                output = await super().run(tier, output_type, instructions, prompt)
-            except Exception:
-                if record is not None:
-                    model = self._models.fast if tier == "fast" else self._models.strong
-                    used = [m.usage for m in messages if isinstance(m, ModelResponse)]
-                    i, o = sum(u.input_tokens for u in used), sum(u.output_tokens for u in used)
-                    record.add_usage(_model_name(model), i, o, llm_module._cost(model, i, o))
-                self._charge(record, before)
-                raise
+        try:
+            output = await super().run(tier, output_type, instructions, prompt)
+        except Exception:
+            self._charge(record, before)
+            raise
         if isinstance(output, IntakeOutput):
             self.intake = output.model_dump(mode="json", exclude_unset=True)
         self._charge(record, before)

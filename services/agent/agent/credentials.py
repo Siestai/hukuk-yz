@@ -54,13 +54,13 @@ def _limit(environ: Mapping[str, str], name: str) -> float:
 
 
 def keys_from_env(environ: Mapping[str, str]) -> list[PoolKey]:
-    """`CLAUDE_CODE_OAUTH_TOKEN_1..N` in order (the list ends at the first gap), or the single
-    `CLAUDE_CODE_OAUTH_TOKEN` as a pool of one. An empty variable counts as unset."""
+    """`CLAUDE_CODE_OAUTH_TOKEN_1..N` in order (the list ends at the first gap). An empty
+    variable counts as unset. The unnumbered `CLAUDE_CODE_OAUTH_TOKEN` is not read: it is the
+    variable Claude Code itself uses, and a developer's shell that exports it must not switch
+    the agent to the subscription token unasked."""
     tokens: list[str] = []
     while token := environ.get(f"{TOKEN_VAR}_{len(tokens) + 1}", "").strip():
         tokens.append(token)
-    if not tokens and (single := environ.get(TOKEN_VAR, "").strip()):
-        tokens.append(single)
     return [
         PoolKey(
             index,
@@ -110,14 +110,24 @@ class OAuthPool:
         return self._clients[key.index]
 
     async def select(self) -> PoolKey | None:
-        """The first key under both of its ceilings, or None."""
+        """The first key under both of its ceilings, or None. A key whose usage could not be
+        read (the probe failed for a passing reason, or came back without the headers) is given
+        too: the call itself then says whether the key works, and a passing failure is not
+        mistaken for a used-up quota."""
         for key in self._keys:
-            if key.index in self._disabled or self._cooling.get(key.index, 0.0) > self._clock():
+            if key.limit_5h <= 0 or key.limit_7d <= 0 or self._skipped(key):
                 continue
             used = await self._utilization(key)
-            if used is not None and used[0] < key.limit_5h and used[1] < key.limit_7d:
+            if used is None:
+                if self._skipped(key):
+                    continue
+                return key
+            if used[0] < key.limit_5h and used[1] < key.limit_7d:
                 return key
         return None
+
+    def _skipped(self, key: PoolKey) -> bool:
+        return key.index in self._disabled or self._cooling.get(key.index, 0.0) > self._clock()
 
     def cool_down(self, key: PoolKey) -> None:
         """A real call on this key answered 429: skip it for one cache period."""
@@ -158,7 +168,7 @@ class OAuthPool:
         try:
             used = float(response.headers[UTIL_5H]), float(response.headers[UTIL_7D])
         except (KeyError, ValueError):
-            logger.warning("oauth key %d: no rate-limit headers, unavailable", key.index)
+            logger.warning("oauth key %d: no rate-limit headers, usage unknown", key.index)
             return None
         self._probed[key.index] = (now, *used)
         return used

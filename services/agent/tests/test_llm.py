@@ -2,11 +2,14 @@
 
 import json
 import logging
+from dataclasses import dataclass
 
 import pytest
 from agent_fakes import FakeAnthropic, pool_key
 from pydantic import BaseModel
+from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.models.test import TestModel
+from pydantic_ai.usage import RunUsage
 
 from agent.credentials import IDENTITY, OAUTH_BETA
 from agent.llm import Llm, LlmUnavailable, Models, _cost, pool_from_env
@@ -61,19 +64,105 @@ async def test_with_a_pool_a_call_goes_out_on_the_subscription_token(
     assert llm.auth_modes == {"oauth"}
 
 
-@pytest.mark.parametrize("status", [429, 401])
-async def test_a_key_the_call_was_refused_on_gives_way_to_the_next(status: int) -> None:
-    api = FakeAnthropic(status={"token-1": status})
-    pool = api.pool(pool_key(1), pool_key(2))
+async def test_a_rate_limited_key_gives_way_to_the_next_and_returns_later() -> None:
+    now = [0.0]
+    api = FakeAnthropic(status={"token-1": 429})
+    pool = api.pool(pool_key(1), pool_key(2), clock=lambda: now[0])
     llm = Llm(Models(SONNET, SONNET), pool)
 
     async with current_trace().node("draft", {}) as record:
         await llm.run("strong", Out, "talimat", "soru")
-    chosen = await pool.select()
+    now[0] = 31.0
+    later = await pool.select()
 
     assert [c.headers["authorization"] for c in api.calls()] == ["Bearer token-1", "Bearer token-2"]
-    assert record.key_indexes == [2]
-    assert chosen is not None and chosen.index == 2
+    assert record.key_indexes == [1, 2] and record.input_tokens == 10
+    assert later is not None and later.index == 1
+
+
+async def test_a_key_refused_on_the_call_is_out_for_good() -> None:
+    now = [0.0]
+    api = FakeAnthropic(status={"token-1": 401})
+    pool = api.pool(pool_key(1), pool_key(2), clock=lambda: now[0])
+    llm = Llm(Models(SONNET, SONNET), pool)
+
+    await llm.run("strong", Out, "talimat", "soru")
+    now[0] = 1000.0
+    later = await pool.select()
+
+    assert [c.headers["authorization"] for c in api.calls()] == ["Bearer token-1", "Bearer token-2"]
+    assert later is not None and later.index == 2
+
+
+async def test_the_tokens_of_a_failed_attempt_are_counted() -> None:
+    """Key 1 is rate limited, key 2 answers outside the schema until the retries are spent:
+    what key 2 used is in the trace, with the key it ran on."""
+    api = FakeAnthropic(status={"token-1": 429}, output={"wrong": 1})
+    llm = Llm(Models(SONNET, SONNET), api.pool(pool_key(1), pool_key(2)))
+
+    async with current_trace().node("draft", {}) as record:
+        with pytest.raises(UnexpectedModelBehavior):
+            await llm.run("strong", Out, "talimat", "soru")
+
+    spent = [c for c in api.calls() if c.headers["authorization"] == "Bearer token-2"]
+    assert len(spent) == 3 and record.input_tokens == 30 and record.output_tokens == 15
+    assert record.auth_modes == ["oauth"] and record.cost is not None
+
+
+@dataclass
+class RunResult:
+    output: Out
+    usage: RunUsage
+
+
+class Recorded:
+    """In place of `Agent`: keeps what each agent was built with, answers without a model."""
+
+    built: list[dict[str, object]]
+
+    def __init__(self, model: object, **kwargs: object) -> None:
+        type(self).built.append({"model": model, **kwargs})
+
+    async def run(self, prompt: str) -> RunResult:
+        return RunResult(Out(word="tamam"), RunUsage(input_tokens=7, output_tokens=3))
+
+
+@pytest.fixture
+def recorded(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+    Recorded.built = []
+    monkeypatch.setattr("agent.llm.Agent", Recorded)
+    return Recorded.built
+
+
+async def test_without_a_pool_the_call_is_the_one_it_always_was(
+    recorded: list[dict[str, object]],
+) -> None:
+    llm = Llm(Models(SONNET, SONNET))
+
+    async with current_trace().node("draft", {}) as record:
+        await llm.run("strong", Out, "talimat", "soru")
+
+    (built,) = recorded
+    # The model by its name (the SDK reads the API key itself), no identity before the instructions.
+    assert built["model"] == SONNET and built["system_prompt"] == ()
+    assert built["instructions"] == "talimat"
+    assert record.auth_modes == ["api"] and record.key_indexes == []
+
+
+async def test_with_no_key_under_its_ceilings_the_api_key_takes_the_call(
+    monkeypatch: pytest.MonkeyPatch, recorded: list[dict[str, object]]
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "api-key")
+    api = FakeAnthropic(used={"token-1": (1.0, 0.0)})
+    llm = Llm(Models(SONNET, SONNET), api.pool(pool_key(1)))
+
+    async with current_trace().node("draft", {}) as record:
+        out = await llm.run("strong", Out, "talimat", "soru")
+
+    (built,) = recorded
+    assert out.word == "tamam" and api.calls() == []
+    assert built["model"] == SONNET and built["system_prompt"] == ()
+    assert record.auth_modes == ["api"] and llm.auth_modes == {"api"} and not llm.quota_exhausted
 
 
 async def test_with_no_key_left_and_no_api_key_the_run_stops(

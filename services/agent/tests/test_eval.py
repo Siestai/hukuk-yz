@@ -302,14 +302,33 @@ async def test_a_run_whose_subscription_keys_ran_dry_stops_and_says_so(
     assert run.not_run == ["SB-016"]
 
 
-def test_the_run_names_what_its_calls_ran_on() -> None:
+async def test_a_run_on_a_subscription_token_says_so_in_its_result_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The models answer outside every schema, so the case fails; what it ran on is still
+    written, for the run and for the node."""
+    for name in ("AGENT_MODEL_FAST", "AGENT_MODEL_STRONG", "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    api = FakeAnthropic(output={"wrong": 1})
+    monkeypatch.setattr("agent.eval.pool_from_env", lambda settings: api.pool(pool_key(1)))
+    monkeypatch.setattr("agent.eval.Tracing.from_settings", lambda settings: Tracing())
+
+    argv = [str(CASES), "--kb", "fixtures", "--case", "SB-016", "--tag", "oauth"]
+    code = await amain([*argv, "--results", str(tmp_path)])
+
+    [saved_path] = tmp_path.glob("*-oauth.json")
+    saved = json.loads(saved_path.read_text())
+    assert code == 1 and saved["auth_mode"] == "oauth"
+    assert saved["cases"][0]["nodes"][0]["auth_modes"] == ["oauth"]
+    assert saved["cases"][0]["input_tokens"] > 0 and api.calls()
+
+
+def test_a_run_on_both_a_token_and_the_api_key_is_mixed() -> None:
     model = scripted(Script(**vars(SB016_SCRIPT) | {"calls": []}))
     llm = EvalLlm(Models(model, model))
 
     assert llm.auth_mode is None
-    llm.auth_modes.add("oauth")
-    assert llm.auth_mode == "oauth"
-    llm.auth_modes.add("api")
+    llm.auth_modes.update({"oauth", "api"})
     assert llm.auth_mode == "mixed"
 
 

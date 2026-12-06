@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from genai_prices import Usage, calc_price
-from pydantic_ai import Agent, ToolOutput
+from pydantic_ai import Agent, ToolOutput, capture_run_messages
 from pydantic_ai.exceptions import ModelAuthenticationError, ModelRateLimitError
+from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
@@ -147,18 +148,30 @@ class Llm:
             instructions=instructions,
             retries=RETRIES,
         )
-        result = await agent.run(prompt)
-        usage = result.usage
         mode: AuthMode | None = "oauth" if oauth else auth  # type: ignore[assignment]
         if mode is not None:
             self.auth_modes.add(mode)
-        if (record := current_record()) is not None:
-            record.add_usage(
-                name,
-                usage.input_tokens,
-                usage.output_tokens,
-                _cost(name, usage.input_tokens, usage.output_tokens),
-                auth_mode=mode,
-                key_index=auth.index if isinstance(auth, PoolKey) else None,
-            )
+
+        def count(input_tokens: int, output_tokens: int) -> None:
+            if (record := current_record()) is not None:
+                record.add_usage(
+                    name,
+                    input_tokens,
+                    output_tokens,
+                    _cost(name, input_tokens, output_tokens),
+                    auth_mode=mode,
+                    key_index=auth.index if isinstance(auth, PoolKey) else None,
+                )
+
+        # Each attempt counts its own tokens, also when it fails (the schema retries spent, a
+        # provider error after an answer): a call tried on a second key or on the API key is
+        # another agent run, and one capture block sees only the first run made inside it.
+        with capture_run_messages() as messages:
+            try:
+                result = await agent.run(prompt)
+            except Exception:
+                used = [m.usage for m in messages if isinstance(m, ModelResponse)]
+                count(sum(u.input_tokens for u in used), sum(u.output_tokens for u in used))
+                raise
+        count(result.usage.input_tokens, result.usage.output_tokens)
         return result.output
