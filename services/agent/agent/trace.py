@@ -41,12 +41,27 @@ class NodeRecord:
     output_tokens: int = 0
     cost: float | None = None
     seconds: float = 0.0
+    # What the model calls ran on (task 28): "oauth" (a subscription token; `cost` is then the
+    # API price of the tokens, not a bill) or "api", and the pool positions of the tokens used.
+    auth_modes: list[str] = field(default_factory=list)
+    key_indexes: list[int] = field(default_factory=list)
 
     def add_usage(
-        self, model: str, input_tokens: int, output_tokens: int, cost: float | None
+        self,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+        cost: float | None,
+        *,
+        auth_mode: str | None = None,
+        key_index: int | None = None,
     ) -> None:
         if model not in self.models:
             self.models.append(model)
+        if auth_mode is not None and auth_mode not in self.auth_modes:
+            self.auth_modes.append(auth_mode)
+        if key_index is not None and key_index not in self.key_indexes:
+            self.key_indexes.append(key_index)
         self.input_tokens += input_tokens
         self.output_tokens += output_tokens
         if cost is not None:

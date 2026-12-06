@@ -14,7 +14,7 @@ Yalnız `services/agent`. Chat ve eval aynı `Llm.run` yolundan geçtiği için 
 
 1. **Deneme (koddan önce, sonucu PR açıklamasına):** gerçek token ile tek çağrı. Soru: Claude Code kimlik satırı sistem isteminin başına aynı metin içinde eklenince yetiyor mu, yoksa ayrı ilk blok mu olmalı? Ayrı blok gerekiyorsa istek gövdesindeki `system` alanı HTTP katmanında (istemcinin istek kancası) iki bloğa çevrilir. Deneme `strict=False` çıktı aracıyla ve iki kademenin modelleriyle yapılır.
 2. **Ayarlar (`settings.py`, `LlmSettings`):**
-   - `CLAUDE_CODE_OAUTH_TOKEN_1..N` (yoksa tek `CLAUDE_CODE_OAUTH_TOKEN`): havuz, sırayla.
+   - `CLAUDE_CODE_OAUTH_TOKEN_1..N`: havuz, sırayla. Numarasız `CLAUDE_CODE_OAUTH_TOKEN` okunmaz (Claude Code'un kendi değişkeni; inceleme kararı, `docs/decisions.md`).
    - `CLAUDE_OAUTH_LIMIT_5H_n`, `CLAUDE_OAUTH_LIMIT_7D_n`: anahtar başına kullanım tavanı, 0–1; verilmezse 1.0. Sabit tavan (xbooks'taki haftaya yayılan dinamik tavan alınmaz: API yedeği olmadığı için haftanın başında testi durdurur).
    - `CLAUDE_OAUTH_PROBE_MODEL` (varsayılan hızlı kademenin modeli), `CLAUDE_OAUTH_PROBE_CACHE_SECONDS` (varsayılan 30).
    - Değerler `SecretStr`; loglara ve ize token ya da parçası yazılmaz, yalnız havuz sırası.
@@ -46,7 +46,7 @@ Yalnız `services/agent`. Chat ve eval aynı `Llm.run` yolundan geçtiği için 
 - Çevrimdışı: 8. maddedeki testler geçer; havuz tanımsızken mevcut testlerin hiçbiri değişmeden geçer.
 - Canlı (Orhan'ın makinesi, `ANTHROPIC_API_KEY` **boş**, tek token): `python -m agent.eval --set eval/question_first.yaml --budget-usd <tavan>` cevap üretir; sonuç dosyasında mod `oauth`; logda token geçmez (`grep -c "sk-ant" <log>` → 0).
 - Canlı chat: yerel yığında bir soru uçtan uca cevaplanır; düğüm kayıtlarında `auth_mode: oauth`.
-- Tavan testi: `CLAUDE_OAUTH_LIMIT_5H_1=0` ile chat kota mesajını gösterir, eval `quota_exhausted` ile durur.
+- Tavan testi: `CLAUDE_OAUTH_LIMIT_5H_1=0` ile ajan chat'e `internal_error` + `reason: model_quota` olayı gönderir, eval `quota_exhausted` ile durur. (Kullanıcıya özel Türkçe kota mesajı `app` ve `web` değişikliği ister: takip işi, bu görevin kabulü değil; `docs/decisions.md` 2026-12-06.)
 
 ## Çıkış koşulu (gerçek kullanıcıdan önce)
 

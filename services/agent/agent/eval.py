@@ -34,11 +34,10 @@ from types import ModuleType
 from typing import Any
 
 from langgraph.checkpoint.memory import InMemorySaver
-from pydantic_ai import capture_run_messages
-from pydantic_ai.messages import ModelResponse
 
 from agent import llm as llm_module
 from agent.api import Graph, RunRequest, turn_events
+from agent.credentials import OAuthPool
 from agent.graph import build_graph
 from agent.kb import (
     GROUP_CATEGORIES,
@@ -50,7 +49,7 @@ from agent.kb import (
     Unreadable,
     split_statutes,
 )
-from agent.llm import Llm, Models, StopRun, Tier, _model_name
+from agent.llm import Llm, Models, StopRun, Tier, _model_name, pool_from_env
 from agent.llm_schemas import IntakeOutput
 from agent.nodes import Deps
 from agent.settings import KbSettings, LlmSettings
@@ -217,27 +216,39 @@ class EvalLlm(Llm):
     """The models of an eval run: after every call the spend is charged to the budget, and the
     output of the intake is kept for the case in progress (`--record-intake`). A call that fails
     (the schema retries spent, a provider error) is counted too: its tokens and cost go to the
-    trace and the budget before the error goes on."""
+    trace (`Llm._call`) and the budget before the error goes on."""
 
-    def __init__(self, models: Models, budget: Budget | None = None) -> None:
-        super().__init__(models)
+    def __init__(
+        self, models: Models, budget: Budget | None = None, pool: OAuthPool | None = None
+    ) -> None:
+        super().__init__(models, pool)
         self.budget = budget
         self.intake: dict[str, Any] | None = None
+
+    @property
+    def stopped(self) -> str | None:
+        """Why no further case may start: the subscription keys ran dry with no API key to fall
+        back on, or the spend passed the cap."""
+        if self.quota_exhausted:
+            return "quota_exhausted"
+        if self.budget is not None and self.budget.exceeded:
+            return "budget_exceeded"
+        return None
+
+    @property
+    def auth_mode(self) -> str | None:
+        """What the run's calls ran on: "oauth", "api", "mixed", or None before any call (and
+        for models that are not Anthropic's)."""
+        return "mixed" if len(self.auth_modes) > 1 else next(iter(self.auth_modes), None)
 
     async def run[T](self, tier: Tier, output_type: type[T], instructions: str, prompt: str) -> T:
         record = current_record()
         before = (record.input_tokens, record.output_tokens, record.cost) if record else None
-        with capture_run_messages() as messages:
-            try:
-                output = await super().run(tier, output_type, instructions, prompt)
-            except Exception:
-                if record is not None:
-                    model = self._models.fast if tier == "fast" else self._models.strong
-                    used = [m.usage for m in messages if isinstance(m, ModelResponse)]
-                    i, o = sum(u.input_tokens for u in used), sum(u.output_tokens for u in used)
-                    record.add_usage(_model_name(model), i, o, llm_module._cost(model, i, o))
-                self._charge(record, before)
-                raise
+        try:
+            output = await super().run(tier, output_type, instructions, prompt)
+        except Exception:
+            self._charge(record, before)
+            raise
         if isinstance(output, IntakeOutput):
             self.intake = output.model_dump(mode="json", exclude_unset=True)
         self._charge(record, before)
@@ -403,6 +414,7 @@ def _node_spend(trace: Trace) -> list[dict[str, Any]]:
         {
             "node": r.node,
             "models": r.models,
+            "auth_modes": r.auth_modes,
             "input_tokens": r.input_tokens,
             "output_tokens": r.output_tokens,
             "cost": r.cost,
@@ -506,14 +518,13 @@ async def run_case(
     with tracing.run(thread_id) as trace:
         try:
             rounds, answer, error = await _play(graph, trace, thread_id, case)
-            if llm.budget is not None and llm.budget.exceeded:
-                error = "budget_exceeded"
+            error = llm.stopped or error
             state = (await graph.aget_state({"configurable": {"thread_id": thread_id}})).values
             return _scored(case, trace, llm, score, state, rounds, answer, error)
         except Exception as exc:
-            if llm.budget is not None and llm.budget.exceeded:
-                return _failed(case, trace, llm, score, "budget_exceeded")
-            return _failed(case, trace, llm, score, f"eval_error: {type(exc).__name__}")
+            return _failed(
+                case, trace, llm, score, llm.stopped or f"eval_error: {type(exc).__name__}"
+            )
 
 
 def _scored(
@@ -611,12 +622,10 @@ async def run_turns(
                     if not pending:
                         break
                     request = RunRequest(thread_id=thread_id, skip=True)
-                if llm.budget is not None and llm.budget.exceeded:
-                    error = "budget_exceeded"
+                error = llm.stopped or error
                 state = (await graph.aget_state({"configurable": {"thread_id": thread_id}})).values
             except Exception as exc:
-                budget_out = llm.budget is not None and llm.budget.exceeded
-                error = "budget_exceeded" if budget_out else f"eval_error: {type(exc).__name__}"
+                error = llm.stopped or f"eval_error: {type(exc).__name__}"
         raw = answer.model_dump(mode="json") if answer else None
         record = {"question_type": state.get("question_type"), "asked": asked, "answer": raw}
         rows.append(
@@ -655,8 +664,8 @@ async def run_set(
     starts only when the estimate of its turns fits. Returns the ids the budget stopped."""
     for i, case in enumerate(cases):
         budget = llm.budget
-        if budget is not None and (
-            budget.exceeded or budget.spent + budget.per_case * len(case["turns"]) > budget.cap
+        if llm.stopped or (
+            budget is not None and budget.spent + budget.per_case * len(case["turns"]) > budget.cap
         ):
             return [c["id"] for c in cases[i:]]
         rows += await run_turns(graph, llm, tracing, score, case)
@@ -687,7 +696,7 @@ async def run_eval(
     cases = load_cases(cases_dir, only)
     for i, case in enumerate(cases):
         budget = llm.budget
-        if budget is not None and (budget.exceeded or not budget.allows_next()):
+        if llm.stopped or (budget is not None and not budget.allows_next()):
             run.not_run = [c["id"] for c in cases[i:]]
             break
         run.results.append(await run_case(graph, llm, tracing, score, case))
@@ -786,6 +795,7 @@ async def amain(argv: Sequence[str]) -> int:
             "tag": args.tag,
             "date": date.today().isoformat(),
             "models": _model_names(names),
+            "auth_mode": llm.auth_mode,
             "kb": args.kb,
             "estimate": {"per_case_usd": made.per_case, "source": made.source},
             "budget_usd": args.budget_usd,
@@ -819,7 +829,11 @@ async def amain(argv: Sequence[str]) -> int:
         kb = HttpKbClient(
             kb_settings.app_base_url, kb_settings.kb_service_key, kb_settings.kb_timeout_seconds
         )
-    llm = EvalLlm(Models(settings.agent_model_fast, settings.agent_model_strong), budget)
+    llm = EvalLlm(
+        Models(settings.agent_model_fast, settings.agent_model_strong),
+        budget,
+        pool_from_env(settings),
+    )
     graph = build_eval_graph(llm, kb)
     if args.set is not None:
         return await _amain_set(
@@ -865,6 +879,7 @@ async def _amain_set(
             "date": date.today().isoformat(),
             "set": str(args.set),
             "models": models,
+            "auth_mode": llm.auth_mode,
             "kb": args.kb,
             "estimate": {"per_turn_usd": made.per_case, "source": made.source},
             "budget_usd": args.budget_usd,

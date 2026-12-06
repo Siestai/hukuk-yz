@@ -247,3 +247,21 @@ kilit bağlantısı normal app/checkpoint havuzlarına ek olarak hesaba katılı
 Tarayıcı kopsa da kabul edilmiş teslim upstream zaman aşımına kadar tamamlanır;
 istemci aynı `request_id` ile tekrar deneyebilir. Süreç çökmesi sonrası tüketimi
 belirsiz makbuz 409 verir; otomatik ikinci graph yürütmesi yapılmaz.
+
+## Test süreci: abonelik OAuth token'ı (görev 28)
+
+Gerçek kullanıcıdan önce kaldırılır (`docs/decisions.md`, 2026-12-06).
+
+- **Token:** kendi makinenizde `claude setup-token` çalıştırın; çıktı `sk-ant-oat` ile başlar.
+- **Nereye:** Dokploy → proje `hukuk-yz` → compose servisi → **Environment** sekmesi:
+  `CLAUDE_CODE_OAUTH_TOKEN_1=<token>`. İsteğe bağlı tavanlar: `CLAUDE_OAUTH_LIMIT_5H_1`,
+  `CLAUDE_OAUTH_LIMIT_7D_1` (0 ile 1 arası; `.env.example`). Kaydedip yeniden deploy edin. Değişkeni
+  yalnız `agent` servisi okur; ortak `env_file` yüzünden `app`, `worker` ve `migrate`
+  kapsayıcılarının ortamında da bulunur. Numarasız `CLAUDE_CODE_OAUTH_TOKEN` okunmaz.
+- **Kontrol:** agent açılış logunda `subscription OAuth mode with 1 key(s)` uyarısı; bir sorudan
+  sonra düğüm satırlarında `"auth_modes": ["oauth"]`. Token loglara yazılmaz.
+- **Kota:** abonelik kotası token sahibinin kendi Claude Code kullanımıyla ortaktır. Tavan dolunca
+  ve `ANTHROPIC_API_KEY` boşsa chat hata döner (`reason: model_quota`), eval `quota_exhausted` ile
+  durur.
+- **Geri alma:** `CLAUDE_CODE_OAUTH_TOKEN_*` değişkenlerini silin, `ANTHROPIC_API_KEY` yazın,
+  yeniden deploy edin.

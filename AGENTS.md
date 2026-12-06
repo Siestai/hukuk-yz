@@ -101,6 +101,13 @@ An AI legal research and reasoning assistant for Turkish labour and social secur
 - **CI** installs `tesseract-ocr` and `tesseract-ocr-tur` via apt, so the OCR integration tests run there; locally they skip when Tesseract is missing.
 - The Docker image (`services/app/Dockerfile`) does **not** get Tesseract in this task, to keep it small. Add it when ingest moves to the worker.
 
+## Model credentials in the test phase (task 28)
+
+- The agent's Anthropic calls (chat and eval) run on a Claude subscription OAuth token when `CLAUDE_CODE_OAUTH_TOKEN_1..N` is set (`services/agent/agent/credentials.py`, wired in `Llm.run`); otherwise on `ANTHROPIC_API_KEY`, unchanged. **Test phase only: the tokens are removed before real users** (`docs/decisions.md`, 2026-12-06).
+- In OAuth mode the system prompt opens with the Claude Code identity as its own block (claude-sonnet-5-5 answers 429 without it), so eval results of this phase are not the production baseline.
+- Trace and eval results carry `auth_modes` / `auth_mode`; `cost` in OAuth mode is the API price of the tokens, not a bill.
+- Both model tiers default to `claude-sonnet-5-5` (Orhan, 2026-12-06).
+
 ## Conventions
 
 - **User-facing language:** Turkish. **Code and docs:** English or Turkish, kept consistent.

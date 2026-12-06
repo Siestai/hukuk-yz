@@ -12,7 +12,7 @@ REQUIRED = {
 }
 
 
-def test_the_models_default_to_haiku_for_the_fast_and_sonnet_for_the_strong_nodes(
+def test_both_tiers_default_to_sonnet(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     for name in ("AGENT_MODEL_FAST", "AGENT_MODEL_STRONG"):
@@ -22,8 +22,10 @@ def test_the_models_default_to_haiku_for_the_fast_and_sonnet_for_the_strong_node
 
     settings = Settings()
 
-    assert settings.agent_model_fast == "anthropic:claude-haiku-4-5-20251001"
+    assert settings.agent_model_fast == "anthropic:claude-sonnet-5-5"
     assert settings.agent_model_strong == "anthropic:claude-sonnet-5-5"
+    assert settings.claude_oauth_probe_model == "claude-haiku-4-5-20251001"
+    assert settings.claude_oauth_probe_cache_seconds == 30.0
     assert settings.langfuse_host is None
 
 

@@ -531,3 +531,22 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Sınır:** gerçek kullanıcı yokken geçerlidir. Gerçek kullanıcıya açılmadan önce token'lar kaldırılır ve ajan API anahtarına döner (Orhan: "gerçek kullanıcıya gitmeden düzelteceğiz").
 - **Bilinen riskler (Claude Code'un notu, Orhan bilerek kabul etti):** abonelik token'ı Claude Code kimlik bilgisidir, üçüncü taraf üründe kullanımı Anthropic şartlarına aykırı olabilir (hesap kapatma riski); tüketici aboneliğinin veri koşulları ticari API'den farklıdır, bu yüzden bu süreçte gerçek kişisel veri sorulmaz (md. 31); OAuth modunda sistem istemi kimlik satırıyla başlar, test sürecindeki eval sonuçları üretim tabanı sayılmaz ve API modunda yeniden ölçülür.
 - **Alınmayanlar:** kullanıcının kendi hesabını bağlaması, Redis kira kaydı, haftaya yayılan dinamik tavan. Harcama defteri ve kullanıcı bütçesi ayrı görev.
+
+### 2026-12-06 - Görev 28 uygulama kararları (Claude Code; Orhan onayına tabi)
+
+- **Kimlik satırı ayrı blok:** gerçek token'la deneme: `claude-sonnet-5-5` kimlik satırı olmadan ya da aynı metnin başında olunca 429 döner, ayrı ilk blok olunca 200; `claude-haiku-4-5` üç biçimi de kabul eder. Pydantic AI `system_prompt` ile `instructions`'ı iki ayrı blok gönderdiği için HTTP katmanına dokunulmadı.
+- **Varsayılan model** (Orhan, 06.12): iki kademe de `anthropic:claude-sonnet-5-5`. Hızlı kademe (giriş, hüküm haritası, soru freni) artık Sonnet; gecikme ve soru freninin süre sınırına etkisi ölçülmedi.
+- **Yoklama modeli:** spec "hızlı kademenin modeli" diyordu; hızlı kademe Sonnet olunca yoklama ucuz kalsın diye varsayılan `claude-haiku-4-5-20251001` sabit kaldı (`CLAUDE_OAUTH_PROBE_MODEL`).
+- **Chat kota mesajı:** ajan `internal_error` + `reason: model_quota` olayı gönderir (`kb_unavailable` gibi). `app` ajan hatalarını genel hataya çevirdiği için kullanıcı şimdilik genel hata metnini görür; özel Türkçe mesaj `app` ve `web` değişikliği ister, bu göreve alınmadı.
+- **İz alanları:** düğüm kaydında `auth_modes` ve `key_indexes` (liste: bir düğüm birden çok çağrı yapar); eval sonuç dosyasında `auth_mode` (`oauth` / `api` / `mixed`).
+- **Reddedilen anahtar:** gerçek çağrıda 401/403 alan anahtar da (yalnız yoklamada değil) süreç boyunca devre dışı kalır ve sıradaki anahtar denenir.
+
+### 2026-12-06 - Görev 28 inceleme düzeltmeleri (Claude Code; inceleme: Opus 5.5)
+
+- **Harcama her denemede sayılır:** bir çağrı ikinci anahtarda ya da API anahtarında yeniden denendiğinde başarısız denemenin token'ları ize ve eval bütçesine yazılmıyordu (tek yakalama bloğu yalnız ilk denemeyi görür). Sayım `Llm._call` içine alındı; başarısız çağrının token'ları artık chat izinde de görünür, kullandığı mod ve anahtar sırasıyla.
+- **Geçici yoklama hatası kota değildir:** yoklama 5xx, zaman aşımı ya da bağlantı hatası verirse (ya da kullanım başlıkları gelmezse) anahtar yine denenir; sonucu asıl çağrı söyler. Önceden tek bir 529 "kota doldu" sayılıp eval koşusunu durduruyordu. 401/403 ve 429 alan anahtar atlanmaya devam eder.
+- **Numarasız `CLAUDE_CODE_OAUTH_TOKEN` okunmaz** (spec'ten sapma): Claude Code'un kendi değişkenidir; kabuğunda tanımlı olan bir geliştiricide ajan sessizce abonelik moduna geçerdi. Yalnız `_1..N`.
+- **Tavanı 0 olan anahtar** yoklanmaz (kapalı sayılır).
+- **Kabul satırı düzeltildi:** chat'te özel Türkçe kota mesajı bu görevin kabulü değildir; takip işi: `app` ajan hata nedenini (`model_quota`) iletsin, `web` mesajı göstersin.
+- **Yapılmayanlar (bilinen):** 402 (`billing_error`) alan anahtar atlanmaz, hata genel hata olarak çıkar; eval tablosu ve özet satırı modu yazmaz (yalnız JSON); tahmin, OAuth koşularının itibari maliyetini önceki gerçek harcamayla birlikte sayar; bir modele özel 403 anahtarı bütün modeller için kapatır.
+
