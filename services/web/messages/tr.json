@@ -31,8 +31,7 @@
     "mode": {
       "label": "Cevap görünümü",
       "short": "Kısa",
-      "detailed": "Ayrıntılı",
-      "reasoned": "Gerekçeli"
+      "detailed": "Ayrıntılı"
     },
     "user": {
       "skipped": "Soruları atladım.",
@@ -47,9 +46,8 @@
       "connectionLost": "Bağlantı koptu."
     },
     "facts": {
-      "title": "Anladığım olay",
-      "unknown": "Bilinmiyor",
-      "edit": "Düzenle",
+      "title": "Sorudan aldıklarım",
+      "more": "+{count, number} bilgi daha",
       "editValue": "{label} değerini düzelt",
       "save": "Düzelt",
       "cancel": "Vazgeç",
@@ -67,13 +65,16 @@
       "skip": "Soruları atla, koşullu cevabı göster"
     },
     "answer": {
-      "status": {
-        "definite": "Net cevap",
-        "conditional": "Koşullu cevap",
-        "general": "Genel bilgi"
-      },
-      "missing": "Tamamlanması gereken bilgiler",
       "variations": "Duruma göre değişenler",
+      "changes": "Şu durumda değişir",
+      "reasoning": "Gerekçe",
+      "conditionalWord": "Koşullu",
+      "readCount": "{count, number} kaynak incelendi",
+      "domain": {
+        "is_hukuku": "İş hukuku",
+        "sosyal_guvenlik": "Sosyal güvenlik",
+        "karma": "İş ve sosyal güvenlik"
+      },
       "calculation": "Hesap: {title}",
       "needs": "{needs} gerekli",
       "calc": {
@@ -89,38 +90,12 @@
         "conditions": "Sonucun koşulları",
         "missing": "Hesap için eksik"
       },
-      "reads": "Okunanlar",
       "readsStatutes": "{count, number} madde",
       "readsDecisions": "{count, number} karar",
       "readsAdminActs": "{count, number} idari düzenleme",
       "readsRegulations": "{count, number} yönetmelik/tebliğ hükmü",
       "readsGeneralLetters": "{count, number} genel yazı",
-      "appliedLaw": "Uygulanan mevzuat:",
-      "edit": "Düzenle"
-    },
-    "holding": {
-      "title": "Koşullar olaya uyuyor mu?",
-      "rulesTitle": "Kanundaki koşullar",
-      "condition": "Kanundaki koşul",
-      "inCase": "Olayda",
-      "result": "Sonuç",
-      "unknownValue": "Bilinmiyor",
-      "aspects": {
-        "usul": "usul",
-        "usulDescription": "Usul adımı (hak kazanma koşulu değil)"
-      },
-      "results": {
-        "met": "Sağlandı",
-        "not_met": "Sağlanmadı",
-        "not_applicable": "Uygulanmaz",
-        "unknown": "Bilinmiyor"
-      },
-      "symbols": {
-        "met": "✓",
-        "not_met": "✗",
-        "not_applicable": "–",
-        "unknown": "?"
-      }
+      "appliedLaw": "Uygulanan mevzuat:"
     },
     "sourceType": {
       "statute": "Kanun",
@@ -141,10 +116,7 @@
       "genel_yazi": "Genel yazı"
     },
     "citation": {
-      "open": "Dayanağı aç: {label}",
-      "verified": "teyitli",
-      "unverified": "teyitsiz",
-      "analyzed": "onaysız (test)"
+      "open": "Dayanağı aç: {label}"
     },
     "viewer": {
       "title": "Dayanak",

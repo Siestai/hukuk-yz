@@ -190,7 +190,7 @@ it("shows a failed turn with what was missing and takes feedback on it", async (
 describe("the facts card of a turn (task 26b)", () => {
     const facts = {
         title: "Kıdem koşulları",
-        facts: [{ key: "kidem", label: "Kıdem", status: "unknown" }],
+        facts: [{ key: "kidem", label: "Kıdem", value: "5 ay", status: "known" }],
     } as NonNullable<Turn["facts"]>;
     const clarification = {
         questions: [
@@ -238,7 +238,7 @@ describe("the facts card of a turn (task 26b)", () => {
             },
         ] as Turn[];
         show({ turns });
-        expect(screen.queryByText("Anladığım olay") !== null).toBe(shown);
+        expect(screen.queryByText("Sorudan aldıklarım") !== null).toBe(shown);
     });
 
     it("shows the understood case of a turn stored before the type existed", () => {
@@ -246,7 +246,7 @@ describe("the facts card of a turn (task 26b)", () => {
             { id: "t", role: "assistant", created_at: "2026-11-30", facts, clarification },
         ] as Turn[];
         show({ turns });
-        expect(screen.getByText("Anladığım olay")).toBeInTheDocument();
+        expect(screen.getByText("Sorudan aldıklarım")).toBeInTheDocument();
     });
 
     it.each([
@@ -262,11 +262,11 @@ describe("the facts card of a turn (task 26b)", () => {
         };
         show({ live });
         expect(screen.getByRole("status")).toHaveTextContent("Soru inceleniyor");
-        expect(screen.queryByText("Anladığım olay") !== null).toBe(shown);
+        expect(screen.queryByText("Sorudan aldıklarım") !== null).toBe(shown);
     });
 
     it("shows no case for the part of a broken bilgi stream", () => {
         show({ partial: { ...emptyLive, facts, questionType: "bilgi", domain: null } });
-        expect(screen.queryByText("Anladığım olay")).not.toBeInTheDocument();
+        expect(screen.queryByText("Sorudan aldıklarım")).not.toBeInTheDocument();
     });
 });

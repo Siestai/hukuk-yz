@@ -18,9 +18,7 @@ export default async function LoginPage({
         <main className="flex min-h-screen items-center justify-center p-6">
             <div className="w-full max-w-sm">
                 <Wordmark className="mb-8" />
-                <h1 className="font-serif text-2xl font-medium tracking-tight text-ink">
-                    {t("login.title")}
-                </h1>
+                <h1 className="text-2xl font-medium tracking-tight text-ink">{t("login.title")}</h1>
                 <p className="mb-6 mt-2 text-sm text-ink-2">{t("login.hint")}</p>
                 <LoginForm next={safeNextPath(typeof next === "string" ? next : undefined)} />
             </div>

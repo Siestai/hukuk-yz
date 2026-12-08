@@ -16,22 +16,23 @@ const citation = {
 } as CitationRef;
 
 describe("CitationLink", () => {
-    it("opens its source and shows the verified badge", async () => {
+    it("opens its source from a 44 px target", async () => {
         const onOpen = vi.fn();
         renderWithIntl(<CitationLink citation={citation} onOpen={onOpen} />);
-        expect(screen.getByText("teyitli")).toBeInTheDocument();
+        expect(screen.getByRole("button")).toHaveClass("min-h-11");
         await userEvent.click(screen.getByRole("button", { name: "Dayanağı aç: 4857 m.18/1" }));
         expect(onOpen).toHaveBeenCalledWith(citation);
     });
 
-    it("flags a source that is not approved or not verified", () => {
+    it("carries no badge: the state of a source shows in the panel only", () => {
         renderWithIntl(
             <CitationLink
                 citation={{ ...citation, verification: "unverified", review_status: "analyzed" }}
                 onOpen={vi.fn()}
             />,
         );
-        expect(screen.getByText("teyitsiz")).toBeInTheDocument();
-        expect(screen.getByText("onaysız (test)")).toBeInTheDocument();
+        expect(screen.queryByText("teyitsiz")).not.toBeInTheDocument();
+        expect(screen.queryByText("onaysız (test)")).not.toBeInTheDocument();
+        expect(screen.getByRole("button")).toHaveTextContent(/^4857 m\.18\/1$/);
     });
 });

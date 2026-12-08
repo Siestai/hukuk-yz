@@ -2,8 +2,8 @@ import { cn } from "@hukuk/ui";
 import { useTranslations } from "next-intl";
 
 /**
- * "Glarus" with "by siestai" under it and the small mark: a rounded square with a serif G and a
- * turquoise dot (the full stop that ends a sentence). `dark` is for the navy sidebar and drawer.
+ * "Glarus" with "by siestai" under it and the small mark: a rounded square with a G and an
+ * orange dot (the full stop that ends a sentence). `dark` is for the side column and drawer.
  */
 export function Wordmark({ dark = false, className }: { dark?: boolean; className?: string }) {
     const t = useTranslations("brand");
@@ -22,7 +22,7 @@ export function Wordmark({ dark = false, className }: { dark?: boolean; classNam
                     textAnchor="middle"
                     fontSize="32"
                     fontWeight="600"
-                    className={cn("font-serif", dark ? "fill-navy" : "fill-ink-inv")}
+                    className={dark ? "fill-navy" : "fill-ink-inv"}
                 >
                     {t("name").charAt(0)}
                 </text>
@@ -31,7 +31,7 @@ export function Wordmark({ dark = false, className }: { dark?: boolean; classNam
             <p className="flex min-w-0 flex-col leading-none">
                 <span
                     className={cn(
-                        "font-serif text-2xl font-semibold tracking-tight",
+                        "text-2xl font-semibold tracking-tight",
                         dark ? "text-ink-inv" : "text-ink",
                     )}
                 >

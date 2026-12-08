@@ -2,13 +2,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { THEME_COLOR } from "./theme-color";
+import { THEME_COLORS } from "./theme-color";
 
 const css = readFileSync(join(import.meta.dirname, "../app/globals.css"), "utf8");
+const [dark, light] = css.split("@media (prefers-color-scheme: light)");
+const bgOf = (block: string | undefined) =>
+    /^\s*--bg:\s*(#[0-9a-f]{3,8})\s*;/im.exec(block ?? "")?.[1];
 
-describe("THEME_COLOR", () => {
-    it("is the --bg token of the chat theme, the color of the mobile top bar", () => {
-        const bg = /^\s*--bg:\s*(#[0-9a-f]{3,8})\s*;/im.exec(css)?.[1];
-        expect(THEME_COLOR.toLowerCase()).toBe(bg?.toLowerCase());
+describe("THEME_COLORS", () => {
+    it("are the --bg tokens of the chat theme, the color of the mobile top bar", () => {
+        expect(THEME_COLORS.map((entry) => entry.color)).toEqual([bgOf(dark), bgOf(light)]);
     });
 });

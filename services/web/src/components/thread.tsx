@@ -93,6 +93,7 @@ export function Thread({
                                             answer={turn.answer}
                                             mode={mode}
                                             facts={turn.facts ?? null}
+                                            domain={turn.domain ?? null}
                                             onCorrect={correct}
                                             onOpenCitation={(citation) =>
                                                 onOpenCitation(

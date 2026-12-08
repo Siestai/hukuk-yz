@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, Input, Progress } from "@hukuk/ui";
+import { Button, Card, Input } from "@hukuk/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
@@ -51,7 +51,6 @@ export function QuestionCard({
     const [given, setGiven] = useState<Record<string, ClarificationAnswer>>({});
     const question = questions[position];
     const heading = useRef<HTMLHeadingElement>(null);
-    const progressId = useId();
     const display = useDisplayValue();
 
     // The next question replaces the last one under the user's finger or cursor: move focus to
@@ -111,7 +110,7 @@ export function QuestionCard({
                             <span className="sr-only">: </span>
                             <span
                                 title={item.text}
-                                className="min-w-0 flex-1 truncate text-right font-serif text-lg text-ink"
+                                className="min-w-0 flex-1 truncate text-right text-base text-ink"
                             >
                                 {item.text}
                             </span>
@@ -120,46 +119,25 @@ export function QuestionCard({
                 </ul>
             ) : null}
             <Card className="grid animate-rise gap-4 p-4 sm:p-6">
-                <div className="flex items-center justify-between gap-4">
-                    <p
-                        id={progressId}
-                        aria-live="polite"
-                        className="text-sm font-semibold whitespace-nowrap text-high"
-                    >
-                        {t("progress", { index: position + 1, total: questions.length })}
-                    </p>
-                    <Progress
-                        value={position + 1}
-                        max={questions.length}
-                        aria-labelledby={progressId}
-                        className="h-1.5 max-w-40 flex-1"
-                    />
-                </div>
+                <p
+                    aria-live="polite"
+                    className="text-xs font-medium whitespace-nowrap text-ink-3 tabular-nums"
+                >
+                    {t("progress", { index: position + 1, total: questions.length })}
+                </p>
                 <h3
                     ref={heading}
                     tabIndex={-1}
-                    className="wrap-anywhere font-serif text-2xl leading-snug font-medium tracking-tight text-ink focus:outline-none"
+                    className="wrap-anywhere text-xl leading-snug font-semibold tracking-tight text-ink focus:outline-none"
                 >
                     {question.text}
                 </h3>
-                <details className="group border-t border-line text-sm text-ink-2">
-                    <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-md font-semibold text-ink focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-                        {t("why")}
-                        <svg
-                            aria-hidden="true"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={2}
-                            strokeLinecap="round"
-                            className="size-4 transition-transform group-open:rotate-180"
-                        >
-                            <path d="M6 9l6 6 6-6" />
-                        </svg>
-                    </summary>
-                    <p className="wrap-anywhere">{question.why}</p>
+                <div className="-mt-2 grid gap-1">
+                    <p className="wrap-anywhere text-sm text-ink-2">
+                        <span className="font-medium text-ink">{t("why")}:</span> {question.why}
+                    </p>
                     <CitationList citations={question.source_refs} onOpen={onOpenCitation} />
-                </details>
+                </div>
                 <div className="grid gap-3">
                     {question.input.kind !== "choice" && (
                         <ValueForm
@@ -171,22 +149,16 @@ export function QuestionCard({
                             onSubmit={choose}
                         />
                     )}
-                    {question.input.options.map((option, index) => (
+                    {question.input.options.map((option) => (
                         <Button
                             key={option.value}
                             type="button"
                             variant="outline"
                             size="lg"
                             disabled={busy}
-                            className="min-h-14 justify-start gap-3 whitespace-normal py-3 text-left text-base font-medium"
+                            className="min-h-12 justify-start whitespace-normal py-3 text-left text-base font-medium"
                             onClick={() => choose(option.value)}
                         >
-                            <span
-                                aria-hidden="true"
-                                className="grid size-7 shrink-0 place-items-center rounded-md border border-input bg-bg text-xs font-bold text-ink-2"
-                            >
-                                {String.fromCharCode(65 + index)}
-                            </span>
                             {option.label}
                         </Button>
                     ))}
@@ -195,7 +167,7 @@ export function QuestionCard({
                         variant="ghost"
                         size="lg"
                         disabled={busy}
-                        className="min-h-14 justify-start border border-dashed border-input text-base font-medium text-ink-2"
+                        className="min-h-12 justify-start text-base font-medium text-ink-2"
                         onClick={unknown}
                     >
                         {t("unknown")}

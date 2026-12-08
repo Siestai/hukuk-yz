@@ -2,17 +2,17 @@ import { expect, test } from "@playwright/test";
 
 import { ask, expectNoHorizontalScroll, SB001, signIn } from "./helpers";
 
-test("login, question, clarification, conditional answer, reasoned mode, source, feedback", async ({
+test("login, question, clarification, conditional answer, detailed mode, source, feedback", async ({
     page,
     isMobile,
 }) => {
     await signIn(page);
     await expectNoHorizontalScroll(page);
 
-    // B-1: the understood case and the first of five questions.
+    // B-1: the first of the questions; the facts card lists only what the question gave.
     await ask(page, SB001);
-    await expect(page.getByRole("heading", { name: "Anladığım olay" })).toBeVisible();
-    await expect(page.getByText("Bilinmiyor").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sorudan aldıklarım" })).toBeVisible();
+    await expect(page.getByText("Bilinmiyor")).toHaveCount(0);
     await expect(page.getByText("Soru 1 / 6")).toBeVisible();
     await expectNoHorizontalScroll(page);
 
@@ -23,11 +23,9 @@ test("login, question, clarification, conditional answer, reasoned mode, source,
     await expect(page.getByText("Soru 3 / 6")).toBeVisible();
     await page.getByRole("button", { name: "Soruları atla, koşullu cevabı göster" }).click();
 
-    // B-2: a conditional answer, its open questions section expanded, no "müşteri" anywhere.
-    await expect(page.getByText("Koşullu cevap", { exact: true })).toBeVisible();
-    await expect(
-        page.locator("details[open]").filter({ hasText: "Tamamlanması gereken bilgiler" }),
-    ).toBeVisible();
+    // B-2: a conditional answer with its quiet status word and the branches, no "müşteri" anywhere.
+    await expect(page.getByText("Koşullu", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Şu durumda değişir" })).toBeVisible();
     await expect(page.getByText(/müşteri/i)).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     if (!isMobile) {
@@ -39,9 +37,10 @@ test("login, question, clarification, conditional answer, reasoned mode, source,
         ).toBeVisible();
     }
 
-    // B-3: the holding map.
-    await page.getByRole("button", { name: "Gerekçeli" }).click();
-    await expect(page.getByRole("heading", { name: "Koşullar olaya uyuyor mu?" })).toBeVisible();
+    // B-3: the detailed mode adds the reasoning; the holding table is gone.
+    await page.getByRole("button", { name: "Ayrıntılı" }).click();
+    await expect(page.getByRole("heading", { name: "Gerekçe" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Koşullar olaya uyuyor mu?" })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
 
     // The source opens with the relied-on part highlighted.

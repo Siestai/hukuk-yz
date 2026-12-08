@@ -1,7 +1,7 @@
 import type { CitationRef } from "@/lib/chat-types";
 import { CitationLink } from "./citation-link";
 
-/** The sources under a point or a question, one link per line. */
+/** The sources under a point or a question: small chips in a row. */
 export function CitationList({
     citations,
     onOpen,
@@ -11,7 +11,7 @@ export function CitationList({
 }) {
     if (citations.length === 0) return null;
     return (
-        <ul className="mt-1 flex flex-wrap gap-2">
+        <ul className="flex flex-wrap gap-x-1">
             {citations.map((citation, index) => (
                 <li key={index}>
                     <CitationLink citation={citation} onOpen={onOpen} />
