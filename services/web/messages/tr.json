@@ -47,6 +47,7 @@
     },
     "facts": {
       "title": "Sorudan aldıklarım",
+      "more": "+{count, number} bilgi daha",
       "editValue": "{label} değerini düzelt",
       "save": "Düzelt",
       "cancel": "Vazgeç",
@@ -89,7 +90,6 @@
         "conditions": "Sonucun koşulları",
         "missing": "Hesap için eksik"
       },
-      "reads": "Okunanlar",
       "readsStatutes": "{count, number} madde",
       "readsDecisions": "{count, number} karar",
       "readsAdminActs": "{count, number} idari düzenleme",

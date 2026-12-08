@@ -35,11 +35,12 @@ Cevap ekranı önce cevabı, sonra yalnız sonucu belirleyenleri gösterir; kutu
 
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm format:check` yeşil.
 - Bileşen testleri: `answer-view.test.tsx` (bilgi ve olay düzenleri, gizlenen `unknown` olgular, en çok 3 dal, 2 mod, iz satırı, tek satır altbilgi), `facts-card.test.tsx` (yalnız bilinenler, en çok 4), `mode-tabs.test.tsx` (2 parça, 44 px), `citation-link.test.tsx` (rozetsiz, 44 px), `question-card.test.tsx` (tek satır neden), `theme-color.test.ts`.
-- Ekran görüntüleri `docs/tasks/29a-shots/` altında: 390 ve 1440 px, koyu ve açık; bilgi, olay (Kısa ve Ayrıntılı), kaynak paneli, soru kartı. Gerçek İbrahim akışı verisiyle (`turns.json`), geçici sahte API üzerinde alındı. Hiçbir ekranda yatay kaydırma yok, ana düğmelerin hepsi ≥ 44 px (betikle ölçüldü).
+- Ekran görüntüleri repo dışında (Themis'te, `design/glarus-ui-v3/pr162-shots/`; public repoya png konmaz): 390 ve 1440 px, koyu ve açık; bilgi, olay (Kısa ve Ayrıntılı), kaynak paneli, soru kartı. Gerçek İbrahim akışı verisiyle (`turns.json`), geçici sahte API üzerinde alındı. Hiçbir ekranda yatay kaydırma yok, ana düğmelerin hepsi ≥ 44 px (betikle ölçüldü).
 - e2e belirleyicileri yeni metinlere uyarlandı (`chat.spec.ts`, `agent.spec.ts`); canlı yığın olmadığı için bu PR'da koşulmadı.
 
 ## Notlar Claude Code için
 
+- Olgu kartında bilinmeyen olgular kasıtlı gizlenir; 4'ten fazla bilinen olgu varsa sonda "+N bilgi daha" (44 px, dokununca hepsi) çıkar. Bilinmeyen olguyu doldurma yolu: yeni mesaj ve "Şu durumda değişir"; kart üzerinden doldurma 29b'de tek soru akışıyla gelir.
 - Açık tema `prefers-color-scheme: light` ile gelir; elle seçim 29a'da yok.
 - `navy` / `ink-inv` jeton adları korunur: yan sütun ve çekmece artık "yan yüzey" anlamında (koyu temada koyu, açık temada açık gri).
 - Gerçek veride başlık hâlâ çok uzun (3-8 satır); bu bir içerik sorunu, çözümü 29b'de.

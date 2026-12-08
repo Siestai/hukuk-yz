@@ -11,7 +11,7 @@ import { useDisplayValue } from "@/lib/use-display-value";
 const MAX_FACTS = 4;
 
 /**
- * "Sorudan aldıklarım": the facts the question gave, with their values (at most four). A fact
+ * "Sorudan aldıklarım": the facts the question gave, with their values (four at first, the rest behind "+N more"). A fact
  * whose value is not known stays out of the card. On the latest turn a value can be tapped and
  * corrected, and the correction goes out as a new message.
  */
@@ -26,7 +26,10 @@ export function FactsCard({
     const t = useTranslations("chat.facts");
     const [editing, setEditing] = useState<string | null>(null);
     const display = useDisplayValue();
-    const known = facts.facts.filter((fact) => fact.status !== "unknown").slice(0, MAX_FACTS);
+    const [showAll, setShowAll] = useState(false);
+    const allKnown = facts.facts.filter((fact) => fact.status !== "unknown");
+    const known = showAll ? allKnown : allKnown.slice(0, MAX_FACTS);
+    const hidden = allKnown.length - known.length;
 
     function submit(event: FormEvent<HTMLFormElement>, fact: Fact) {
         event.preventDefault();
@@ -84,6 +87,16 @@ export function FactsCard({
                     </div>
                 ))}
             </dl>
+            {hidden > 0 ? (
+                <button
+                    type="button"
+                    onClick={() => setShowAll(true)}
+                    aria-expanded={false}
+                    className="mt-2 min-h-11 rounded-md text-sm text-ink-2 underline decoration-line-strong decoration-dotted underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                    {t("more", { count: hidden })}
+                </button>
+            ) : null}
         </Card>
     );
 }

@@ -203,6 +203,27 @@ describe("AnswerView trace line and footer", () => {
         ).toBeVisible();
     });
 
+    it("lists the sources that were read once the trace line is opened", async () => {
+        const read = {
+            ...conditionalAnswer,
+            read_sources: {
+                ...conditionalAnswer.read_sources,
+                items: [conditionalAnswer.read_sources.items[0]!],
+            },
+        };
+        const onOpen = show(read, "short", { domain: "is_hukuku" });
+        const label = read.read_sources.items[0]!.label;
+        const line = screen.getByText(/kaynak incelendi/);
+        await userEvent.click(line);
+        const details = line.closest("details")!;
+        const link = within(details).getByRole("button", { name: new RegExp(label) });
+        expect(link).toBeVisible();
+        await userEvent.click(link);
+        expect(onOpen).toHaveBeenCalledWith(
+            expect.objectContaining({ source_id: read.read_sources.items[0]!.source_id }),
+        );
+    });
+
     it("leaves the field out when the turn has none, and the line out when nothing was read", () => {
         const { unmount } = renderWithIntl(
             <AnswerView

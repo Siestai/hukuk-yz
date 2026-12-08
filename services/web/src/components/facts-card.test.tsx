@@ -33,6 +33,7 @@ describe("FactsCard", () => {
         } as unknown as CaseFacts;
         const { unmount } = renderWithIntl(<FactsCard facts={many} />);
         expect(screen.getAllByRole("term")).toHaveLength(4);
+        expect(screen.getByRole("button", { name: "+2 bilgi daha" })).toBeInTheDocument();
         unmount();
         const { container } = renderWithIntl(
             <FactsCard facts={{ facts: [facts.facts[1]!] } as CaseFacts} />,
@@ -61,5 +62,23 @@ describe("FactsCard", () => {
         await userEvent.type(input, "8 ay");
         await userEvent.click(screen.getByRole("button", { name: "Düzelt" }));
         expect(onCorrect).toHaveBeenCalledWith("Kıdem yanlış anlaşılmış, doğrusu: 8 ay");
+    });
+});
+
+describe("FactsCard truncation hint", () => {
+    it("shows +N more for known facts past the first four and opens them all on tap", async () => {
+        const many = {
+            facts: Array.from({ length: 6 }, (_, i) => ({
+                key: `k${i}`,
+                label: `Olgu ${i}`,
+                value: `değer ${i}`,
+                status: "known",
+            })),
+        } as unknown as CaseFacts;
+        renderWithIntl(<FactsCard facts={many} />);
+        expect(screen.getAllByRole("term")).toHaveLength(4);
+        await userEvent.click(screen.getByRole("button", { name: "+2 bilgi daha" }));
+        expect(screen.getAllByRole("term")).toHaveLength(6);
+        expect(screen.queryByRole("button", { name: /bilgi daha/ })).not.toBeInTheDocument();
     });
 });

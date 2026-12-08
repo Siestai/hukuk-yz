@@ -98,7 +98,13 @@ export function AnswerView({
                                 <path d="M9 6l6 6-6 6" />
                             </svg>
                         </summary>
-                        <p className="pb-2 text-ink-2">{reads.join(", ")}</p>
+                        <div className="grid gap-1 pb-2">
+                            <p className="text-ink-2">{reads.join(", ")}</p>
+                            <CitationList
+                                citations={answer.read_sources.items}
+                                onOpen={onOpenCitation}
+                            />
+                        </div>
                     </details>
                 ) : null}
                 {!general && answer.status === "conditional" ? (
