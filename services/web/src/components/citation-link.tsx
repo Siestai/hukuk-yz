@@ -1,11 +1,13 @@
 "use client";
 
-import { Badge } from "@hukuk/ui";
 import { useTranslations } from "next-intl";
 
 import type { CitationRef } from "@/lib/chat-types";
 
-/** A source as a chip; tapping opens its text. The state of the source shows inside the chip. */
+/**
+ * A source as a small chip; tapping opens its text. The button is the 44 px target, the chip
+ * inside it stays small. The state of the source (approved, verified) shows in the panel only.
+ */
 export function CitationLink({
     citation,
     onOpen,
@@ -19,20 +21,11 @@ export function CitationLink({
             type="button"
             onClick={() => onOpen(citation)}
             aria-label={t("open", { label: citation.label })}
-            className="lip lip-edge mb-0.5 inline-flex min-h-11 max-w-full flex-wrap items-center gap-2 rounded-md border border-primary-edge bg-primary-soft px-3 py-1 text-left font-sans text-sm font-semibold text-high focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="group inline-flex min-h-11 max-w-full items-center rounded-md px-0.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-            <span className="wrap-anywhere">{citation.label}</span>
-            {citation.verification === "verified" ? (
-                <Badge variant="high" className="bg-surface">
-                    {t("verified")}
-                </Badge>
-            ) : null}
-            {citation.verification === "unverified" ? (
-                <Badge variant="medium">{t("unverified")}</Badge>
-            ) : null}
-            {citation.review_status === "analyzed" ? (
-                <Badge variant="medium">{t("analyzed")}</Badge>
-            ) : null}
+            <span className="wrap-anywhere rounded-md border border-line bg-sunken px-2 py-0.5 text-xs font-medium text-ink-2 group-hover:border-line-strong group-hover:text-ink">
+                {citation.label}
+            </span>
         </button>
     );
 }

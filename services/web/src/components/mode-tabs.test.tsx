@@ -25,7 +25,14 @@ describe("ModeTabs", () => {
             "aria-pressed",
             "true",
         );
-        await userEvent.click(screen.getByRole("button", { name: "Gerekçeli" }));
-        expect(onChange).toHaveBeenCalledWith("reasoned");
+        await userEvent.click(screen.getByRole("button", { name: "Ayrıntılı" }));
+        expect(onChange).toHaveBeenCalledWith("detailed");
+    });
+
+    it("has two parts, no reasoned mode, each at least 44 px high", () => {
+        renderWithIntl(<ModeTabs mode="short" onChange={vi.fn()} />);
+        const buttons = screen.getAllByRole("button");
+        expect(buttons.map((b) => b.textContent)).toEqual(["Kısa", "Ayrıntılı"]);
+        for (const button of buttons) expect(button).toHaveClass("min-h-11");
     });
 });

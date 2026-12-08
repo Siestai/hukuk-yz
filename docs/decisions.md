@@ -550,3 +550,11 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Kabul satırı düzeltildi:** chat'te özel Türkçe kota mesajı bu görevin kabulü değildir; takip işi: `app` ajan hata nedenini (`model_quota`) iletsin, `web` mesajı göstersin.
 - **Yapılmayanlar (bilinen):** 402 (`billing_error`) alan anahtar atlanmaz, hata genel hata olarak çıkar; eval tablosu ve özet satırı modu yazmaz (yalnız JSON); tahmin, OAuth koşularının itibari maliyetini önceki gerçek harcamayla birlikte sayar; bir modele özel 403 anahtarı bütün modeller için kapatır.
 
+### 2026-12-08 - Görev 29a: cevap ekranı v3, yalnız UI (Claude Code; Orhan onayına tabi)
+
+- **Adımlar:** UI v3 iki adımda (Orhan, 06.12): 29a yalnız `services/web`, bugünkü payload; 29b ajan payload'ı (`decisive_facts`, `branches`, `conditions`, `differences`, `assumption`, tek soru + "her iki durumda cevapla"). Spec: `docs/tasks/29-answer-ui-v3.md`.
+- **Tema:** v2 "Gece" (E). Koyu varsayılan; açık tema `prefers-color-scheme` ile, elle seçim ve Ayarlar 29a'da yok. Geist tek aile (Newsreader ve Figtree kalktı). `navy` / `ink-inv` jeton adları korundu (yan yüzey anlamında), böylece bileşenlere dokunulmadı.
+- **Bugünkü alan eşlemesi:** `question_type` `bilgi` / `olay` (taslaktaki `general` / `concrete` 29b), alan `Turn.domain`'den, olgular `facts.facts`'tan (değeri bilinenler, en çok 4), dallar `missing_info`'dan (en çok 3).
+- **Alınan kararlar (spec'te açık olmayan):** "Duruma göre değişenler" (`bilgi`) ve `status_note` (`olay`) Ayrıntılı'ya taşındı; iz satırında süre yok (payload'da alan yok); `holding-map` bileşeni silindi (veri payload'da duruyor, Ayrıntılı'da yalnız `reasoning_summary`); API'deki `reasoned` mod değeri kaldı, arayüz göndermez.
+- **Bilinen sınırlar:** gerçek veride başlık hâlâ 3-8 satır (29b); `unknown` olgular gizlendiği için kullanıcı onları kart üzerinden dolduramaz, "Şu durumda değişir" dalları ve yeni mesaj yolu kalır; e2e belirleyicileri uyarlandı ama canlı yığın olmadan koşulmadı.
+

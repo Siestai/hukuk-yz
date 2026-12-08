@@ -14,11 +14,30 @@ const facts = {
 } as unknown as CaseFacts;
 
 describe("FactsCard", () => {
-    it("marks what is not known", () => {
+    it("shows only the facts whose value is known", () => {
         renderWithIntl(<FactsCard facts={facts} />);
-        expect(screen.getByText("Anladığım olay")).toBeInTheDocument();
-        expect(screen.getByText("Bilinmiyor")).toBeInTheDocument();
+        expect(screen.getByText("Sorudan aldıklarım")).toBeInTheDocument();
         expect(screen.getByText("5 ay")).toBeInTheDocument();
+        expect(screen.queryByText("İşçi sayısı")).not.toBeInTheDocument();
+        expect(screen.queryByText("Bilinmiyor")).not.toBeInTheDocument();
+    });
+
+    it("shows at most four facts and nothing when none is known", () => {
+        const many = {
+            facts: Array.from({ length: 6 }, (_, i) => ({
+                key: `k${i}`,
+                label: `Olgu ${i}`,
+                value: `değer ${i}`,
+                status: "known",
+            })),
+        } as unknown as CaseFacts;
+        const { unmount } = renderWithIntl(<FactsCard facts={many} />);
+        expect(screen.getAllByRole("term")).toHaveLength(4);
+        unmount();
+        const { container } = renderWithIntl(
+            <FactsCard facts={{ facts: [facts.facts[1]!] } as CaseFacts} />,
+        );
+        expect(container).toBeEmptyDOMElement();
     });
 
     it("shows an ISO date as DD.MM.YYYY and leaves other values as they are", () => {

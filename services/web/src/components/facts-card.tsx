@@ -7,9 +7,13 @@ import { useState, type FormEvent } from "react";
 import type { CaseFacts, Fact } from "@/lib/chat-types";
 import { useDisplayValue } from "@/lib/use-display-value";
 
+/** Facts the card shows at most: the ones the answer rests on, not the whole template. */
+const MAX_FACTS = 4;
+
 /**
- * "Anladığım olay": what the agent understood. Unknown values stand out; on the latest turn a
- * value can be tapped and corrected, and the correction goes out as a new message.
+ * "Sorudan aldıklarım": the facts the question gave, with their values (at most four). A fact
+ * whose value is not known stays out of the card. On the latest turn a value can be tapped and
+ * corrected, and the correction goes out as a new message.
  */
 export function FactsCard({
     facts,
@@ -22,6 +26,7 @@ export function FactsCard({
     const t = useTranslations("chat.facts");
     const [editing, setEditing] = useState<string | null>(null);
     const display = useDisplayValue();
+    const known = facts.facts.filter((fact) => fact.status !== "unknown").slice(0, MAX_FACTS);
 
     function submit(event: FormEvent<HTMLFormElement>, fact: Fact) {
         event.preventDefault();
@@ -31,16 +36,18 @@ export function FactsCard({
         onCorrect?.(t("correction", { label: fact.label, value }));
     }
 
+    if (known.length === 0) return null;
+
     return (
-        <Card className="animate-rise p-4 sm:p-6">
-            <h3 className="font-serif text-xl font-medium text-ink">{t("title")}</h3>
-            <dl className="mt-3 grid grid-cols-1 divide-y divide-line">
-                {facts.facts.map((fact) => (
+        <Card className="animate-rise p-4">
+            <h3 className="text-sm font-semibold text-ink-2">{t("title")}</h3>
+            <dl className="mt-2 grid grid-cols-1 divide-y divide-line">
+                {known.map((fact) => (
                     <div
                         key={fact.key}
                         className="grid grid-cols-1 gap-1 py-3 first:pt-0 last:pb-0"
                     >
-                        <dt className="text-xs font-semibold text-ink-2">{fact.label}</dt>
+                        <dt className="text-xs text-ink-3">{fact.label}</dt>
                         <dd className="min-w-0">
                             {editing === fact.key ? (
                                 <form
@@ -69,7 +76,6 @@ export function FactsCard({
                             ) : (
                                 <FactValue
                                     fact={fact}
-                                    unknownText={t("unknown")}
                                     editLabel={t("editValue", { label: fact.label })}
                                     onEdit={onCorrect ? () => setEditing(fact.key) : undefined}
                                 />
@@ -84,27 +90,22 @@ export function FactsCard({
 
 function FactValue({
     fact,
-    unknownText,
     editLabel,
     onEdit,
 }: {
     fact: Fact;
-    unknownText: string;
     editLabel: string;
     onEdit?: () => void;
 }) {
     const display = useDisplayValue();
-    const unknown = fact.status === "unknown";
-    const className = unknown ? "italic text-medium" : "text-ink";
-    const text = unknown ? unknownText : display(fact.value ?? "");
-    if (!onEdit)
-        return <span className={`${className} wrap-anywhere font-serif text-lg`}>{text}</span>;
+    const text = display(fact.value ?? "");
+    if (!onEdit) return <span className="wrap-anywhere text-base text-ink">{text}</span>;
     return (
         <button
             type="button"
             onClick={onEdit}
             aria-label={`${editLabel}: ${text}`}
-            className={`${className} wrap-anywhere min-h-11 rounded-md text-left font-serif text-lg underline decoration-line-strong decoration-dotted underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring`}
+            className="wrap-anywhere min-h-11 rounded-md text-left text-base text-ink underline decoration-line-strong decoration-dotted underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
         >
             {text}
         </button>

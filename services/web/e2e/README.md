@@ -15,10 +15,10 @@ Ortam değişkenleri: `E2E_EMAIL`, `E2E_PASSWORD` (gerekli, repoya yazılmaz), `
 (varsayılan `http://localhost:3000`, `pnpm start`'ın portu; dashboard da 3000'de açıldığı için ikisi birlikte koşarken bunu `PORT` ile başka porta alıp `BASE_URL`'i ayarla), `E2E_VIDEO=1`, `E2E_CHANNEL=chromium`, `E2E_RETRIES`.
 Çıktı: `.output/` (gitignore'lu). Tarayıcı `pnpm exec playwright install chromium` ile iner.
 
-| Dosya           | Ne dener                                                                                                                                                                                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `login.spec.ts` | oturumsuz yönlendirme, yanlış parola (Türkçe hata), giriş, çıkış                                                                                                                                                                     |
-| `chat.spec.ts`  | giriş → yeni soru (SB-001) → olay kartı + 1/6 soru → iki cevap, gerisi atlanır → koşullu cevap, "Tamamlanması gereken bilgiler" açık → Gerekçeli → tablo → dayanak → vurgulu metin → 👎 geri bildirim; her adımda yatay kaydırma yok |
+| Dosya           | Ne dener                                                                                                                                                                                                                                 |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `login.spec.ts` | oturumsuz yönlendirme, yanlış parola (Türkçe hata), giriş, çıkış                                                                                                                                                                         |
+| `chat.spec.ts`  | giriş → yeni soru (SB-001) → "Sorudan aldıklarım" kartı + 1/6 soru → iki cevap, gerisi atlanır → koşullu cevap, "Şu durumda değişir" → Ayrıntılı → "Gerekçe" → dayanak → vurgulu metin → 👎 geri bildirim; her adımda yatay kaydırma yok |
 
 İki proje koşar: `chromium` (masaüstü) ve `chromium-mobile` (telefon: yatay kaydırma, dokunma). Fixture arka ucun
 durumu bellektedir; her koşu kendi konuşmasını açar, sıfırlama gerekmez.

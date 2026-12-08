@@ -86,7 +86,7 @@ export function ChatApp({
                         aria-label={list("open")}
                         aria-haspopup="dialog"
                         onClick={() => setDrawer(true)}
-                        className="lip lip-line inline-flex size-12 shrink-0 items-center justify-center rounded-md border border-input bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="inline-flex size-12 shrink-0 items-center justify-center rounded-md border border-input bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
                         <svg
                             aria-hidden="true"
@@ -102,7 +102,7 @@ export function ChatApp({
                     </button>
                 </header>
                 <div className="mx-auto flex w-full max-w-read items-center gap-4 px-safe-4 pt-3 md:px-safe-6 lg:pt-5">
-                    <h1 className="wrap-anywhere sr-only truncate font-serif text-xl font-medium text-ink lg:not-sr-only lg:flex-1">
+                    <h1 className="wrap-anywhere sr-only truncate text-xl font-medium text-ink lg:not-sr-only lg:flex-1">
                         {title}
                     </h1>
                     {answer ? (
@@ -114,7 +114,7 @@ export function ChatApp({
                         {turns.length === 0 && !live ? (
                             <div className="grid justify-items-center gap-4 pt-6 text-center">
                                 <HarbourMark />
-                                <h2 className="font-serif text-2xl font-medium tracking-tight text-ink md:text-4xl">
+                                <h2 className="text-2xl font-medium tracking-tight text-ink md:text-4xl">
                                     {t("empty.title")}
                                 </h2>
                                 <p className="max-w-prose text-sm text-ink-2">{t("empty.hint")}</p>

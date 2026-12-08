@@ -52,21 +52,17 @@ describe("QuestionCard", () => {
     it("shows one question at a time with its progress and reason", async () => {
         setup();
         expect(screen.getByText("Soru 1 / 3", { selector: "p" })).toBeInTheDocument();
-        expect(screen.getByText("Neden soruyorum")).toBeInTheDocument();
+        expect(screen.getByText("Neden soruyorum:")).toBeInTheDocument();
         expect(screen.getByText("Otuz işçi sınırı için.")).toBeInTheDocument();
         await userEvent.click(screen.getByRole("button", { name: "30 veya fazla" }));
         expect(screen.getByText("Soru 2 / 3", { selector: "p" })).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "Fesih tarihi nedir?" })).toHaveFocus();
     });
 
-    it("keeps the reason collapsed until asked, its summary reachable", async () => {
+    it("states the reason in one quiet line, with no collapsible and no progress bar", () => {
         setup();
-        const summary = screen.getByText("Neden soruyorum");
-        const details = summary.closest("details");
-        expect(details).not.toHaveAttribute("open");
-        await userEvent.tab();
-        await userEvent.click(summary);
-        expect(details).toHaveAttribute("open");
+        expect(document.querySelector("details")).toBeNull();
+        expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     });
 
     it("folds an answered question into one line with its answer", async () => {

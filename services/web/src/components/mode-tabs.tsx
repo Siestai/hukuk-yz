@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 
 import type { ChatMode } from "@/lib/chat-types";
 
-const MODES: readonly ChatMode[] = ["short", "detailed", "reasoned"];
+const MODES = ["short", "detailed"] as const satisfies readonly ChatMode[];
 
 /** The fixed mode selector: the same answer, shown shorter or longer. It sends no request. */
 export function ModeTabs({
@@ -22,7 +22,7 @@ export function ModeTabs({
         <div
             role="group"
             aria-label={t("label")}
-            className={cn("grid grid-cols-3 gap-1 rounded-card bg-sunken p-1", className)}
+            className={cn("grid grid-cols-2 gap-1 rounded-card bg-sunken p-1", className)}
         >
             {MODES.map((value) => (
                 <button
@@ -33,7 +33,7 @@ export function ModeTabs({
                     className={cn(
                         "min-h-11 rounded-md border px-1 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring",
                         mode === value
-                            ? "lip lip-line border-input bg-surface text-ink"
+                            ? "border-input bg-surface text-ink"
                             : "border-transparent text-ink-2",
                     )}
                 >

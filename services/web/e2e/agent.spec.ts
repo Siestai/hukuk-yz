@@ -6,17 +6,15 @@ import { ask, expectNoHorizontalScroll, SB001, signIn } from "./helpers";
 test("agent HTTP graph, clarification, answer, source and persisted feedback", async ({ page }) => {
     await signIn(page);
     await ask(page, SB001);
-    await expect(page.getByRole("heading", { name: "Anladığım olay" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sorudan aldıklarım" })).toBeVisible();
     await expect(page.getByText("Soru 1 / 6")).toBeVisible();
     await page.getByRole("button", { name: "30 veya fazla", exact: true }).click();
     await page.getByRole("button", { name: "Belirsiz süreli", exact: true }).click();
     await page.getByRole("button", { name: "Soruları atla, koşullu cevabı göster" }).click();
-    await expect(page.getByText("Koşullu cevap", { exact: true })).toBeVisible();
-    await expect(
-        page.locator("details[open]").filter({ hasText: "Tamamlanması gereken bilgiler" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Gerekçeli", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Koşullar olaya uyuyor mu?" })).toBeVisible();
+    await expect(page.getByText("Koşullu", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Şu durumda değişir" })).toBeVisible();
+    await page.getByRole("button", { name: "Ayrıntılı", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Gerekçe" })).toBeVisible();
     await page
         .getByRole("button", { name: /Dayanağı aç/ })
         .first()
@@ -29,6 +27,6 @@ test("agent HTTP graph, clarification, answer, source and persisted feedback", a
     await page.getByRole("dialog").getByRole("button", { name: "Gönder", exact: true }).click();
     await expect(page.getByText("Geri bildiriminiz alındı: hatalı.")).toBeVisible();
     await page.reload();
-    await expect(page.getByText("Koşullu cevap", { exact: true })).toBeVisible();
+    await expect(page.getByText("Koşullu", { exact: true })).toBeVisible();
     await expectNoHorizontalScroll(page);
 });

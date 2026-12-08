@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 
-import { THEME_COLOR } from "@/lib/theme-color";
+import { THEME_COLORS } from "@/lib/theme-color";
 import "./globals.css";
 
 // Next sets width=device-width and initial-scale=1 itself. No maximum-scale: zooming stays possible.
@@ -14,7 +14,7 @@ import "./globals.css";
 // (`*-safe-*` utilities of packages/ui/src/styles.css).
 export const viewport: Viewport = {
     viewportFit: "cover",
-    themeColor: THEME_COLOR,
+    themeColor: THEME_COLORS,
 };
 
 export async function generateMetadata(): Promise<Metadata> {

@@ -52,7 +52,7 @@ export function CitationViewer({ citation, asOf }: { citation: CitationRef; asOf
 
     return (
         <div className="grid gap-4">
-            <h3 className="wrap-anywhere font-serif text-2xl leading-tight font-medium text-ink">
+            <h3 className="wrap-anywhere text-2xl leading-tight font-medium text-ink">
                 {citation.label}
             </h3>
             <div className="flex flex-wrap gap-2">
@@ -88,7 +88,7 @@ export function CitationViewer({ citation, asOf }: { citation: CitationRef; asOf
                 </p>
             ) : (
                 <>
-                    <p className="wrap-anywhere whitespace-pre-line border-t border-line pt-4 font-serif text-lg leading-relaxed text-ink">
+                    <p className="wrap-anywhere whitespace-pre-line border-t border-line pt-4 text-lg leading-relaxed text-ink">
                         {source.highlight ? (
                             <>
                                 {source.text.slice(0, source.highlight.start)}
@@ -113,7 +113,7 @@ export function CitationViewer({ citation, asOf }: { citation: CitationRef; asOf
                 </>
             )}
             {citation.used_for ? (
-                <p className="rounded-md bg-primary-soft px-3 py-2 text-sm text-high">
+                <p className="rounded-md bg-sunken px-3 py-2 text-sm text-ink-2">
                     {t("usedFor", { text: citation.used_for })}
                 </p>
             ) : null}
