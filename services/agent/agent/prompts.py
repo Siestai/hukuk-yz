@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agent.case_calc import CaseCalc
 from agent.case_calc import prompt_block as calc_prompt_block
+from agent.facts import Assumption
 from agent.gate import cite_list
 from agent.sources import REPEALED_LABEL, ReadSource, type_label
 from agent.topics import GENERAL, Topic, dates_in
@@ -81,14 +82,17 @@ bildirim, belge), "tutar" (miktar, hesap esası), "sure" (süre, başlangıç, s
 (ceza, yaptırım), "dayanak" (hangi madde, hangi kaynak), "karsilastirma" (iki kuralın, \
 statünün veya hakkın farkı). Yalnız soruda sorulanı yaz; soru bunların hiçbirini sormamakta ise \
 listeyi boş bırak.
-- scope: "genel" ya da "somut". Soru kuralın kendisini sormakta ise "genel": hak kazanma \
-koşulları, tutarın hesap kuralı, süre, yaptırım, usul, dayanak veya kuralların karşılaştırması. \
-Soruda geçen tarih, sigortalılık hali veya statü, işveren türü, giriş yılı, varsayım kipiyle \
-kurulan anlatım ve sıfat-fiilli genel özne (belirli bir tarihte işe başlayan kişi, belgeyi \
-vermeyen işveren gibi) kuralın kapsamını belirtir; soruyu somut yapmaz. Soru, kendi verdiği bir \
-olayın sonucunu sormakta ise "somut": kullanıcının kendi durumunu birinci tekil veya iyelikli \
-anlatması; belirli bir özneyle bitmiş fiil olarak anlatılan, yaşanmış ya da yaşanmakta olan \
-olay; sonucun kişiye bağlı bir tarih, süre veya tutarla sorulması. Emin değilsen "somut" yaz.
+- scope: "genel" ya da "somut". Ayrım sorunun NE İSTEDİĞİNE göredir; cümlenin öznesine ya da \
+kipine göre değil. "genel" (kural sorusu): soru kuralın kendisini ister ve uygulanacak bir olgu \
+vermez: hak kazanma koşulları, tutarın hesap kuralı, süre, yaptırımın ne olduğu, usul, dayanak \
+veya kuralların karşılaştırması. Soruda geçen tarih, sigortalılık hali veya statü, işveren türü, \
+giriş yılı ya da varsayım kipi yalnız hangi rejimin kuralının sorulduğunu seçer ("3.4.2006'da işe \
+başlayan kişi hangi şartlarda hak kazanır"); soruyu somut yapmaz. "somut" (uygulama sorusu): soru \
+bir özneye ait olgu verir (bir sayı, süre, tarih, olmuş ya da varsayılan bir olay) ve o olgular \
+için sonucu ister: hak kazanır mı, açabilir mi, ceza ne olur, ne kadar, uygulanır mı, ne \
+yapmalıyım. Özne "ben" de olsa, "bir işçi" ya da üçüncü kişi de olsa fark etmez: olgu veren ve \
+sonucunu soran soru somuttur ("5 ay kıdemli bir işçi dava açabilir mi" somuttur; "bir işçi dava \
+açabilir mi" olgu vermediği için geneldir). Emin değilsen "somut" yaz.
 - relation: yalnız istemde önceki soru veya önceki mesajlardan bilinenler verilmişse yazılır; \
 yoksa boş kalır. "devam": mesaj önceki soruyu sürdürmekte, düzeltmekte, ona olgu veya tarih \
 eklemekte ya da onu yeniden sordurmakta ise. "yeni": mesaj kendi hukuki sorusunu sormakta ise; \
@@ -109,18 +113,25 @@ hiçbir seçeneğe açıkça uymamakta ise olguyu ekleme; seçenek tahmin etme.
 söylemekte ise option alanına yaz, tarihi soruda yazıldığı gibi value alanına yaz, tahmin etme.
 - Bir olgunun uygulanmadığını kullanıcı açıkça söylediyse status "assumed_never"; söylemediyse \
 bunu asla varsayma.
-- needed_facts: seçtiğin konunun olgu anahtarlarından yalnız şunlar: bu sorunun cevabını \
-değiştirecek olan ve ne mesajda ne de (relation "devam" ise) önceki mesajlarda verilmiş olan \
-olgular. Bir olgu ancak cevap o olgu olmadan verilemez VE cevapta "... ise ..." diye dal olarak da \
-yazılamaz ise gereklidir; dal olarak yazılabilen olgu listeye girmez. Sorunun sormadığı bir yönün \
-ya da başka bir sorunun olgusunu yazma. Henüz gerçekleşmemiş bir olayın tarihi hiçbir zaman \
-gerekli değildir: soru bir olayın ne zaman veya hangi koşulla gerçekleşebileceğini sormakta ise o \
-olayın tarihi sorulanın kendisidir, listeye yazma. Ama süre geçmişte gerçekleşmiş bir olaydan \
-(fesih, kaza, devamsızlık, bildirim gibi) başlarsa o geçmiş olayın tarihi gerekli olabilir; onu bu \
-nedenle listeden çıkarma. Uygulanacak tarih soruda yoksa bugündür; yalnız bu nedenle tarih olgusu \
-yazma. scope "genel" ise liste boş kalır: kural sorusunda olgu sorulmaz, kişiye göre değişen \
-haller cevapta dal olarak yazılır. Konu "genel" ise (şablonsuz yol) liste boş kalır: tarih ve \
-statü kuralın kapsamıdır, cevapta dal veya varsayım olarak yazılır.
+- Eksik olgular (needed_facts, branch_facts, assumed_facts): seçtiğin konunun olgu anahtarlarından \
+ne mesajda ne de (relation "devam" ise) önceki mesajlarda verilmiş olanlar. Verilen olguyu \
+yeniden sorma, cevapta verilen her olgu kullanılır. Her eksik olgu için sırayla dört süzgeci \
+uygula, ilk uyan geçerlidir: (1) Sorulan sonuca etkisi yok (sorulan yönün dışında kalır, ya da \
+verilen olgu sonucu zaten belirler): hiçbir listeye yazma. (2) Olağan varsayımla kapanır \
+(istisna ya da seyrek hal; öteki şartların sağlandığı; konunun "olagan_degerler" listesindeki \
+değer): assumed_facts içine key ve value (olağan durumu söyleyen kısa bir Türkçe cümle) ile yaz. \
+(3) En çok iki kısa dalla ("... ise ..., değilse ...") yazılabilir ve her dalın sonucu net: \
+branch_facts içine yaz, en çok iki olgu. (4) Yalnız bunlardan geçemeyen, sorulan rakamın, \
+tarihin ya da evet/hayırın girdisi olan ve dallanamayan olgu: needed_facts içine yaz; yalnız \
+bunlar kullanıcıya sorulur. Bir olgu yalnız tek listede olur. Henüz gerçekleşmemiş bir olayın \
+tarihi hiçbir zaman gerekli değildir: soru bir olayın ne zaman veya hangi koşulla \
+gerçekleşebileceğini sormakta ise o olayın tarihi sorulanın kendisidir, listeye yazma. Ama süre \
+geçmişte gerçekleşmiş bir olaydan (fesih, kaza, devamsızlık, bildirim gibi) başlarsa o geçmiş \
+olayın tarihi gerekli olabilir. Uygulanacak tarih soruda yoksa bugündür; yalnız bu nedenle \
+tarih olgusu yazma. scope "genel" ise üç liste de boş kalır: kural sorusunda olgu sorulmaz, \
+kişiye göre değişen haller cevapta en çok iki kısa dal olarak yazılır. Konu "genel" ise (şablonsuz \
+yol) üç liste de boş kalır: tarih ve statü kuralın kapsamıdır, cevapta dal veya varsayım olarak \
+yazılır. Soru sayısına sınır yoktur: dört süzgeçten geçemeyen her olgu needed_facts içindedir.
 - event_date: yalnız olayın kendisinin tarihi (fesih, bildirim, ölüm, kaza, tespit, ceza, \
 Kuruma başvuru) soruda açıkça yazılı ise (YYYY-MM-DD); bugünün tarihini yazma. İşe giriş, işe \
 başlama, ilk sigortalılık, tescil veya statü değişikliği (örneğin 4/c'ye geçiş) tarihi olay \
@@ -276,6 +287,9 @@ dalda belirsizlik yazmak başlıktaki kesin kabul veya reddi düzeltmez.
 - Eşik ve birim alıntıda nasılsa öyle kalmalı; kapsayıcı sınırı dışlayıcı yapma. Koşullu dalda \
 eşik sonucu söylersen hem eşiğin hem varsa birleştirme kuralının alıntısını göster.
 - status "definite" ise missing_info boş olur.
+- Verilen olgunun hepsini uygula, hiçbirini yeniden sorma. Taslak isteminde "Varsayımlar" listesi \
+verilmişse o olguları bilinen say: bunlar için dal yazma ve "bilinmiyor" deme; sonuç bu \
+varsayımlara dayanırsa bunu cevapta söyle.
 - missing_info yalnız bilinmeyen olgu için yazılır: soruda veya olgularda verilen ya da sorudan \
 varsaydığın (noktalarda varsayım olarak yazdığın) olgunun başka bir değeri için dal yazma; \
 bilinen olgunun fact_key değeriyle yazılan dal silinir.
@@ -417,6 +431,16 @@ def facts_block(facts: CaseFacts) -> str:
     )
 
 
+def assumptions_block(assumptions: Sequence[Assumption]) -> str:
+    """The facts the question left unknown that an ordinary value closes (task 29b-1): the draft
+    takes them as given. How the answer shows them is task 29b-2."""
+    listed = _dump([{"key": a.key, "olgu": a.label, "varsayim": a.value} for a in assumptions])
+    return (
+        "Varsayımlar (olağan durum; kullanıcıya sorulmadı, bilinen say, bunlar için dal "
+        f"yazma):\n{listed}"
+    )
+
+
 def intake_prompt(
     question: str,
     topics: dict[str, Topic],
@@ -438,6 +462,8 @@ def intake_prompt(
         }
         if options := {f.key: {o.value: o.label for o in f.choices} for f in t.facts if f.choices}:
             entry["secenekler"] = options
+        if defaults := {f.key: f.default for f in t.facts if f.default}:
+            entry["olagan_degerler"] = defaults
         listing.append(entry)
     parts = [f"Konular:\n{_dump(listing)}", f"Soru:\n{question}"]
     if today is not None:
@@ -542,6 +568,7 @@ def draft_prompt(
     cite_groups: Mapping[str, str] | None = None,
     calculation: CaseCalc | None = None,
     applied_on: date | None = None,
+    assumptions: Sequence[Assumption] = (),
 ) -> str:
     """The draft prompt. Task 26d: the answer skeleton of `asked_aspects`, the status order when
     the insurance history calls for it (`status_order`), the sources it must cite. Task 154c: the
@@ -568,6 +595,8 @@ def draft_prompt(
         f"Tuzaklar ve ayrımlar:\n{traps_block(topic)}",
         f"Kaynaklar:\n{sources_block(read)}",
     ]
+    if assumptions and not rule:
+        parts.append(assumptions_block(assumptions))
     if applied_on is not None:
         parts.append(applied_date_block(applied_on))
     if rule:

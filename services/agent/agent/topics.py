@@ -188,6 +188,10 @@ class TopicFact(TopicModel):
     # The fact is critical only in a branch: when every fact named here is in one of the listed
     # states, an option value or UNKNOWN. Pure code decides it; the model asks nothing else.
     asked_when: dict[str, list[str]] = {}
+    # The ordinary value of the fact (filter S2, task 29b-1), one Turkish sentence: while the fact
+    # is unknown in its branch it is assumed, never asked, and the answer writes the assumption.
+    # A partner decision, not a guess: each default names who decided it in the template.
+    default: Annotated[str, Field(min_length=3)] | None = None
     # A date fact that by nature is often still ahead (an askerlik sevk date): a date after today
     # is a known date, not an unknown one. Off, the question carries today as its upper bound.
     allow_future: bool = False
@@ -200,6 +204,8 @@ class TopicFact(TopicModel):
             raise ValueError(
                 f"{self.key}: the options of an asked fact are the options of its question"
             )
+        if self.default and not self.critical:
+            raise ValueError(f"{self.key}: a default is for a critical fact, the one it replaces")
         if self.asked_when and not self.critical:
             raise ValueError(f"{self.key}: asked_when is for a critical fact only")
         if self.allow_future and (self.question is None or self.question.kind != "date"):

@@ -12,6 +12,7 @@ from agent.facts import (
     clarification_for,
     critical_unknown,
     event_date_of,
+    fact_roles,
     guard_fill,
     holds,
     holds_known,
@@ -21,7 +22,7 @@ from agent.facts import (
 )
 from agent.llm_schemas import GuardFact, IntakeFact, IntakeOutput
 from agent.topics import Topic, get_topic
-from hukuk_models.chat import CaseFacts, ClarificationAnswer, Fact
+from hukuk_models.chat import CaseFacts, Clarification, ClarificationAnswer, Fact
 
 TOPIC = get_topic("ise_iade")
 
@@ -141,6 +142,87 @@ def test_an_empty_analysis_asks_nothing_and_no_analysis_asks_as_before() -> None
     # unknown fact, as before.
     assert critical_unknown(TOPIC, facts, None) == critical_unknown(TOPIC, facts)
     assert IntakeOutput(topic="ise_iade", title="t", facts=[]).needed_facts is None
+
+
+def test_the_roles_of_the_unknown_facts_follow_the_filters_and_the_template_defaults() -> None:
+    """Task 29b-1: ask (S4), branch (S3, at most two), assume (S2). A fact with a template default
+    is assumed whatever the model listed; a fact keeps its first role; a given fact has none."""
+    facts = build(TOPIC, intake(KIDEM), None)
+    out = IntakeOutput(
+        topic="ise_iade",
+        title="t",
+        facts=[],
+        needed_facts=["isci_sayisi", "onceki_donem", "no_such_fact"],
+        branch_facts=["isci_sayisi", "sozlesme_turu", "yer_alti", "kidem"],
+        assumed_facts=[
+            {"key": "kisaltma", "value": "Sözleşmeyle kısaltma yoktur."},
+            {"key": "yer_alti", "value": "Yer altı işi değildir."},
+            {"key": "bildirim_tarihi"},
+        ],
+    )
+
+    roles = fact_roles(TOPIC, facts, out)
+
+    assert roles.ask == ["isci_sayisi"]
+    # The schema cut the branch list to its first two (`isci_sayisi`, `sozlesme_turu`); the first
+    # is asked, so only the second is a branch. `yer_alti` is left to the model's assumption.
+    assert roles.branch == ["sozlesme_turu"]
+    assert [(a.key, a.value) for a in roles.assume] == [
+        ("onceki_donem", TOPIC.fact("onceki_donem").default),  # type: ignore[union-attr]
+        ("kisaltma", "Sözleşmeyle kısaltma yoktur."),
+        ("yer_alti", "Yer altı işi değildir."),
+    ]
+
+
+def test_no_analysis_gives_no_ask_role_and_a_default_is_assumed_only_in_its_branch() -> None:
+    topic = get_topic("idari_para_cezasi")
+    first = build(topic, IntakeOutput(topic=topic.id, title="t", facts=[]), None)
+    legacy = fact_roles(topic, first, IntakeOutput(topic=topic.id, title="t", facts=[]))
+
+    assert legacy.ask is None and legacy.branch == [] and legacy.assume == []
+
+    invalid = build(
+        topic,
+        IntakeOutput(
+            topic=topic.id,
+            title="t",
+            facts=[IntakeFact(key="fiil", option="bordro_gecersiz", value="x", status="known")],
+        ),
+        None,
+    )
+    out = IntakeOutput(topic=topic.id, title="t", facts=[], needed_facts=["tutanakla_teslim"])
+    roles = fact_roles(topic, invalid, out)
+
+    assert roles.ask == []
+    assert [a.key for a in roles.assume] == ["tutanakla_teslim"]
+
+
+def test_a_follow_up_with_the_ask_role_asks_only_those_and_never_a_default() -> None:
+    from agent.facts import follow_up
+
+    topic = get_topic("idari_para_cezasi")
+    facts = build(topic, IntakeOutput(topic=topic.id, title="t", facts=[]), None)
+    first = clarification_for(topic, facts, {}, needed=["fiil"])
+    assert first is not None
+    answered = apply_answers(
+        topic,
+        first,
+        [ClarificationAnswer(question_id="q1", value="bordro_gecersiz")],
+        facts,
+        today=TODAY,
+    )
+
+    def keys(c: Clarification | None) -> list[str]:
+        return [q.fact_key for q in c.questions] if c else []
+
+    everything = follow_up(topic, first, answered, {}, previous=facts)
+    asked = follow_up(
+        topic, first, answered, {}, previous=facts, needed=["tutanakla_teslim", "odeme_sekli"]
+    )
+
+    assert {"tutanakla_teslim", "odeme_sekli", "defter_turu"} <= set(keys(everything))
+    assert keys(asked) == ["odeme_sekli"]
+    assert follow_up(topic, first, answered, {}, previous=facts, needed=[]) is None
 
 
 def test_a_follow_up_asks_the_facts_its_branch_opens_whatever_the_analysis_named() -> None:

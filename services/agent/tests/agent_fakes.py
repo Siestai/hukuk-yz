@@ -39,7 +39,6 @@ ANSWERS = {
     "q3": "2026-10-03",
     "q4": "hayir",
     "q5": "hayir",
-    "q6": "hayir",
 }
 
 M18_1 = (
@@ -259,10 +258,28 @@ INTAKE_SB001 = {
     "title": "İşe iade, 5 ay kıdem",
     "event_date": None,
     "facts": [{"key": "kidem", "value": "5 ay", "status": "known"}],
+    # The role `ask` of the facts the question leaves open; `onceki_donem` is the template's
+    # default, so it is assumed whatever the intake lists (task 29b-1).
+    "needed_facts": [
+        "isci_sayisi",
+        "sozlesme_turu",
+        "bildirim_tarihi",
+        "onceki_donem",
+        "yer_alti",
+        "kisaltma",
+    ],
 }
 INTAKE_SB016 = {
     "topic": "idari_para_cezasi",
     "title": "İdari para cezası, indirim",
+    "needed_facts": [
+        "fiil",
+        "ceza_turu",
+        "kendiliginden",
+        "tutanakla_teslim",
+        "odeme_sekli",
+        "defter_turu",
+    ],
     "facts": [
         {"key": "belge_30_gun", "value": "30 gün içinde verildi", "status": "known"},
         {"key": "odeme_15_gun", "value": "15 gün içinde ödenmedi", "status": "known"},

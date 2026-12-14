@@ -218,11 +218,17 @@ def test_the_intake_is_told_the_question_analysis_and_the_field() -> None:
     assert "asks_rule" not in INTAKE_INSTRUCTIONS
     assert "- question_type:" not in INTAKE_INSTRUCTIONS
     assert '- scope: "genel" ya da "somut"' in INTAKE_INSTRUCTIONS
-    assert "kuralın kapsamını belirtir; soruyu somut yapmaz" in INTAKE_INSTRUCTIONS
+    assert "Ayrım sorunun NE İSTEDİĞİNE göredir" in INTAKE_INSTRUCTIONS
+    assert 'Özne "ben" de olsa, "bir işçi" ya da üçüncü kişi de olsa fark etmez' in " ".join(
+        INTAKE_INSTRUCTIONS.split()
+    )
+    assert "yalnız hangi rejimin kuralının sorulduğunu seçer" in " ".join(
+        INTAKE_INSTRUCTIONS.split()
+    )
     assert 'Emin değilsen "somut" yaz.' in INTAKE_INSTRUCTIONS
     assert "- relation: yalnız istemde önceki soru" in INTAKE_INSTRUCTIONS
-    assert "- needed_facts: seçtiğin konunun olgu anahtarlarından" in INTAKE_INSTRUCTIONS
-    assert "liste boş kalır: kural sorusunda olgu sorulmaz" in INTAKE_INSTRUCTIONS
+    assert "- Eksik olgular (needed_facts, branch_facts, assumed_facts)" in INTAKE_INSTRUCTIONS
+    assert "kural sorusunda olgu sorulmaz" in INTAKE_INSTRUCTIONS
     assert '"karsilastirma"' in INTAKE_INSTRUCTIONS
     assert "- domain: sorunun dayandığı hukuk alanı" in INTAKE_INSTRUCTIONS
 
@@ -466,16 +472,68 @@ def test_the_intake_is_told_to_name_only_the_provisions_it_is_sure_of() -> None:
 # the regimes by a date, branches only on unknown facts, a group id on every threshold row.
 
 
-def test_the_intake_needs_no_fact_that_a_branch_can_carry_nor_the_date_of_an_event_ahead() -> None:
-    flat = " ".join(INTAKE_INSTRUCTIONS.split("needed_facts:", 1)[1].split("\n- ", 1)[0].split())
-    assert "dal olarak da yazılamaz ise gereklidir" in flat
+def test_the_intake_sorts_a_missing_fact_by_four_filters_and_the_date_of_an_event_ahead() -> None:
+    """Task 29b-1: a fact the question leaves out is no input (S1), an ordinary value (S2), a
+    short branch (S3) or, only then, asked (S4); no limit on the number of questions."""
+    flat = " ".join(INTAKE_INSTRUCTIONS.split("- Eksik olgular", 1)[1].split("\n- ", 1)[0].split())
+    assert "(1) Sorulan sonuca etkisi yok" in flat and "hiçbir listeye yazma" in flat
+    assert "(2) Olağan varsayımla kapanır" in flat and "assumed_facts içine key ve value" in flat
+    assert "(3) En çok iki kısa dalla" in flat and "en çok iki olgu" in flat
+    assert "(4) Yalnız bunlardan geçemeyen" in flat and "yalnız bunlar kullanıcıya sorulur" in flat
+    assert "Soru sayısına sınır yoktur" in flat
     assert "Henüz gerçekleşmemiş bir olayın tarihi hiçbir zaman gerekli değildir" in flat
     # 154d review: a time limit that runs from a past event still needs that event's date.
-    assert "geçmiş olayın tarihi gerekli olabilir; onu bu nedenle listeden çıkarma" in flat
+    assert "geçmiş olayın tarihi gerekli olabilir" in flat
     # No eval question's wording as the example (154d review).
     assert "ayrılabilirim" not in flat
     assert "Uygulanacak tarih soruda yoksa bugündür" in flat
-    assert 'Konu "genel" ise (şablonsuz yol) liste boş kalır' in flat
+    assert 'Konu "genel" ise (şablonsuz yol) üç liste de boş kalır' in flat
+
+
+def test_the_intake_is_shown_the_default_values_of_a_template() -> None:
+    listing = json.loads(
+        intake_prompt("Soru", load_topics(), None)
+        .split("Konular:\n", 1)[1]
+        .split("\n\nSoru:", 1)[0]
+    )
+    ise_iade = next(t for t in listing if t["topic"] == "ise_iade")
+
+    assert list(ise_iade["olagan_degerler"]) == ["onceki_donem"]
+    assert "olagan_degerler" not in next(t for t in listing if t["topic"] == "yillik_izin")
+
+
+def test_the_draft_is_given_the_assumptions_as_known_facts_and_told_to_apply_the_given_ones() -> (
+    None
+):
+    from agent.facts import Assumption
+    from agent.prompts import draft_prompt
+
+    kept = Assumption("onceki_donem", "Önceki çalışma", "Önceki bir çalışma dönemi yoktur.")
+    prompt = draft_prompt(
+        get_topic("ise_iade"),
+        CaseFacts(title="t", facts=[]),
+        [],
+        [],
+        [],
+        [],
+        question="Soru",
+        assumptions=[kept],
+    )
+    rule = draft_prompt(
+        get_topic("ise_iade"),
+        CaseFacts(title="t", facts=[]),
+        [],
+        [],
+        [],
+        [],
+        question="Soru",
+        question_type="bilgi",
+        assumptions=[kept],
+    )
+
+    assert "Varsayımlar (olağan durum" in prompt and "Önceki bir çalışma dönemi yoktur." in prompt
+    assert "Varsayımlar" not in rule
+    assert "Verilen olgunun hepsini uygula" in DRAFT_INSTRUCTIONS
 
 
 def test_the_intake_names_the_provision_of_the_current_period_and_is_told_today() -> None:

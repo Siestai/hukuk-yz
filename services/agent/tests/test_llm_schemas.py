@@ -309,3 +309,35 @@ def test_the_intake_names_at_most_three_provisions_each_once_never_refused() -> 
     assert named.provisions == ["5510 m.102", "2020/8 m.8.2.1", "a"]
     assert intake().provisions == [] and intake(provisions=None).provisions == []
     assert IntakeOutput.model_json_schema()["properties"]["provisions"]["maxItems"] == 3
+
+
+def test_the_roles_of_the_missing_facts_are_cut_not_refused_and_old_records_still_read() -> None:
+    """Task 29b-1: at most two branch facts, one assumption per key; an intake recorded before
+    the roles has no list (no analysis) and reads as before."""
+    out = IntakeOutput.model_validate(
+        {
+            "topic": "ise_iade",
+            "title": "t",
+            "facts": [],
+            "needed_facts": ["a", "a", "b"],
+            "branch_facts": ["x", "y", "z", "x"],
+            "assumed_facts": [
+                {"key": "p", "value": "Birinci."},
+                {"key": "p", "value": "İkinci."},
+                {"value": "anahtarsız"},
+                "bozuk",
+                {"key": "q"},
+            ],
+        }
+    )
+
+    assert out.needed_facts == ["a", "b"]
+    assert out.branch_facts == ["x", "y"]
+    assert [(a.key, a.value) for a in out.assumed_facts] == [("p", "Birinci."), ("q", None)]
+
+    old = IntakeOutput.model_validate({"topic": "ise_iade", "title": "t", "facts": []})
+    assert (old.needed_facts, old.branch_facts, old.assumed_facts) == (None, [], [])
+    legacy = IntakeOutput.model_validate(
+        {"topic": "ise_iade", "title": "t", "facts": [], "question_type": "bilgi"}
+    )
+    assert legacy.question_type == "bilgi"

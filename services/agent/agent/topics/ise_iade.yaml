@@ -57,6 +57,8 @@ facts:
   - key: onceki_donem
     label: Önceki çalışma
     critical: true
+    # Partner decision, İbrahim, 11.12.2026 (docs/decisions.md).
+    default: Aynı işverende birleştirilecek önceki bir çalışma dönemi yoktur.
     question:
       text: İşçi aynı işverenin yanında önceki dönemlerde veya başka işyerlerinde de çalışmış mıydı?
       why: >-

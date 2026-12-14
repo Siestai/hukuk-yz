@@ -92,10 +92,10 @@ def _row_aspect(value: Any) -> Any:
     return value if value in get_args(RowAspect) else None
 
 
-# The question analysis of the intake (task 154a). `genel`: the question asks the rule (its
-# conditions, amount rule, period, sanction, procedure, a comparison of rules); a date, a status,
-# an entry year or a generic subject in it is the rule's scope. `somut`: it asks the outcome of a
-# case it gives.
+# The question analysis of the intake (task 154a, 29b-1). `genel` (a KURAL question): the question
+# asks the rule itself and gives no fact to apply; a date, a status or an entry year in it only
+# picks the regime. `somut` (an UYGULAMA question): it gives facts of a subject and asks the
+# outcome for them, whoever the subject is ("ben", "bir işçi").
 QuestionScope = Literal["genel", "somut"]
 # How a message stands to the thread's previous question: `devam` continues it (corrects it,
 # adds a fact to it, asks it again); `yeni` asks a legal question of its own.
@@ -107,6 +107,42 @@ def _needed_facts(value: Any) -> Any:
     if not isinstance(value, list):
         return value
     return list(dict.fromkeys(k for k in value if isinstance(k, str) and k))
+
+
+# The facts the intake gives a role other than `ask` (task 29b-1): at most two branch facts.
+MAX_BRANCH_FACTS = 2
+
+
+def _branch_facts(value: Any) -> Any:
+    """The branch fact keys, each once, the first `MAX_BRANCH_FACTS`; more are cut, not refused."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return value
+    keys = dict.fromkeys(k for k in value if isinstance(k, str) and k)
+    return list(keys)[:MAX_BRANCH_FACTS]
+
+
+class IntakeAssumption(LlmModel):
+    """A fact the answer assumes at its ordinary value (filter S2, task 29b-1)."""
+
+    key: str
+    # The ordinary value as one short Turkish sentence ("Yer altı işi değildir").
+    value: str | None = None
+
+
+def _assumed_facts(value: Any) -> Any:
+    """The assumed facts, one per key (the first); an item with no key drops."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return value
+    seen: dict[str, Any] = {}
+    for item in value:
+        key = item.get("key") if isinstance(item, dict) else getattr(item, "key", None)
+        if isinstance(key, str) and key and key not in seen:
+            seen[key] = item
+    return list(seen.values())
 
 
 class IntakeOutput(LlmModel):
@@ -126,11 +162,17 @@ class IntakeOutput(LlmModel):
     # The field of law; it counts only for the general template, which has none of its own.
     domain: LawDomain | None = None
     facts: list[IntakeFact]
-    # The keys of the chosen template's facts that would change the answer to this question and
-    # are given neither in the message nor (for `devam`) in the thread (task 154a). Only these
-    # may be asked; the template's critical facts bound the list. None: the model gave no
-    # analysis (an intake recorded before task 154a), and every critical unknown fact counts.
+    # The role `ask` of the missing facts (filter S4, task 29b-1): the keys of the chosen
+    # template's facts that are the input of the number, date or yes/no the question asks, that no
+    # branch can stand for and that are given neither in the message nor (for `devam`) in the
+    # thread. Only these are asked, of an `olay` question; the template's critical facts bound the
+    # list. None: the intake was recorded without this analysis (before task 154a); it asks
+    # nothing, and the facts that are unknown stay branches of the answer.
     needed_facts: Annotated[list[str] | None, BeforeValidator(_needed_facts)] = None
+    # The role `branch` (filter S3): at most two facts the answer writes as short branches.
+    branch_facts: Annotated[list[str], BeforeValidator(_branch_facts)] = []
+    # The role `assume` (filter S2): facts an ordinary value closes; the answer assumes them.
+    assumed_facts: Annotated[list[IntakeAssumption], BeforeValidator(_assumed_facts)] = []
     # The question rewritten in the language of the statutes and genelges, searched after the
     # question itself (task 26c); none when the question already speaks that language.
     search_queries: Annotated[

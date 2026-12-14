@@ -153,6 +153,8 @@ facts:
     label: Eksikliğin ait olduğu bildirim belgesi
     critical: true
     asked_when: {fiil: [yalniz_kazanc_eksik]}
+    # Partner decision, İbrahim, 11.12.2026 (docs/decisions.md).
+    default: Eksiklik muhtasar ve prim hizmet beyannamesiyle bildirilen döneme aittir; bu belgenin öncesindeki dönemde durum değişebilir.
     question:
       text: Eksiklik hangi belgeyle bildirilen bir döneme aittir?
       why: >-
@@ -190,6 +192,8 @@ facts:
     label: Kayıtların tutanakla teslim alınması
     critical: true
     asked_when: {fiil: [bordro_gecersiz]}
+    # Partner decision, İbrahim, 11.12.2026 (docs/decisions.md).
+    default: İşyeri kayıt ve belgeleri tutanakla teslim alınmıştır.
     question:
       text: Bordrolar denetim memurunca tutanakla teslim alındı mı?
       why: >-
