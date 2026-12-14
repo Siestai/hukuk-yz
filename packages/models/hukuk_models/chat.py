@@ -11,7 +11,7 @@ use `ErrorCode`, like the rest of the API.
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
@@ -398,6 +398,22 @@ class SourceGap(ChatModel):
         return self
 
 
+def read_stored_answer(data: Any) -> Any:
+    """Prepare a stored answer (a dict) for reading. An answer stored before the two-branch limit
+    may hold more branches: reading keeps the first `MAX_MISSING_INFO` and moves the rest, by their
+    `condition`, to `further_unknowns`, so nothing is hidden. `Answer` itself stays strict: new
+    drafts are checked by the gate on the draft schema and never pass through here."""
+    if not isinstance(data, dict):
+        return data
+    branches = data.get("missing_info")
+    if not isinstance(branches, list) or len(branches) <= MAX_MISSING_INFO:
+        return data
+    moved = [b.get("condition") for b in branches[MAX_MISSING_INFO:] if isinstance(b, dict)]
+    unknowns = list(data.get("further_unknowns") or [])
+    unknowns += [m for m in moved if isinstance(m, str) and m not in unknowns]
+    return {**data, "missing_info": branches[:MAX_MISSING_INFO], "further_unknowns": unknowns}
+
+
 class Answer(ChatModel):
     status: AnswerStatus
     # The type of the question answered; `bilgi` is answered `general` (or with the source gap).
@@ -606,6 +622,13 @@ class Turn(ChatModel):
     answer: Answer | None = None
     error: ErrorEvent | None = None
     trace_id: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_stored_answer(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "answer" in data:
+            return {**data, "answer": read_stored_answer(data["answer"])}
+        return data
 
     @model_validator(mode="after")
     def _role_fields(self) -> Self:

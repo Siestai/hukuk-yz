@@ -492,3 +492,50 @@ def test_a_general_answer_needs_no_holding_map_row_but_a_case_answer_does() -> N
     case["holding_map"]["rows"] = []
     with pytest.raises(ValidationError, match="holding map row"):
         Answer.model_validate(case)
+
+
+def _four_branch_turn() -> dict[str, Any]:
+    """An assistant turn as stored before the two-branch limit: four branches, none of the later
+    fields (`further_unknowns`, `assumptions`, `depends_on_facts`)."""
+    raw = _fixture_answer()
+    first, second = raw["missing_info"]
+    extra = [
+        {**first, "fact_key": "a3", "condition": "Üçüncü durum varsa", "citations": []},
+        {**second, "fact_key": "a4", "condition": "Dördüncü durum varsa", "citations": []},
+    ]
+    raw["missing_info"] = [first, second, *extra]
+    for key in ("further_unknowns", "assumptions", "differences"):
+        raw.pop(key, None)
+    for row in raw["holding_map"]["rows"]:
+        row.pop("depends_on_facts", None)
+    return {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "role": "assistant",
+        "created_at": "2026-12-01T00:00:00Z",
+        "answer": raw,
+    }
+
+
+def test_a_stored_answer_with_four_branches_reads_with_two_and_the_rest_as_unknowns() -> None:
+    answer = Turn.model_validate(_four_branch_turn()).answer
+    assert answer is not None
+    assert [m.fact_key for m in answer.missing_info] == ["yer_alti", "onceki_donem"]
+    assert answer.further_unknowns == ["Üçüncü durum varsa", "Dördüncü durum varsa"]
+
+
+def test_reading_keeps_existing_unknowns_without_repeating_them() -> None:
+    turn = _four_branch_turn()
+    turn["answer"]["further_unknowns"] = ["Dördüncü durum varsa", "Eski olgu"]
+    answer = Turn.model_validate(turn).answer
+    assert answer is not None
+    assert answer.further_unknowns == ["Dördüncü durum varsa", "Eski olgu", "Üçüncü durum varsa"]
+
+
+def test_the_limit_stays_strict_in_the_schema() -> None:
+    assert Answer.model_json_schema()["properties"]["missing_info"]["maxItems"] == 2
+
+
+def test_a_new_answer_with_three_branches_is_still_rejected() -> None:
+    raw = _four_branch_turn()["answer"]
+    with pytest.raises(ValidationError, match="at most 2"):
+        Answer.model_validate(raw)
