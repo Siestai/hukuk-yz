@@ -54,8 +54,8 @@ describe("AnswerView, a case (olay)", () => {
         expect(screen.queryByText("Şu durumda değişir")).not.toBeInTheDocument();
     });
 
-    it("lists at most two branches under 'Şu durumda değişir', each with its sources", () => {
-        expect(conditionalAnswer.missing_info.length).toBeGreaterThan(2);
+    it("lists the two branches the API gives under 'Şu durumda değişir', each with its sources", () => {
+        expect(conditionalAnswer.missing_info).toHaveLength(2);
         show(conditionalAnswer, "short", { facts });
         const section = screen
             .getByRole("heading", { name: "Şu durumda değişir" })
@@ -118,17 +118,31 @@ describe("AnswerView, the rule (bilgi)", () => {
         expect(screen.queryByText("Önemli farklar")).not.toBeInTheDocument();
     });
 
-    it("lists at most two of what varies with the case", () => {
-        const many = {
-            ...generalAnswer,
-            missing_info: [...conditionalAnswer.missing_info, ...conditionalAnswer.missing_info],
-        } as Answer;
-        expect(many.missing_info.length).toBeGreaterThan(2);
-        show(many, "detailed");
+    it("lists the branches as the API gives them (it bounds them to two), and names the rest in one line", () => {
+        const branches = conditionalAnswer.missing_info.slice(0, 2);
+        expect(branches).toHaveLength(2);
+        show(
+            {
+                ...generalAnswer,
+                missing_info: branches,
+                further_unknowns: ["Yer altı işi", "Kısaltma"],
+            } as Answer,
+            "detailed",
+        );
         const section = screen
             .getByRole("heading", { name: "Duruma göre değişenler" })
             .closest("section")!;
-        expect(within(section).getAllByText(/: /)).toHaveLength(2);
+        expect(within(section).getAllByText(/: /)).toHaveLength(3);
+        expect(
+            within(section).getByText(
+                "Netleşmesi gereken diğer bilgiler: Yer altı işi ve Kısaltma",
+            ),
+        ).toBeVisible();
+    });
+
+    it("writes no 'other information' line when none is left over", () => {
+        show({ ...generalAnswer, further_unknowns: [] } as Answer, "detailed");
+        expect(screen.queryByText(/Netleşmesi gereken diğer bilgiler/)).not.toBeInTheDocument();
     });
 
     it("shows the headline, the numbered points and their sources, and nothing of a case", () => {
@@ -188,7 +202,9 @@ describe("AnswerView assumptions (task 29b-2)", () => {
                     onOpenCitation={vi.fn()}
                 />,
             );
-            const list = screen.getByRole("list", { name: "Varsayımlar" });
+            const section = screen.getByRole("region", { name: "Varsayımlar" });
+            expect(within(section).getByRole("heading", { name: "Varsayımlar" })).toBeVisible();
+            const list = within(section).getByRole("list");
             expect(
                 within(list)
                     .getAllByRole("listitem")
@@ -204,7 +220,7 @@ describe("AnswerView assumptions (task 29b-2)", () => {
     it("shows no assumption line when there is none, and reads an answer stored before it", () => {
         expect("assumptions" in conditionalAnswer).toBe(false);
         show(certain);
-        expect(screen.queryByRole("list", { name: "Varsayımlar" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "Varsayımlar" })).not.toBeInTheDocument();
         expect(screen.queryByText(/^Varsayım:/)).not.toBeInTheDocument();
     });
 });

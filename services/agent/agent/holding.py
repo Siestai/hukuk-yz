@@ -283,6 +283,7 @@ def verify_rows(
                 fact_value=fact_value,
                 result=result,
                 aspect=row.aspect,
+                depends_on_facts=list(row.depends_on_facts),
             )
         )
     return Verified(rows, dict(dropped), subs_dropped, dropped_rows)
@@ -305,14 +306,10 @@ def assumed_unknown_rows(
             continue
         quote = _row_key(row)[1]
         for draft in drafts:
-            # The row the draft wrote: the same quote, else one that contains the other.
-            near = [
-                (d, " ".join(d.condition_quote.casefold().split()))
-                for d in draft.rows
-                if d.condition_quote.strip()
-            ]
-            match = next((d for d, t in near if t == quote), None) or next(
-                (d for d, t in near if t in quote or quote in t), None
+            # The row the draft wrote: the same quote (whitespace and case aside), nothing looser.
+            match = next(
+                (d for d in draft.rows if " ".join(d.condition_quote.casefold().split()) == quote),
+                None,
             )
             if match is not None:
                 deps = set(match.depends_on_facts)

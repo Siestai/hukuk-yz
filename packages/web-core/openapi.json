@@ -469,6 +469,14 @@
             "title": "Fact Chips",
             "type": "array"
           },
+          "further_unknowns": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Further Unknowns",
+            "type": "array"
+          },
           "headline": {
             "title": "Headline",
             "type": "string"
@@ -481,6 +489,7 @@
             "items": {
               "$ref": "#/components/schemas/MissingInfo"
             },
+            "maxItems": 2,
             "title": "Missing Info",
             "type": "array"
           },
@@ -3915,6 +3924,14 @@
           "condition_quote": {
             "title": "Condition Quote",
             "type": "string"
+          },
+          "depends_on_facts": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Depends On Facts",
+            "type": "array"
           },
           "fact_value": {
             "anyOf": [

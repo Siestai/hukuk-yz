@@ -248,6 +248,10 @@ class AnswerAssumption(ChatModel):
         return self
 
 
+# "Şu durumda değişir" shows at most this many branches (task 29b-2); the web reads the list as is.
+MAX_MISSING_INFO = 2
+
+
 class MissingInfo(ChatModel):
     """What a conditional answer depends on: if `condition`, then `result`. In a `general` answer:
     what varies with the case ("duruma göre değişenler")."""
@@ -271,6 +275,9 @@ class HoldingRow(ChatModel):
     result: HoldingResult
     # None on a row of an answer stored before task 26d, or one the model left unlabelled.
     aspect: RowAspect | None = None
+    # The fact keys the row's result depends on. Empty on a row stored before task 29b-2 fix: such
+    # a row is excused by no assumption (the safe side).
+    depends_on_facts: list[str] = []
 
 
 class HoldingMap(ChatModel):
@@ -402,7 +409,10 @@ class Answer(ChatModel):
     points: Annotated[list[AnswerPoint], Field(min_length=1)]
     # Short mode shows the first `short_point_count` points, detailed mode all of them.
     short_point_count: Annotated[int, Field(ge=1)] = 3
-    missing_info: list[MissingInfo] = []
+    missing_info: Annotated[list[MissingInfo], Field(max_length=MAX_MISSING_INFO)] = []
+    # Labels of the critical unknown facts that did not fit in the branches (shown as one line,
+    # "netleşmesi gereken diğer bilgiler"); none is hidden. An answer stored before it has none.
+    further_unknowns: list[str] = []
     # Task 29b-2. One line each; the facts the answer takes at their ordinary value. An answer
     # stored before it has none.
     assumptions: list[AnswerAssumption] = []
@@ -452,11 +462,13 @@ class Answer(ChatModel):
                 raise ValueError("a definite answer has no missing_info")
             if any(chip.status == "unknown" for chip in self.fact_chips):
                 raise ValueError("a definite answer cannot rest on an unknown fact")
-            if (
-                any(row.result == "unknown" for row in self.holding_map.rows)
-                and not self.assumptions
+            shown = {a.key for a in self.assumptions}
+            if any(
+                row.result == "unknown" and not shown & set(row.depends_on_facts)
+                for row in self.holding_map.rows
             ):
-                # Only an assumption (task 29b-2) closes a row that is unknown; it must show.
+                # Only an assumption (task 29b-2) of a fact the row depends on closes a row that
+                # is unknown; it must show. An unrelated assumption closes nothing.
                 raise ValueError(
                     "a definite answer has no unknown row in its holding map, "
                     "unless it states the assumption that closes it"

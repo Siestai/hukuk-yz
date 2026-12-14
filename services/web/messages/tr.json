@@ -70,6 +70,7 @@
       "assumptions": "Varsayımlar",
       "assumption": "Varsayım: {text}",
       "changes": "Şu durumda değişir",
+      "furtherUnknowns": "Netleşmesi gereken diğer bilgiler: {labels}",
       "reasoning": "Gerekçe",
       "conditionalWord": "Koşullu",
       "readCount": "{count, number} kaynak incelendi",

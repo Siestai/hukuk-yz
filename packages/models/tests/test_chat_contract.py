@@ -382,17 +382,61 @@ def test_an_answer_stored_before_task_29b2_reads_with_no_assumption_and_no_diffe
     assert turn.answer is not None and turn.answer.assumptions == []
 
 
-def test_a_definite_answer_states_the_assumption_that_closes_an_unknown_row() -> None:
+def _definite_with_an_unknown_row(depends_on: list[str] | None) -> dict[str, Any]:
     raw = _fixture_answer("SB-016.answer.json")
     assert raw["status"] == "definite"
     raw["holding_map"]["rows"][0]["result"] = "unknown"
+    if depends_on is not None:
+        raw["holding_map"]["rows"][0]["depends_on_facts"] = depends_on
+    return raw
+
+
+def _assumption(key: str) -> dict[str, str]:
+    return {"key": key, "label": "Yer altı işi", "text": "Yer altı işi değildir."}
+
+
+def test_a_definite_answer_states_the_assumption_that_closes_an_unknown_row() -> None:
+    raw = _definite_with_an_unknown_row(["yer_alti"])
     with pytest.raises(ValidationError, match="unless it states the assumption"):
         Answer.model_validate(raw)
-    raw["assumptions"] = [
-        {"key": "yer_alti", "label": "Yer altı işi", "text": "Yer altı işi değildir."}
-    ]
+    raw["assumptions"] = [_assumption("yer_alti")]
     answer = Answer.model_validate(raw)
     assert [a.text for a in answer.assumptions] == ["Yer altı işi değildir."]
+
+
+def test_an_assumption_the_unknown_row_does_not_depend_on_closes_nothing() -> None:
+    raw = _definite_with_an_unknown_row(["yer_alti"])
+    raw["assumptions"] = [_assumption("baska_olgu")]
+    with pytest.raises(ValidationError, match="unless it states the assumption"):
+        Answer.model_validate(raw)
+
+
+def test_a_row_stored_without_its_dependencies_is_closed_by_no_assumption() -> None:
+    # A row of an answer stored before `depends_on_facts` has none: the safe side, no assumption
+    # excuses its unknown result.
+    raw = _definite_with_an_unknown_row(None)
+    assert "depends_on_facts" not in raw["holding_map"]["rows"][0]
+    raw["assumptions"] = [_assumption("yer_alti")]
+    with pytest.raises(ValidationError, match="unless it states the assumption"):
+        Answer.model_validate(raw)
+    # Read back as a known row, the old record is unchanged.
+    old = _fixture_answer("SB-016.answer.json")
+    assert Answer.model_validate(old).holding_map.rows[0].depends_on_facts == []
+
+
+def test_a_branch_list_has_at_most_two_branches() -> None:
+    raw = _fixture_answer("SB-001.answer.json")
+    assert len(raw["missing_info"]) == 2
+    Answer.model_validate(raw)
+    raw["missing_info"].append(raw["missing_info"][0])
+    with pytest.raises(ValidationError, match="at most 2"):
+        Answer.model_validate(raw)
+
+
+def test_further_unknowns_are_empty_on_an_answer_stored_before_them() -> None:
+    raw = _fixture_answer("SB-001.answer.json")
+    assert "further_unknowns" not in raw
+    assert Answer.model_validate(raw).further_unknowns == []
 
 
 @pytest.mark.parametrize(

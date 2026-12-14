@@ -60,6 +60,7 @@ from agent.sources import (
 from agent.topics import Topic, alias_form, dates_in
 from hukuk_models.chat import (
     ASSUMPTION_MAX_CHARS,
+    MAX_MISSING_INFO,
     Answer,
     AnswerAssumption,
     AnswerPoint,
@@ -156,7 +157,7 @@ class GateResult:
 # The issues a draft is corrected for once and that never cost the answer.
 SOFT_ISSUES = frozenset({"uncited_required", "statute_cross_reference", "too_many_branches"})
 # The branches ("şu durumda değişir") an answer may have (task 29b-2).
-MAX_BRANCHES = 2
+MAX_BRANCHES = MAX_MISSING_INFO
 
 # The statute's own cross-reference wording copied into the answer (task 154b; review round 1):
 # "17. maddenin II numaralı bendi", "(a) bendi dışında", "(a) bendi uyarınca". The answer names
@@ -269,7 +270,7 @@ def draft_texts(draft: DraftOutput) -> list[str]:
     texts = [draft.headline, draft.reasoning_summary]
     texts += [p.text for p in draft.points]
     texts += [t for m in draft.missing_info for t in (m.condition, m.result)]
-    texts += [d.text for d in draft.differences] + [a.text for a in draft.assumptions]
+    texts += [d.text for d in draft.differences]
     texts += [
         c.used_for
         for picks in [
@@ -481,26 +482,20 @@ def _law_text(applied_on: date) -> str:
     return f"{applied_on.strftime('%d.%m.%Y')} tarihinde yürürlükte olan metin"
 
 
-def _assumption(listed: Assumption, text: str | None) -> AnswerAssumption:
-    """The assumption as the answer shows it: the draft's one line, else the listed sentence."""
-    line = " ".join((text or "").split())
-    if not line or len(line) > ASSUMPTION_MAX_CHARS:
-        line = " ".join(listed.value.split())[:ASSUMPTION_MAX_CHARS]
+def _assumption(listed: Assumption) -> AnswerAssumption:
+    """The assumption as the answer shows it: always the listed sentence. The draft's own wording
+    is never shown, so it cannot carry a legal claim the list does not make."""
+    line = " ".join(listed.value.split())[:ASSUMPTION_MAX_CHARS]
     return AnswerAssumption(key=listed.key, label=listed.label, text=line)
 
 
 def _shown_assumptions(
-    draft: DraftOutput, listed: Mapping[str, Assumption], final: bool
+    draft: DraftOutput, listed: Mapping[str, Assumption]
 ) -> list[AnswerAssumption]:
     """The listed assumptions the draft names, each once, in its order; a key the list has not is
-    dropped (the draft invents no assumption). In the last draft a line in the "-iyor" form gives
-    way to the listed sentence."""
-    shown: dict[str, AnswerAssumption] = {}
-    for item in draft.assumptions:
-        if item.key in listed and item.key not in shown:
-            text = None if final and _informal([item.text]) else item.text
-            shown[item.key] = _assumption(listed[item.key], text)
-    return list(shown.values())
+    dropped (the draft invents no assumption)."""
+    keys = dict.fromkeys(item.key for item in draft.assumptions if item.key in listed)
+    return [_assumption(listed[k]) for k in keys]
 
 
 def check_draft(
@@ -709,26 +704,34 @@ def check_draft(
             )
         )
 
-    # At most two branches (task 29b-2): the draft is corrected once; then the first two stay,
-    # those that cover a critical fact still to be answered first (they cannot be cut).
-    required = set() if general else set(critical_unknown(topic, facts, needed))
-    limit = max(MAX_BRANCHES, len(required))
-    if len(missing_info) > limit:
+    # At most two branches (task 29b-2), always: the draft is corrected once; then the first two
+    # stay, those on a critical fact still to be answered first. A critical unknown fact beyond
+    # the first two is no branch; it shows as one line ("netleşmesi gereken diğer bilgiler").
+    critical = [] if general else critical_unknown(topic, facts, needed)
+    required = set(critical[:MAX_BRANCHES])
+    if len(missing_info) > MAX_BRANCHES:
         if final:
-            drops.branches += len(missing_info) - limit
+            drops.branches += len(missing_info) - MAX_BRANCHES
         else:
             reject(
                 "too_many_branches",
                 f"missing_info en çok {MAX_BRANCHES} dal olabilir ve yalnız sorulan yönün sonucunu "
                 f"değiştirenleri söylemelidir; {len(missing_info)} dal yazılmıştır. En önemli "
                 f"{MAX_BRANCHES} dalı bırak.",
-                len(missing_info) - limit,
+                len(missing_info) - MAX_BRANCHES,
             )
         ranked = sorted(
             range(len(missing_info)), key=lambda i: (missing_info[i].fact_key not in required, i)
         )
-        keep = set(ranked[:limit])
+        keep = set(ranked[:MAX_BRANCHES])
         missing_info = [m for i, m in enumerate(missing_info) if i in keep]
+    labels = {tf.key: tf.label for tf in topic.facts}
+    branch_keys = {m.fact_key for m in missing_info}
+    further_unknowns = (
+        []
+        if draft.status != "conditional"
+        else [labels[k] for k in critical if k not in branch_keys and k not in listed]
+    )
 
     differences: list[AnswerPoint] = []
     if general:
@@ -742,7 +745,8 @@ def check_draft(
             else:
                 drops.points += 1
 
-    shown_assumptions = _shown_assumptions(draft, listed, final)
+    shown_assumptions = _shown_assumptions(draft, listed)
+    shown = {a.key for a in shown_assumptions}
 
     if general != (draft.status == "general"):
         reject(
@@ -767,16 +771,21 @@ def check_draft(
                 f"kritik olgu bilinmezken kesin cevap verilemez: {', '.join(missing)}",
                 len(missing),
             )
-        # A certainty that rests on an assumption shows it: with assumptions listed, a definite
-        # answer names at least one; the last draft shows all that were listed.
-        if listed and not shown_assumptions:
+        # A certainty that rests on assumptions shows every one it rests on: the critical facts
+        # they close and the facts an excused unknown row depends on (all of them, not one).
+        resting = {k for k in critical_unknown(topic, facts, needed) if k in listed}
+        for r in rows:
+            if r.result == "unknown" and any(_same_row(_row_key(r), k) for k in assumed_rows):
+                resting |= set(r.depends_on_facts) & set(listed)
+        if absent := [k for k in listed if k in resting and k not in shown]:
             if final:
-                shown_assumptions = [_assumption(a, None) for a in listed.values()]
+                shown_assumptions += [_assumption(listed[k]) for k in absent]
             else:
                 reject(
                     "assumption_missing",
-                    "kesin cevap varsayımlara dayanmaktadır: assumptions alanında dayandığın "
-                    "varsayımı key (listedeki key) ve tek satırlık text ile yaz; boş bırakma.",
+                    "kesin cevap varsayımlara dayanmaktadır: assumptions alanında dayandığın her "
+                    f"varsayımı key (listedeki key) ile yaz; eksik: {', '.join(absent)}.",
+                    len(absent),
                 )
         if unread:
             reject(
@@ -800,9 +809,7 @@ def check_draft(
                 "koşullu cevap neye bağlı olduğunu (missing_info) söylemelidir",
             )
         represented = {m.fact_key for m in missing_info}
-        uncovered = [
-            key for key in critical_unknown(topic, facts, needed) if key not in represented
-        ]
+        uncovered = [key for key in critical[:MAX_BRANCHES] if key not in represented]
         if uncovered:
             reject(
                 "uncovered_critical_facts",
@@ -846,6 +853,7 @@ def check_draft(
             points=points,
             short_point_count=min(3, len(points)),
             missing_info=missing_info,
+            further_unknowns=further_unknowns,
             assumptions=shown_assumptions,
             differences=differences,
             # A general answer judges no case: no map is shown (task 29b-2); the rows above still

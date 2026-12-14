@@ -18,6 +18,7 @@ from pydantic import (
 
 from agent.topics import Topic
 from hukuk_models.chat import (
+    MAX_MISSING_INFO,
     AnswerStatus,
     AskedAspect,
     CaseFacts,
@@ -382,8 +383,8 @@ def draft_output_type(
 
     A `bilgi` question judges no case: its draft is `general`, and no unknown fact must have a
     branch (its branches are what varies with the case, optional). An `olay` draft is `definite`
-    or `conditional`, with a branch for every unknown critical fact (of `needed`, the facts the
-    question analysis says change this answer: `facts.critical_unknown`).
+    or `conditional`, with a branch for each of the first two unknown critical facts (of `needed`,
+    the facts the question analysis says change this answer: `facts.critical_unknown`).
     """
     from agent.facts import critical_unknown
 
@@ -404,7 +405,10 @@ def draft_output_type(
     missing_type = create_model(
         "RequestMissingDraft", __base__=MissingDraft, fact_key=(key_type, None)
     )
-    required = frozenset() if general else frozenset(critical_unknown(topic, facts, needed))
+    # At most two branches (task 29b-2): the first two critical unknown facts must be one; the
+    # rest are named in a line of the answer, not asked of the model as branches.
+    critical = [] if general else critical_unknown(topic, facts, needed)[:MAX_MISSING_INFO]
+    required = frozenset(critical)
     frozen = _rewrite_structure(original) if original is not None else None
 
     class RequestDraftOutput(DraftOutput):
@@ -428,7 +432,7 @@ def draft_output_type(
                 __base__=MissingDraft,
                 fact_key=(Annotated[Literal[key], Field(json_schema_extra={"enum": [key]})], ...),
             )
-            for key in critical_unknown(topic, facts, needed)
+            for key in critical
         }
         critical_fields: dict[str, Any] = {
             key: (entry, ...) for key, entry in critical_types.items()

@@ -895,6 +895,11 @@ export interface components {
             disclaimer: "Hukuki görüş değildir.";
             /** Fact Chips */
             fact_chips: components["schemas"]["FactChip"][];
+            /**
+             * Further Unknowns
+             * @default []
+             */
+            further_unknowns: string[];
             /** Headline */
             headline: string;
             holding_map: components["schemas"]["HoldingMap"];
@@ -1995,6 +2000,11 @@ export interface components {
             condition: string;
             /** Condition Quote */
             condition_quote: string;
+            /**
+             * Depends On Facts
+             * @default []
+             */
+            depends_on_facts: string[];
             /** Fact Value */
             fact_value?: string | null;
             /**

@@ -41,6 +41,7 @@ from agent.kunye import parent_section
 from agent.llm import Llm, Models, Tier
 from agent.llm_schemas import DraftOutput
 from agent.nodes import Deps
+from agent.topics import get_topic
 from hukuk_models import ErrorCode
 from hukuk_models.chat import (
     Answer,
@@ -975,7 +976,10 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     if private_retries_zero:
         monkeypatch.setattr("agent.llm.RETRIES", 0)
     # One more call than the draft needs: the ask guard (task 26c) before the questions.
-    expected_calls = 5 if complete else 4 if private_retries_zero else 6
+    # The complete draft has six branches: its rewrite (index 4) is followed by the one correction
+    # the surplus costs (index 5) and the rewrite of that (index 6); the answer then passes with
+    # its first two branches.
+    expected_calls = 7 if complete else 4 if private_retries_zero else 6
     recording = recorded_holding()
     holding = recording["holding"]
     # The incomplete draft is deliberately definite despite unresolved facts.
@@ -983,18 +987,24 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     bad_draft = (
         draft(headline="Belirsizlik bulunuyor.") if complete else draft("definite", missing=False)
     )
+    # The replay keeps its over-long branch list: one branch for every critical fact of the
+    # template (six), as the draft was before task 29b-2. The gate handles the surplus: the first
+    # two stay, the rest are named in `further_unknowns`, and the surplus costs one correction.
     if complete:
-        # At most the branches of the critical facts (task 29b-2: a sixth, uncovering none, would
-        # be a third branch over the limit and cost a correction call).
-        covered = {"isci_sayisi", "sozlesme_turu", "bildirim_tarihi", "yer_alti", "kisaltma"}
         bad_draft["missing_info"] = [
-            m for m in bad_draft["missing_info"] if m["fact_key"] in covered
+            {
+                "fact_key": f.key,
+                "condition": "Eksik olgu açıklanmalıdır.",
+                "result": "Okunan destek yetersizse sonuç belirlenememektedir.",
+            }
+            for f in get_topic("ise_iade").facts
+            if f.critical
         ]
     # The recorded HTTP replay uses patched data: the recording predates the roles of the missing
     # facts (task 29b-1), so `needed_facts` is added by hand to the recorded intake. That the new
     # rule asks no question for a recorded `asks: none` intake is proven in test_topics, not here.
     intake = {**recording["intake"], "needed_facts": INTAKE_SB001["needed_facts"]}
-    outputs = [intake, {"answers": []}, holding, bad_draft, bad_draft, bad_draft]
+    outputs = [intake, {"answers": []}, holding, bad_draft, bad_draft, bad_draft, bad_draft]
     requests: list[dict] = []  # type: ignore[type-arg]
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -1005,19 +1015,14 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
         assert index < expected_calls, "unexpected model retry"
         tool_name = body["tools"][0]["function"]["name"]
         output = outputs[index]
-        if complete and index == 4:
+        if complete and index in (4, 6):
             assert "Yasak biçimler" in body["messages"][-1]["content"]
             output = {**output, "headline": "Belirsizlik bulunmaktadır."}
         if index >= 3:
             schema = body["tools"][0]["function"]["parameters"]
             required = schema["$defs"]["CriticalMissingInfo"]["required"]
-            assert set(required) == {
-                "isci_sayisi",
-                "sozlesme_turu",
-                "bildirim_tarihi",
-                "yer_alti",
-                "kisaltma",
-            }
+            # Only the first two critical facts must be a branch (task 29b-2).
+            assert set(required) == {"isci_sayisi", "sozlesme_turu"}
             entries = output["missing_info"]
             output = {
                 **output,
@@ -1083,13 +1088,13 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     if complete:
         answer = only(events, AnswerEvent).answer
         assert not any(isinstance(e, ErrorEvent) for e in events)
-        assert {m.fact_key for m in answer.missing_info} >= {
-            "isci_sayisi",
-            "sozlesme_turu",
-            "bildirim_tarihi",
-            "yer_alti",
-            "kisaltma",
-        }
+        assert [m.fact_key for m in answer.missing_info] == ["isci_sayisi", "sozlesme_turu"]
+        # The other critical facts of the draft are no branch, and none is hidden.
+        ise_iade = get_topic("ise_iade")
+        assert answer.further_unknowns == [
+            ise_iade.fact(key).label  # type: ignore[union-attr]
+            for key in ("bildirim_tarihi", "yer_alti", "kisaltma")
+        ]
         assert answer.status == "conditional"
         assert answer.headline == "Belirsizlik bulunmaktadır."
         assert not state["gate"]["fallback"]
@@ -2922,6 +2927,34 @@ async def test_a_repealed_regulation_is_called_mulga_wherever_it_is_cited() -> N
     assert "mülga" in script.of("holding")[0]
 
 
+async def test_a_repealed_regulation_is_called_mulga_in_the_holding_map_of_a_case() -> None:
+    # A bilgi answer shows no holding map (task 29b-2): the map label is checked on a case.
+    reg_id = f"extraction:{REG_KEY} m.4"
+    kb = FakeKb([_regulation("m.4", IZIN_M4, legal_status="mulga")])
+    script = Script(
+        intake={"topic": "genel", "title": "Yıllık izin", "question_type": "olay", "facts": []},
+        holding={"rows": [row(reg_id, IZIN_M4)]},
+        drafts=[
+            draft(
+                "definite",
+                missing=False,
+                topic_id="genel",
+                points=[_cites(reg_id, IZIN_M4)],
+            )
+        ],
+    )
+
+    answer = only(
+        await turn(
+            make_graph(script, kb), RunRequest(thread_id=unique_thread(), text=IZIN_QUESTION)
+        ),
+        AnswerEvent,
+    ).answer
+
+    assert answer.question_type == "olay" and answer.holding_map.rows
+    assert answer.holding_map.rows[0].citation.label.endswith("(mülga)")
+
+
 async def test_a_whole_regulation_reads_the_units_the_search_finds_and_a_split_unit_whole() -> None:
     from agent.nodes import _read_ref
     from agent.topics import SourceRef
@@ -4077,18 +4110,20 @@ async def test_a_case_answer_rests_on_its_assumptions_and_states_them() -> None:
     assert len(state["assumed_rows"]) == 1
 
 
-async def test_a_definite_answer_that_names_no_assumption_shows_all_that_were_listed() -> None:
+async def test_a_definite_answer_that_names_no_assumption_shows_those_it_rests_on() -> None:
     bare = draft("definite", missing=False, points=assumed_point())
-    script = assuming_script(
-        holding_rows=[row("statute:5510:m102", "tebliğ tarihinden itibaren onbeş gün içinde")],
-        drafts=[bare, bare],
-    )
+    # The unknown row rests on `odeme_sekli` alone: that assumption is the one the answer shows.
+    rows = [
+        row("statute:5510:m102", "tebliğ tarihinden itibaren onbeş gün içinde"),
+        {**row("statute:5510:m102", M102_5, "unknown"), "depends_on_facts": ["odeme_sekli"]},
+    ]
+    script = assuming_script(holding_rows=rows, drafts=[bare, bare])
 
     events = await turn(assuming_graph(script), ask(unique_thread()))
 
-    # The first draft is corrected once for the missing assumption; the last shows them all.
+    # The first draft is corrected once for the missing assumption; the last shows it.
     assert len(script.of("draft")) == 2
     assert "assumptions alanında" in script.of("draft")[1]
     answer = only(events, AnswerEvent).answer
     assert answer.status == "definite"
-    assert {a.key for a in answer.assumptions} >= set(ASSUMED)
+    assert [a.key for a in answer.assumptions] == ["odeme_sekli"]
