@@ -1,9 +1,11 @@
 """Persistent chat ownership, quota, feedback and the validated SSE bridge."""
 
 import asyncio
+import json
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, cast
 
 import httpx
@@ -960,3 +962,48 @@ async def test_admin_list_shows_others_pins_unpinned_and_not_own(stack: Any) -> 
     assert [c["id"] for c in listed] == [mine, theirs]
     app.dependency_overrides[current_user] = lambda: user
     assert (await client.get("/chat/conversations")).json()["items"][0]["pinned"] is True
+
+
+async def test_a_conversation_with_a_four_branch_answer_stored_before_the_limit_opens(
+    stack: Any, users_factory: Factory
+) -> None:
+    """Answers stored before the two-branch limit hold up to six branches: reading keeps the first
+    two and shows the rest as further unknowns, with no validation error."""
+    client, *_ = stack
+    id = (await client.post("/chat/conversations")).json()["id"]
+    fixtures = Path(__file__).parents[3] / "eval" / "fixtures"
+    raw = json.loads((fixtures / "SB-001.answer.json").read_text(encoding="utf-8"))
+    first, second = raw["missing_info"]
+    raw["missing_info"] = [
+        first,
+        second,
+        {**first, "fact_key": "a3", "condition": "Üçüncü durum varsa", "citations": []},
+        {**second, "fact_key": "a4", "condition": "Dördüncü durum varsa", "citations": []},
+    ]
+    turn = {
+        "id": str(uuid.uuid4()),
+        "role": "assistant",
+        "created_at": datetime.now(UTC).isoformat(),
+        "answer": raw,
+        "trace_id": "old",
+    }
+    async with users_factory() as db:
+        db.add(
+            ChatTurn(
+                id=uuid.UUID(turn["id"]),
+                conversation_id=uuid.UUID(id),
+                role="assistant",
+                mode="short",
+                payload=turn,
+                trace_id="old",
+                created_at=datetime.now(UTC),
+            )
+        )
+        await db.commit()
+
+    response = await client.get(f"/chat/conversations/{id}")
+
+    assert response.status_code == 200
+    answer = next(t for t in response.json()["turns"] if t["role"] == "assistant")["answer"]
+    assert [m["fact_key"] for m in answer["missing_info"]] == ["yer_alti", "onceki_donem"]
+    assert answer["further_unknowns"] == ["Üçüncü durum varsa", "Dördüncü durum varsa"]

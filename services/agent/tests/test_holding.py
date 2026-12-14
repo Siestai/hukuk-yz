@@ -1010,3 +1010,108 @@ def test_quotes_the_source_does_not_join_ask_for_the_group_ids() -> None:
     assert {x.group for _, x in found} == {None}
     feedback = grouping_feedback(found, verified.rows)
     assert feedback is not None and GECICI_9_7000 in feedback and GECICI_9_4500 in feedback
+
+
+# Task 29b-2: a fact assumed at its ordinary value does not make a row unknown.
+
+
+def _ise_iade_facts() -> Any:
+    from agent.facts import build_facts
+    from agent.llm_schemas import IntakeOutput
+    from agent.topics import get_topic
+
+    return build_facts(
+        get_topic("ise_iade"),
+        IntakeOutput.model_validate(
+            {
+                "topic": "ise_iade",
+                "title": "Kıdem",
+                "facts": [{"key": "kidem", "value": "5 ay", "status": "known"}],
+            }
+        ),
+        None,
+        question="5 ay",
+        today=DAY,
+    )
+
+
+def test_a_row_depending_on_an_assumed_fact_keeps_its_result() -> None:
+    from agent.holding import assumed_unknown_rows
+
+    facts = _ise_iade_facts()
+    candidate = {
+        **row("statute:4857:m18", M18_1, "not_met"),
+        "depends_on_facts": ["kidem", "onceki_donem"],
+    }
+    draft = HoldingDraft.model_validate({"rows": [candidate]})
+
+    assert verify_rows(draft, READ, DAY, facts=facts)[0][0].result == "unknown"
+    assumed = verify_rows(draft, READ, DAY, facts=facts, assumed={"onceki_donem"})[0]
+    assert assumed[0].result == "not_met"
+    # A fact that is unknown and not assumed still makes it unknown.
+    other = {**candidate, "depends_on_facts": ["kidem", "onceki_donem", "yer_alti"]}
+    still = verify_rows(
+        HoldingDraft.model_validate({"rows": [other]}),
+        READ,
+        DAY,
+        facts=facts,
+        assumed={"onceki_donem"},
+    )[0]
+    assert still[0].result == "unknown"
+    assert assumed_unknown_rows([draft], assumed, facts, {"onceki_donem"}) == []
+
+
+def test_a_row_the_model_left_unknown_for_an_assumed_fact_alone_is_found() -> None:
+    from agent.holding import assumed_unknown_rows
+
+    facts = _ise_iade_facts()
+    alone = {**row("statute:4857:m18", M18_1, "unknown"), "depends_on_facts": ["onceki_donem"]}
+    mixed = {
+        **row("statute:4857:m18", M18_4, "unknown"),
+        "depends_on_facts": ["onceki_donem", "yer_alti"],
+    }
+    draft = HoldingDraft.model_validate({"rows": [alone, mixed]})
+    rows = verify_rows(draft, READ, DAY, facts=facts, assumed={"onceki_donem"})[0]
+    assert [r.result for r in rows] == ["unknown", "unknown"]
+
+    found = assumed_unknown_rows([draft], rows, facts, {"onceki_donem"})
+
+    assert [quote for _, quote in found] == [" ".join(M18_1.casefold().split())]
+    assert assumed_unknown_rows([draft], rows, facts, set()) == []
+
+
+def test_a_row_with_no_declared_dependencies_is_excused_by_no_assumption() -> None:
+    from agent.holding import assumed_unknown_rows
+
+    facts = _ise_iade_facts()
+    bare = {**row("statute:4857:m18", M18_1, "unknown"), "depends_on_facts": []}
+    draft = HoldingDraft.model_validate({"rows": [bare]})
+    rows = verify_rows(draft, READ, DAY, facts=facts, assumed={"onceki_donem"})[0]
+    assert [r.result for r in rows] == ["unknown"]
+
+    assert assumed_unknown_rows([draft], rows, facts, {"onceki_donem"}) == []
+
+
+def test_a_row_is_matched_to_its_draft_by_the_whole_quote_not_a_part_of_it() -> None:
+    from agent.holding import assumed_unknown_rows
+
+    facts = _ise_iade_facts()
+    long = {**row("statute:4857:m18", M18_1, "unknown"), "depends_on_facts": ["onceki_donem"]}
+    draft = HoldingDraft.model_validate({"rows": [long]})
+    rows = verify_rows(draft, READ, DAY, facts=facts, assumed={"onceki_donem"})[0]
+    # Same quote, other spacing: the same row.
+    spaced = {**long, "condition_quote": f"  {M18_1.replace(' ', '  ')}  "}
+    again = HoldingDraft.model_validate({"rows": [spaced]})
+    assert assumed_unknown_rows([again], rows, facts, {"onceki_donem"}) != []
+    # A short quote inside the row's quote is another row: it excuses nothing.
+    short = {**long, "condition_quote": M18_1.split()[0]}
+    other = HoldingDraft.model_validate({"rows": [short]})
+    assert assumed_unknown_rows([other], rows, facts, {"onceki_donem"}) == []
+
+
+def test_a_verified_row_keeps_the_dependencies_the_draft_declared() -> None:
+    facts = _ise_iade_facts()
+    declared = {**row("statute:4857:m18", M18_1, "unknown"), "depends_on_facts": ["onceki_donem"]}
+    rows = verify_rows(HoldingDraft.model_validate({"rows": [declared]}), READ, DAY, facts=facts)[0]
+
+    assert rows[0].depends_on_facts == ["onceki_donem"]

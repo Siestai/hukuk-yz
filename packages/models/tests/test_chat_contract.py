@@ -334,10 +334,10 @@ def test_md25_holds_for_a_general_answer() -> None:
     raw["read_sources"].update(statute_articles=0, decisions=0, admin_acts=0)
     with pytest.raises(ValidationError, match="cited but not read"):
         Answer.model_validate(raw)
+    # Task 29b-2: a general answer shows no holding map, so it needs no row; a case answer does.
     raw = _general()
     raw["holding_map"]["rows"] = []
-    with pytest.raises(ValidationError, match="holding map row"):
-        Answer.model_validate(raw)
+    assert Answer.model_validate(raw).holding_map.rows == []
 
 
 def test_old_records_and_clients_are_case_answers_and_events() -> None:
@@ -357,3 +357,185 @@ def test_old_records_and_clients_are_case_answers_and_events() -> None:
     assert ChatEvent.model_validate(typed.model_dump(mode="json")).root == typed
     with pytest.raises(ValidationError):
         FactsEvent.model_validate({"facts": facts, "domain": "bilinmiyor"})
+
+
+# Task 29b-2: assumptions, differences, the general answer's empty map.
+
+
+@pytest.mark.parametrize("path", answer_files(), ids=lambda p: p.name)
+def test_an_answer_stored_before_task_29b2_reads_with_no_assumption_and_no_difference(
+    path: Path,
+) -> None:
+    raw = load(path)
+    assert "assumptions" not in raw and "differences" not in raw
+    answer = Answer.model_validate(raw)
+    assert answer.assumptions == [] and answer.differences == []
+    # ... and travels in a stored turn as before.
+    turn = Turn.model_validate(
+        {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "role": "assistant",
+            "created_at": "2026-12-01T00:00:00Z",
+            "answer": raw,
+        }
+    )
+    assert turn.answer is not None and turn.answer.assumptions == []
+
+
+def _definite_with_an_unknown_row(depends_on: list[str] | None) -> dict[str, Any]:
+    raw = _fixture_answer("SB-016.answer.json")
+    assert raw["status"] == "definite"
+    raw["holding_map"]["rows"][0]["result"] = "unknown"
+    if depends_on is not None:
+        raw["holding_map"]["rows"][0]["depends_on_facts"] = depends_on
+    return raw
+
+
+def _assumption(key: str) -> dict[str, str]:
+    return {"key": key, "label": "Yer altı işi", "text": "Yer altı işi değildir."}
+
+
+def test_a_definite_answer_states_the_assumption_that_closes_an_unknown_row() -> None:
+    raw = _definite_with_an_unknown_row(["yer_alti"])
+    with pytest.raises(ValidationError, match="unless it states the assumption"):
+        Answer.model_validate(raw)
+    raw["assumptions"] = [_assumption("yer_alti")]
+    answer = Answer.model_validate(raw)
+    assert [a.text for a in answer.assumptions] == ["Yer altı işi değildir."]
+
+
+def test_an_assumption_the_unknown_row_does_not_depend_on_closes_nothing() -> None:
+    raw = _definite_with_an_unknown_row(["yer_alti"])
+    raw["assumptions"] = [_assumption("baska_olgu")]
+    with pytest.raises(ValidationError, match="unless it states the assumption"):
+        Answer.model_validate(raw)
+
+
+def test_a_row_stored_without_its_dependencies_is_closed_by_no_assumption() -> None:
+    # A row of an answer stored before `depends_on_facts` has none: the safe side, no assumption
+    # excuses its unknown result.
+    raw = _definite_with_an_unknown_row(None)
+    assert "depends_on_facts" not in raw["holding_map"]["rows"][0]
+    raw["assumptions"] = [_assumption("yer_alti")]
+    with pytest.raises(ValidationError, match="unless it states the assumption"):
+        Answer.model_validate(raw)
+    # Read back as a known row, the old record is unchanged.
+    old = _fixture_answer("SB-016.answer.json")
+    assert Answer.model_validate(old).holding_map.rows[0].depends_on_facts == []
+
+
+def test_a_branch_list_has_at_most_two_branches() -> None:
+    raw = _fixture_answer("SB-001.answer.json")
+    assert len(raw["missing_info"]) == 2
+    Answer.model_validate(raw)
+    raw["missing_info"].append(raw["missing_info"][0])
+    with pytest.raises(ValidationError, match="at most 2"):
+        Answer.model_validate(raw)
+
+
+def test_further_unknowns_are_empty_on_an_answer_stored_before_them() -> None:
+    raw = _fixture_answer("SB-001.answer.json")
+    assert "further_unknowns" not in raw
+    assert Answer.model_validate(raw).further_unknowns == []
+
+
+@pytest.mark.parametrize(
+    "assumption",
+    [
+        {"key": "a", "label": "A", "text": "Birinci satır.\nİkinci satır."},
+        {"key": "a", "label": "A", "text": ""},
+        {"key": "a", "label": "A", "text": "x" * 241},
+    ],
+)
+def test_an_assumption_is_one_short_line(assumption: dict[str, str]) -> None:
+    raw = _fixture_answer("SB-016.answer.json")
+    raw["assumptions"] = [assumption]
+    with pytest.raises(ValidationError):
+        Answer.model_validate(raw)
+
+
+def test_an_assumption_is_listed_once() -> None:
+    raw = _fixture_answer("SB-016.answer.json")
+    one = {"key": "a", "label": "A", "text": "Olağan değerdedir."}
+    raw["assumptions"] = [one, one]
+    with pytest.raises(ValidationError, match="listed once"):
+        Answer.model_validate(raw)
+
+
+def test_differences_belong_to_a_bilgi_answer_and_their_sources_must_be_read() -> None:
+    point = _general()["points"][0]
+    raw = _general()
+    raw["differences"] = [point]
+    assert Answer.model_validate(raw).differences
+    # md. 25: a difference cites only what was read.
+    unread = _general()
+    unread["differences"] = [point]
+    unread["read_sources"]["items"] = []
+    unread["read_sources"].update(statute_articles=0, decisions=0, admin_acts=0)
+    unread["points"] = [{"text": "Kural.", "citations": []}]
+    unread["short_point_count"] = 1
+    unread["holding_map"]["rows"] = []
+    unread["holding_map"]["citations"] = []
+    with pytest.raises(ValidationError, match="cited but not read"):
+        Answer.model_validate(unread)
+    case = _fixture_answer("SB-016.answer.json")
+    case["differences"] = [point]
+    with pytest.raises(ValidationError, match="bilgi answer"):
+        Answer.model_validate(case)
+
+
+def test_a_general_answer_needs_no_holding_map_row_but_a_case_answer_does() -> None:
+    raw = _general()
+    raw["holding_map"]["rows"] = []
+    assert Answer.model_validate(raw).holding_map.rows == []
+    case = _fixture_answer("SB-016.answer.json")
+    case["holding_map"]["rows"] = []
+    with pytest.raises(ValidationError, match="holding map row"):
+        Answer.model_validate(case)
+
+
+def _four_branch_turn() -> dict[str, Any]:
+    """An assistant turn as stored before the two-branch limit: four branches, none of the later
+    fields (`further_unknowns`, `assumptions`, `depends_on_facts`)."""
+    raw = _fixture_answer()
+    first, second = raw["missing_info"]
+    extra = [
+        {**first, "fact_key": "a3", "condition": "Üçüncü durum varsa", "citations": []},
+        {**second, "fact_key": "a4", "condition": "Dördüncü durum varsa", "citations": []},
+    ]
+    raw["missing_info"] = [first, second, *extra]
+    for key in ("further_unknowns", "assumptions", "differences"):
+        raw.pop(key, None)
+    for row in raw["holding_map"]["rows"]:
+        row.pop("depends_on_facts", None)
+    return {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "role": "assistant",
+        "created_at": "2026-12-01T00:00:00Z",
+        "answer": raw,
+    }
+
+
+def test_a_stored_answer_with_four_branches_reads_with_two_and_the_rest_as_unknowns() -> None:
+    answer = Turn.model_validate(_four_branch_turn()).answer
+    assert answer is not None
+    assert [m.fact_key for m in answer.missing_info] == ["yer_alti", "onceki_donem"]
+    assert answer.further_unknowns == ["Üçüncü durum varsa", "Dördüncü durum varsa"]
+
+
+def test_reading_keeps_existing_unknowns_without_repeating_them() -> None:
+    turn = _four_branch_turn()
+    turn["answer"]["further_unknowns"] = ["Dördüncü durum varsa", "Eski olgu"]
+    answer = Turn.model_validate(turn).answer
+    assert answer is not None
+    assert answer.further_unknowns == ["Dördüncü durum varsa", "Eski olgu", "Üçüncü durum varsa"]
+
+
+def test_the_limit_stays_strict_in_the_schema() -> None:
+    assert Answer.model_json_schema()["properties"]["missing_info"]["maxItems"] == 2
+
+
+def test_a_new_answer_with_three_branches_is_still_rejected() -> None:
+    raw = _four_branch_turn()["answer"]
+    with pytest.raises(ValidationError, match="at most 2"):
+        Answer.model_validate(raw)

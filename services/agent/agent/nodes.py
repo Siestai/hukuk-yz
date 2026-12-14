@@ -57,6 +57,7 @@ from agent.gate import (
 from agent.holding import (
     CHARS_PER_TOKEN,
     Verified,
+    assumed_unknown_rows,
     grouping_feedback,
     holding_feedback,
     holding_input,
@@ -249,6 +250,9 @@ class State(TypedDict, total=False):
     branch_facts: list[str]
     # The role `assume`: `facts.Assumption`s as dicts; the draft takes them as given, never asks.
     assumptions: list[dict[str, str]]
+    # The holding rows (source id, quote) that are `unknown` for an assumed fact alone (task
+    # 29b-2): they do not stop a definite answer, which then states the assumption.
+    assumed_rows: list[list[str]]
     # The determining provisions the intake named (task 154b), as parsed künyes
     # (`kunye.provision_ref`; `{"ref", "category"}`): never the model's own words.
     provisions: list[dict[str, Any]]
@@ -1172,6 +1176,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         shown_to_model = holding_input(read, [*plan_made.must_read, *plan_made.model_named])
         # A bilgi question judges no case: its map is a map of rules, whose case fields code sets.
         rule_map = state.get("question_type", "olay") == "bilgi"
+        # The facts the answer takes at their ordinary value count as given for the rows (29b-2).
+        assumptions = [] if rule_map else [Assumption(**a) for a in state.get("assumptions", [])]
+        assumed = {a.key for a in assumptions}
         async with trace().node("holding_map", {"sources": len(read)}) as rec:
             _step("holding_map")
             verified = Verified([], {}, 0, [])
@@ -1190,6 +1197,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                         question=_answered(state),
                         feedback=feedback,
                         rule_map=rule_map,
+                        assumptions=assumptions,
                     )
                     if rule_map:
                         rules = await deps.llm.run(
@@ -1202,7 +1210,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
 
                 draft = await made([])
                 drafts = [draft]
-                verified = verify_rows(draft, shown_to_model.sources, applied_on, facts=facts)
+                verified = verify_rows(
+                    draft, shown_to_model.sources, applied_on, facts=facts, assumed=assumed
+                )
                 first_rows = len(verified.rows)
                 # Corrected once; the rows that still fail drop below. The correction adds to the
                 # rows of the first draft and cannot take one away.
@@ -1232,7 +1242,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     drafts.append(draft)
                     verified = union_verified(
                         verified,
-                        verify_rows(draft, shown_to_model.sources, applied_on, facts=facts),
+                        verify_rows(
+                            draft, shown_to_model.sources, applied_on, facts=facts, assumed=assumed
+                        ),
                     )
             dropped = sum(verified.dropped_by.values())
             # Task 154c: the numbers of the rows' conditions, each in its verified quote.
@@ -1262,6 +1274,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             }
             update: dict[str, Any] = {
                 "rows": _dumps(list(verified.rows)),
+                "assumed_rows": [
+                    list(k) for k in assumed_unknown_rows(drafts, verified.rows, facts, assumed)
+                ],
                 "thresholds": [t.as_state(n) for n, t in thresholds],
                 "gate": {
                     "rows_dropped": dropped,
@@ -1318,6 +1333,14 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         # Of a group (task 26e), one cited is enough.
         cite_groups = {r.ref: r.group for r in made.must_cite if r.group}
         order = status_order(topic, facts)
+        # Task 29b-2: the assumptions the draft may rest on, and the rows they close (a bilgi
+        # question has none: it judges no case).
+        listed = (
+            []
+            if question_type == "bilgi"
+            else [Assumption(**a) for a in state.get("assumptions", [])]
+        )
+        assumed_rows = [(r[0], r[1]) for r in state.get("assumed_rows", [])]
         today = deps.today()
         # Task 154c: the case computed by code against the verified thresholds (md. 29).
         calc, groups_dropped = case_calculation(
@@ -1369,7 +1392,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                             cite_groups=cite_groups,
                             calculation=calc,
                             applied_on=made.as_of,
-                            assumptions=[Assumption(**a) for a in state.get("assumptions", [])],
+                            assumptions=listed,
                         ),
                     )
                     if forms := progressive_in(output):
@@ -1412,6 +1435,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     calc=calc,
                     question=_answered(state),
                     today=today,
+                    assumptions=listed,
+                    assumed_rows=assumed_rows,
                 )
                 drops.citations += result.drops.citations
                 drops.points += result.drops.points

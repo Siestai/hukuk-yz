@@ -18,6 +18,7 @@ from pydantic import (
 
 from agent.topics import Topic
 from hukuk_models.chat import (
+    MAX_MISSING_INFO,
     AnswerStatus,
     AskedAspect,
     CaseFacts,
@@ -342,6 +343,14 @@ class MissingDraft(LlmModel):
     citations: list[CitationPick] = []
 
 
+class AssumptionDraft(LlmModel):
+    """An assumption the draft's answer rests on (task 29b-2): the key of one of the assumptions
+    the prompt lists, and the one line the answer shows ("Yer altı işi değildir")."""
+
+    key: str
+    text: str
+
+
 class DraftOutput(LlmModel):
     status: AnswerStatus
     headline: str
@@ -350,6 +359,11 @@ class DraftOutput(LlmModel):
     headline_rows: list[int]
     points: Annotated[list[PointDraft], Field(min_length=1)]
     missing_info: list[MissingDraft] = []
+    # Task 29b-2: the listed assumptions the answer rests on; the gate keeps those the list has.
+    assumptions: list[AssumptionDraft] = []
+    # Task 29b-2, a `bilgi` answer only: what differs inside the rule asked ("Önemli farklar"),
+    # each with its source. Dropped from a case answer.
+    differences: list[PointDraft] = []
     reasoning_summary: str
 
 
@@ -369,8 +383,8 @@ def draft_output_type(
 
     A `bilgi` question judges no case: its draft is `general`, and no unknown fact must have a
     branch (its branches are what varies with the case, optional). An `olay` draft is `definite`
-    or `conditional`, with a branch for every unknown critical fact (of `needed`, the facts the
-    question analysis says change this answer: `facts.critical_unknown`).
+    or `conditional`, with a branch for each of the first two unknown critical facts (of `needed`,
+    the facts the question analysis says change this answer: `facts.critical_unknown`).
     """
     from agent.facts import critical_unknown
 
@@ -391,7 +405,10 @@ def draft_output_type(
     missing_type = create_model(
         "RequestMissingDraft", __base__=MissingDraft, fact_key=(key_type, None)
     )
-    required = frozenset() if general else frozenset(critical_unknown(topic, facts, needed))
+    # At most two branches (task 29b-2): the first two critical unknown facts must be one; the
+    # rest are named in a line of the answer, not asked of the model as branches.
+    critical = [] if general else critical_unknown(topic, facts, needed)[:MAX_MISSING_INFO]
+    required = frozenset(critical)
     frozen = _rewrite_structure(original) if original is not None else None
 
     class RequestDraftOutput(DraftOutput):
@@ -415,7 +432,7 @@ def draft_output_type(
                 __base__=MissingDraft,
                 fact_key=(Annotated[Literal[key], Field(json_schema_extra={"enum": [key]})], ...),
             )
-            for key in critical_unknown(topic, facts, needed)
+            for key in critical
         }
         critical_fields: dict[str, Any] = {
             key: (entry, ...) for key, entry in critical_types.items()
@@ -468,13 +485,15 @@ def _rewrite_structure(draft: DraftOutput) -> dict[str, Any]:
     data = draft.model_dump(mode="json")
     for field in ("headline", "reasoning_summary"):
         data.pop(field)
-    for point in data["points"]:
+    for point in [*data["points"], *data["differences"]]:
         point.pop("text")
+    for assumed in data["assumptions"]:
+        assumed.pop("text")
     for missing in data["missing_info"]:
         missing.pop("condition")
         missing.pop("result")
     # used_for is generated language; all other citation fields are immutable.
-    for item in [*data["points"], *data["missing_info"]]:
+    for item in [*data["points"], *data["differences"], *data["missing_info"]]:
         for pick in item["citations"]:
             pick.pop("used_for")
     return data

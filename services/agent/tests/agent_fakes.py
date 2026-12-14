@@ -325,28 +325,15 @@ def draft(
         "points": points
         if points is not None
         else [{"text": "Altı aylık kıdem şartı aranmaktadır.", "citations": cited}],
+        # At most two branches (task 29b-2): the first two critical facts of the template, in its
+        # order; the rest of the unknown critical facts are no branch.
         "missing_info": [
-            *[
-                {
-                    "fact_key": "isci_sayisi",
-                    "condition": "İşyerinde otuz veya daha fazla işçi çalışmaktaysa",
-                    "result": "İş güvencesi hükümleri uygulanmaktadır.",
-                }
-            ][: int(get_topic(topic_id).fact("isci_sayisi") is not None)],
-            *[
-                {
-                    "fact_key": key,
-                    "condition": "Eksik olgu açıklanmalıdır.",
-                    "result": "Okunan destek yetersizse sonuç belirlenememektedir.",
-                }
-                for key in sorted(
-                    {
-                        f.key
-                        for f in get_topic(topic_id).facts
-                        if f.critical and f.key != "isci_sayisi"
-                    }
-                )
-            ],
+            {
+                "fact_key": key,
+                "condition": "Eksik olgu açıklanmalıdır.",
+                "result": "Okunan destek yetersizse sonuç belirlenememektedir.",
+            }
+            for key in [f.key for f in get_topic(topic_id).facts if f.critical][:2]
         ]
         if missing
         else [],

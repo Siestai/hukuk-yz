@@ -37,6 +37,7 @@ from hukuk_models.chat import (
     RunUsage,
     Turn,
     clamp_title,
+    read_stored_answer,
 )
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -331,6 +332,9 @@ class DeliveryResponse(EventStreamResponse):
 
 async def replay_events(events: list[dict[str, Any]]) -> AsyncIterator[bytes]:
     for event in events:
+        # Stored events may hold an answer from before the two-branch limit.
+        if event.get("type") == "answer":
+            event = {**event, "answer": read_stored_answer(event.get("answer"))}
         yield _sse(ChatEvent.model_validate(event).root)
 
 

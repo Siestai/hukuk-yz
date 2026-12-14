@@ -612,3 +612,43 @@ def test_the_draft_is_told_the_date_of_the_law_applied_as_the_period_of_the_ques
 def test_every_threshold_row_is_told_to_carry_a_group_id() -> None:
     assert ALTERNATIVE_RULE in HOLDING_INSTRUCTIONS and ALTERNATIVE_RULE in RULE_MAP_INSTRUCTIONS
     assert 'tek seçenek olsa da "A" yaz' in ALTERNATIVE_RULE
+
+
+def test_the_draft_answers_only_the_asked_direction_with_a_one_sentence_headline() -> None:
+    from agent.prompts import GENERAL_DRAFT
+
+    flat = " ".join(DRAFT_INSTRUCTIONS.split())
+    # Decisions 1, 2, 4 of task 29b-2: the asked direction, two branches, no hedge in the headline.
+    assert "Cevabın sınırı sorulan yöndür" in flat
+    assert "EN ÇOK 2 dal" in flat
+    assert "çekincesiz TEK cümledir" in flat
+    assert "belirsizlik, çekince, istisna ve varsayım headline'a yazılmaz" in flat
+    # The old rule that carried the uncertainty into the headline is gone.
+    assert "kısa sonuç da belirsizliği" not in flat
+    assert "assumptions alanında key" in flat and "assumptions boş olamaz" in flat
+
+    general = " ".join(GENERAL_DRAFT.split())
+    assert "numaralı" in general and "differences" in general
+    assert "EN ÇOK 2" in general and "dal sayılmaz" in general
+    assert "Yalnız sorulan yönü yaz" in general
+
+
+def test_the_draft_prompt_asks_the_assumption_to_be_stated_and_the_holding_prompt_applies_it() -> (
+    None
+):
+    from agent.facts import Assumption
+    from agent.prompts import holding_prompt
+
+    kept = Assumption("onceki_donem", "Önceki çalışma", "Önceki bir çalışma dönemi yoktur.")
+    case = CaseFacts(title="t", facts=[])
+    draft = draft_prompt(
+        get_topic("ise_iade"), case, [], [], [], [], question="Soru", assumptions=[kept]
+    )
+    holding = holding_prompt(get_topic("ise_iade"), case, READ, question="Soru", assumptions=[kept])
+    rule = holding_prompt(
+        get_topic("ise_iade"), case, READ, question="Soru", rule_map=True, assumptions=[kept]
+    )
+
+    assert "assumptions alanında key ve tek satırlık text" in draft
+    assert "Önceki bir çalışma dönemi yoktur." in holding and "unknown yazma" in holding
+    assert "Varsayımlar" not in rule

@@ -8,10 +8,11 @@ import pytest
 from agent_fakes import M18_1, M18_4, draft, hit, row
 
 from agent.case_calc import Alternative, CaseCalc, CaseInputs, compute
-from agent.facts import build_facts, critical_unknown
+from agent.facts import Assumption, build_facts, critical_unknown
 from agent.gate import (
     DATE_ASSUMED_NOTE,
     GENERAL_NOTE,
+    MAX_BRANCHES,
     GateResult,
     case_framed,
     check_draft,
@@ -190,16 +191,21 @@ def test_no_verified_row_is_no_answer() -> None:
 
 def test_the_calculations_of_the_template_are_added_by_code() -> None:
     topic = get_topic("kidem_ihbar")
+    case = build_facts(
+        topic,
+        IntakeOutput.model_validate({"topic": "kidem_ihbar", "title": "t", "facts": []}),
+        None,
+        question="",
+        today=DAY,
+    )
+    output = draft(topic_id="kidem_ihbar")
+    # The branches of the facts still to be answered (at most two of the rest, task 29b-2).
+    required = critical_unknown(topic, case)
+    output["missing_info"] = [m for m in output["missing_info"] if m["fact_key"] in required]
     result = check_draft(
-        DraftOutput.model_validate(draft(topic_id="kidem_ihbar")),
+        DraftOutput.model_validate(output),
         topic=topic,
-        facts=build_facts(
-            topic,
-            IntakeOutput.model_validate({"topic": "kidem_ihbar", "title": "t", "facts": []}),
-            None,
-            question="",
-            today=DAY,
-        ),
+        facts=case,
         rows=rows(),
         read=read(),
         applied_on=DAY,
@@ -384,7 +390,12 @@ def test_missing_info_citation_purpose_is_also_checked_for_formal_tense() -> Non
         (
             "conditional",
             False,
-            {"missing_conditions": 1, "no_verified_rows": 1, "uncovered_critical_facts": 6},
+            {
+                "missing_conditions": 1,
+                "no_verified_rows": 1,
+                # Only the first MAX_BRANCHES critical facts must be a branch (task 29b-2).
+                "uncovered_critical_facts": MAX_BRANCHES,
+            },
         ),
     ],
 )
@@ -468,11 +479,12 @@ def test_source_id_without_quote_cannot_support_a_claim() -> None:
     assert result.drops.citations == 1
 
 
-@pytest.mark.parametrize("omitted", [("bildirim_tarihi", "kisaltma"), ("kisaltma",)])
+@pytest.mark.parametrize("omitted", [("sozlesme_turu",), ("isci_sayisi",)])
 def test_conditional_rejects_omitted_critical_fact_keys(omitted: tuple[str, ...]) -> None:
     output = draft()
-    required = critical_unknown(TOPIC, facts(False))
-    assert len(required) == 6
+    # Only the first two critical unknown facts must be branches (task 29b-2).
+    required = critical_unknown(TOPIC, facts(False))[:MAX_BRANCHES]
+    assert len(required) == 2
     output["missing_info"] = [
         {"fact_key": key, "condition": key, "result": "Bilgi gerekmektedir."}
         for key in required
@@ -483,9 +495,15 @@ def test_conditional_rejects_omitted_critical_fact_keys(omitted: tuple[str, ...]
         {"fact_key": key, "condition": "Ek bilgi", "result": "Bilgi gerekmektedir."}
         for key in (None, "kidem")
     ]
+    # The branch on the known fact `kidem` drops first; the rest above two are the surplus.
+    extra = len(output["missing_info"]) - 1 - MAX_BRANCHES
     result = check(output)
     assert result.answer is None
-    assert result.issue_counts == {"uncovered_critical_facts": len(omitted)}
+    # The padding makes more than two branches: the soft `too_many_branches` is raised as well.
+    assert result.issue_counts == {
+        "uncovered_critical_facts": len(omitted),
+        "too_many_branches": extra,
+    }
     assert all(key in " ".join(result.issues) for key in omitted)
     assert all(key not in str(result.issue_counts) for key in omitted)
 
@@ -524,6 +542,8 @@ def test_conditional_coverage_uses_actual_critical_unknowns_only(
         applied_on=DAY,
         date_assumed=False,
         unread=["Okunamayan kaynak"],
+        # The extra branches (a null key, an unrelated one) are cut by the last draft (29b-2).
+        final=True,
     )
     assert result.issues == []
     assert result.answer is not None
@@ -689,7 +709,8 @@ def test_the_register_feedback_names_the_informal_sentences() -> None:
     result = check(informal_draft())
 
     assert result.answer is None
-    assert result.issue_counts == {"progressive_form": 4}
+    # The appended extra branch makes three: the soft `too_many_branches` is raised as well (29b-2).
+    assert result.issue_counts == {"progressive_form": 4, "too_many_branches": 1}
     feedback = " ".join(result.issues)
     for sentence in (
         "Ancak süre dolmuyorsa hak kazanamaz.",
@@ -818,7 +839,7 @@ def test_an_answer_resting_partly_on_approved_sources_has_no_unreviewed_note() -
     assert ONLY_UNREVIEWED not in result.answer.status_note
 
 
-def test_an_unknown_fact_row_gives_a_branch_for_every_critical_unknown() -> None:
+def test_an_unknown_fact_row_gives_a_branch_for_the_first_critical_unknowns() -> None:
     holding = HoldingDraft.model_validate(
         {
             "rows": [
@@ -844,9 +865,9 @@ def test_an_unknown_fact_row_gives_a_branch_for_every_critical_unknown() -> None
     assert [r.result for r in verified] == ["unknown"]
     answer = gate(output["missing_info"]).answer
     assert answer is not None
-    assert sorted(m.fact_key or "" for m in answer.missing_info) == sorted(required)
+    assert [m.fact_key for m in answer.missing_info] == required[:MAX_BRANCHES]
     assert answer.holding_map.rows[0].fact_value == "işçi sayısı bilinmemektedir"
-    for key in required:
+    for key in required[:MAX_BRANCHES]:
         left_out = [m for m in output["missing_info"] if m["fact_key"] != key]
         assert gate(left_out).issue_counts == {"uncovered_critical_facts": 1}
 
@@ -899,7 +920,8 @@ def test_a_branch_key_outside_the_template_is_refused_with_the_keys_allowed() ->
     result = check(invented_branch())
 
     assert result.answer is None
-    assert result.issue_counts == {"unknown_fact_key": 1}
+    # The invented branch is a third one: the soft `too_many_branches` is raised as well (29b-2).
+    assert result.issue_counts == {"unknown_fact_key": 1, "too_many_branches": 1}
     feedback = " ".join(result.issues)
     assert "fesih_bildirim_tarihi" in feedback and "bildirim_tarihi, onceki_donem" in feedback
 
@@ -1004,7 +1026,8 @@ def test_a_general_draft_becomes_a_general_answer_with_no_case_in_it() -> None:
     # No branch is required for the unknown critical facts; no chip, no calculation for them.
     assert answer.missing_info == [] and answer.fact_chips == [] and answer.calculations == []
     assert answer.status_note == f"{GENERAL_NOTE} {DATE_ASSUMED_NOTE}"
-    assert [(r.fact_value, r.result) for r in answer.holding_map.rows] == [(None, "unknown")]
+    # Task 29b-2: no holding map in a general answer.
+    assert answer.holding_map.rows == []
 
 
 def test_a_general_answer_shows_only_the_scope_the_user_gave() -> None:
@@ -1548,3 +1571,284 @@ def test_the_fallback_keeps_the_computation() -> None:
     )
 
     assert answer.calculations == [calc.calculation]
+
+
+# Task 29b-2: assumptions, the two-branch limit, "önemli farklar".
+
+
+def assumed_all() -> list[Assumption]:
+    """Every critical fact the case leaves unknown, assumed at an ordinary value."""
+    return [
+        Assumption(key, TOPIC.fact(key).label, f"{key} olağan değerindedir.")  # type: ignore[union-attr]
+        for key in critical_unknown(TOPIC, facts(False))
+    ]
+
+
+def check_assumed(
+    output: dict,  # type: ignore[type-arg]
+    assumptions: list[Assumption],
+    *,
+    result: str = "met",
+    assumed_rows: tuple[tuple[str, str], ...] = (),
+    final: bool = False,
+) -> GateResult:
+    return check_draft(
+        DraftOutput.model_validate(output),
+        topic=TOPIC,
+        facts=facts(False),
+        rows=rows(result),
+        read=read(),
+        applied_on=DAY,
+        date_assumed=False,
+        final=final,
+        assumptions=assumptions,
+        assumed_rows=assumed_rows,
+    )
+
+
+def stated(assumptions: list[Assumption]) -> list[dict[str, str]]:
+    return [{"key": a.key, "text": a.value} for a in assumptions]
+
+
+def test_a_definite_answer_rests_on_a_listed_assumption_and_states_it() -> None:
+    listed = assumed_all()
+    output = {**draft("definite", missing=False), "assumptions": stated(listed)}
+
+    result = check_assumed(output, listed)
+
+    assert result.issues == []
+    answer = result.answer
+    assert answer is not None and answer.status == "definite"
+    assert [a.key for a in answer.assumptions] == [a.key for a in listed]
+    assert answer.assumptions[0].label == listed[0].label
+    assert answer.status_note == "Verdiğiniz bilgilere ve cevapta belirtilen varsayımlara göre."
+
+
+def test_a_definite_answer_with_an_unknown_fact_outside_the_list_is_still_refused() -> None:
+    listed = assumed_all()[:-1]
+    output = {**draft("definite", missing=False), "assumptions": stated(listed)}
+
+    result = check_assumed(output, listed)
+
+    assert result.answer is None
+    assert result.issue_counts == {"critical_unknown": 1}
+
+
+def test_a_definite_answer_never_hides_the_assumptions_it_rests_on() -> None:
+    listed = assumed_all()
+    output = draft("definite", missing=False)
+
+    refused = check_assumed(output, listed)
+    assert refused.answer is None and "assumption_missing" in refused.issue_counts
+
+    # The last draft shows every assumption listed, so the certainty is never bare.
+    last = check_assumed(output, listed, final=True)
+    assert last.answer is not None
+    assert [a.key for a in last.answer.assumptions] == [a.key for a in listed]
+
+
+def test_an_assumption_the_list_does_not_have_is_dropped() -> None:
+    listed = assumed_all()
+    invented = {"key": "uydurma", "text": "Uydurma varsayım."}
+    output = {**draft("definite", missing=False), "assumptions": [invented, *stated(listed)]}
+
+    answer = check_assumed(output, listed).answer
+
+    assert answer is not None and [a.key for a in answer.assumptions] == [a.key for a in listed]
+
+
+def test_a_row_unknown_for_an_assumed_fact_alone_does_not_stop_a_definite_answer() -> None:
+    listed = assumed_all()
+    output = {**draft("definite", missing=False), "assumptions": stated(listed)}
+    the_row = rows("unknown")[0].model_copy(update={"depends_on_facts": [listed[0].key]})
+    key = (the_row.citation.source_id, " ".join(the_row.condition_quote.casefold().split()))
+    # The headline rests on a met row; a second row, on the assumed fact, is unknown.
+    both = [
+        *verify_rows(
+            HoldingDraft.model_validate({"rows": [row("statute:4857:m18", M18_1, "met")]}),
+            read(),
+            DAY,
+        )[0],
+        the_row,
+    ]
+
+    def run(draft_output: dict, rows_: list[HoldingRow], excused: tuple = ()) -> GateResult:  # type: ignore[type-arg]
+        return check_draft(
+            DraftOutput.model_validate(draft_output),
+            topic=TOPIC,
+            facts=facts(False),
+            rows=rows_,
+            read=read(),
+            applied_on=DAY,
+            date_assumed=False,
+            assumptions=listed,
+            assumed_rows=excused,
+        )
+
+    ok = run(output, both, (key,))
+    assert ok.issues == [] and ok.answer is not None
+    assert [r.result for r in ok.answer.holding_map.rows] == ["met", "unknown"]
+    # The same row, not excused: still refused.
+    assert run(output, both).issue_counts == {"unknown_holding": 1}
+    # An excused row needs its assumption shown.
+    bare = draft("definite", missing=False)
+    assert "assumption_missing" in run(bare, both, (key,)).issue_counts
+
+
+def test_a_draft_with_three_branches_is_corrected_then_keeps_the_first_two() -> None:
+    output = draft()
+    keys = critical_unknown(TOPIC, facts(False))
+    # Needed: only the first two facts; the rest are not required, so the third is a spare branch.
+    output["missing_info"] = [
+        {"fact_key": k, "condition": f"{k} ise", "result": "Sonuç değişmektedir."} for k in keys[:3]
+    ]
+
+    def run(final: bool) -> GateResult:
+        return check_draft(
+            DraftOutput.model_validate(output),
+            topic=TOPIC,
+            facts=facts(False),
+            rows=rows(),
+            read=read(),
+            applied_on=DAY,
+            date_assumed=False,
+            final=final,
+            needed=keys[:2],
+        )
+
+    first = run(False)
+    assert first.issue_counts == {"too_many_branches": 1}
+    # Soft: the answer is kept for the case the correction fails, with the first two branches.
+    assert first.answer is None and first.kept is not None
+    assert [m.fact_key for m in first.kept.missing_info] == keys[:MAX_BRANCHES]
+
+    last = run(True)
+    assert last.issues == [] and last.answer is not None
+    assert [m.fact_key for m in last.answer.missing_info] == keys[:MAX_BRANCHES]
+    assert last.drops.branches == 1
+
+
+def test_a_critical_fact_beyond_the_two_branches_is_named_in_one_line_not_hidden() -> None:
+    keys = critical_unknown(TOPIC, facts(False))
+    output = draft()
+    output["missing_info"] = [
+        {"fact_key": k, "condition": f"{k} ise", "result": "Sonuç değişmektedir."} for k in keys
+    ]
+
+    result = check_draft(
+        DraftOutput.model_validate(output),
+        topic=TOPIC,
+        facts=facts(False),
+        rows=rows(),
+        read=read(),
+        applied_on=DAY,
+        date_assumed=False,
+        final=True,
+    )
+
+    assert result.answer is not None
+    assert [m.fact_key for m in result.answer.missing_info] == keys[:MAX_BRANCHES]
+    # The rest are no branch, but none is lost: their labels are the "other information" line.
+    assert result.answer.further_unknowns == [TOPIC.fact(k).label for k in keys[MAX_BRANCHES:]]  # type: ignore[union-attr]
+    assert result.drops.branches == len(keys) - MAX_BRANCHES
+
+
+def test_a_definite_answer_missing_one_of_its_two_assumptions_is_refused() -> None:
+    listed = assumed_all()
+    assert len(listed) > 1
+
+    one = {**draft("definite", missing=False), "assumptions": stated(listed[:1])}
+    refused = check_assumed(one, listed)
+    assert refused.answer is None
+    assert refused.issue_counts == {"assumption_missing": len(listed) - 1}
+    # The last draft adds the missing ones from the list, in the listed words.
+    last = check_assumed(one, listed, final=True)
+    assert last.answer is not None
+    assert [a.key for a in last.answer.assumptions] == [a.key for a in listed]
+
+    both = {**draft("definite", missing=False), "assumptions": stated(listed)}
+    assert check_assumed(both, listed).issues == []
+
+
+def test_the_assumption_is_shown_in_the_listed_words_not_the_drafts() -> None:
+    listed = assumed_all()
+    output = {
+        **draft("definite", missing=False),
+        "assumptions": [{"key": a.key, "text": "Başka bir hukuki iddia."} for a in listed],
+    }
+
+    answer = check_assumed(output, listed).answer
+
+    assert answer is not None
+    assert [a.text for a in answer.assumptions] == [a.value for a in listed]
+
+
+def test_a_row_unknown_for_an_assumed_fact_needs_that_assumption_shown() -> None:
+    # Only the row's own dependency (not a critical fact) is assumed: it must still show.
+    key = "onceki_donem"
+    listed = [Assumption(key, TOPIC.fact(key).label, "Önceki dönem yoktur.")]  # type: ignore[union-attr]
+    the_row = rows("unknown")[0].model_copy(update={"depends_on_facts": [key]})
+    excused = (the_row.citation.source_id, " ".join(the_row.condition_quote.casefold().split()))
+    everything = facts(True)
+    facts_ = everything.model_copy(
+        update={
+            "facts": [
+                f.model_copy(update={"status": "unknown"}) if f.key == key else f
+                for f in everything.facts
+            ]
+        }
+    )
+    both = [
+        *verify_rows(
+            HoldingDraft.model_validate({"rows": [row("statute:4857:m18", M18_1, "met")]}),
+            read(),
+            DAY,
+        )[0],
+        the_row,
+    ]
+
+    def run(output: dict) -> GateResult:  # type: ignore[type-arg]
+        return check_draft(
+            DraftOutput.model_validate(output),
+            topic=TOPIC,
+            facts=facts_,
+            rows=both,
+            read=read(),
+            applied_on=DAY,
+            date_assumed=False,
+            assumptions=listed,
+            assumed_rows=(excused,),
+        )
+
+    bare = run(draft("definite", missing=False))
+    assert bare.issue_counts == {"assumption_missing": 1}
+    assert run({**draft("definite", missing=False), "assumptions": stated(listed)}).issues == []
+
+
+def test_a_general_answer_carries_its_differences_with_their_sources_and_no_map() -> None:
+    output = general()
+    cited = output["points"][0]["citations"]
+    output["differences"] = [
+        {"text": "Süre ilk gün başlamaktadır.", "citations": cited},
+        {"text": "Atfı olmayan fark.", "citations": []},
+    ]
+    output["assumptions"] = [{"key": "x", "text": "Varsayım olmamalıdır."}]
+
+    answer = check_general(output).answer
+
+    assert answer is not None
+    assert [d.text for d in answer.differences] == ["Süre ilk gün başlamaktadır."]
+    assert answer.holding_map.rows == []
+    # A general answer judges no case: it states no assumption.
+    assert answer.assumptions == []
+    assert cited_by_status(answer).approved + cited_by_status(answer).unreviewed == 2
+
+
+def test_a_case_answer_has_no_differences() -> None:
+    output = draft()
+    output["differences"] = [{"text": "Fark.", "citations": draft()["points"][0]["citations"]}]
+
+    answer = check(output).answer
+
+    assert answer is not None and answer.differences == []
+    assert answer.holding_map.rows

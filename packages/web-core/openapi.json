@@ -432,12 +432,28 @@
             "title": "Applied Law Text",
             "type": "string"
           },
+          "assumptions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AnswerAssumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
           "calculations": {
             "default": [],
             "items": {
               "$ref": "#/components/schemas/Calculation"
             },
             "title": "Calculations",
+            "type": "array"
+          },
+          "differences": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AnswerPoint"
+            },
+            "title": "Differences",
             "type": "array"
           },
           "disclaimer": {
@@ -453,6 +469,14 @@
             "title": "Fact Chips",
             "type": "array"
           },
+          "further_unknowns": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Further Unknowns",
+            "type": "array"
+          },
           "headline": {
             "title": "Headline",
             "type": "string"
@@ -465,6 +489,7 @@
             "items": {
               "$ref": "#/components/schemas/MissingInfo"
             },
+            "maxItems": 2,
             "title": "Missing Info",
             "type": "array"
           },
@@ -530,6 +555,33 @@
           "applied_law_text"
         ],
         "title": "Answer",
+        "type": "object"
+      },
+      "AnswerAssumption": {
+        "additionalProperties": false,
+        "description": "A fact the answer takes at its ordinary value instead of asking it (\"Varsayım: Yer altı işi\ndeğildir\"), written as one line. A `definite` answer that rests on one lists it here (task\n29b-2): a certainty that hides its assumption is the risk this field exists for.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "text"
+        ],
+        "title": "AnswerAssumption",
         "type": "object"
       },
       "AnswerEvent": {
@@ -3872,6 +3924,14 @@
           "condition_quote": {
             "title": "Condition Quote",
             "type": "string"
+          },
+          "depends_on_facts": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Depends On Facts",
+            "type": "array"
           },
           "fact_value": {
             "anyOf": [

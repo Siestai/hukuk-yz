@@ -22,6 +22,13 @@ Task 154d: a branch (`missing_info`) on a fact the case gives (known, or said no
 noise, a rule the case does not fall under: it drops from every draft, of a conditional answer
 only while another branch stays.
 
+Task 29b-2: a case answer may rest on the assumptions the intake listed (`Assumption`): a fact one
+of them closes does not stop a `definite` answer (not as an unknown critical fact, not as a holding
+row that is unknown for it alone), but then the answer states the assumption, one line each, and a
+`definite` answer with assumptions listed never shows none. Branches (`missing_info`) are at most
+two: the draft is corrected once, then the first two stay. A `bilgi` answer shows no holding map
+and may carry "önemli farklar" (`differences`), each with its source.
+
 Task 154c: a case whose numbers code computed (`agent.case_calc`) may state no other number of
 missing days and no other future date than computed (or written in the question, the facts or the
 sources): the draft is corrected once, then such a point or branch drops, such a sentence of the
@@ -36,7 +43,8 @@ from datetime import date
 from pydantic import BaseModel, ValidationError
 
 from agent.case_calc import CaseCalc, mismatch_feedback, wrong_numbers
-from agent.facts import critical_unknown
+from agent.facts import Assumption, critical_unknown
+from agent.holding import _row_key, _same_row
 from agent.llm_schemas import CitationPick, DraftOutput, MissingDraft
 from agent.sources import (
     ReadSource,
@@ -51,7 +59,10 @@ from agent.sources import (
 )
 from agent.topics import Topic, alias_form, dates_in
 from hukuk_models.chat import (
+    ASSUMPTION_MAX_CHARS,
+    MAX_MISSING_INFO,
     Answer,
+    AnswerAssumption,
     AnswerPoint,
     AnswerStatus,
     Calculation,
@@ -123,6 +134,7 @@ def cited_by_status(answer: Answer) -> GateCited:
     """Every citation the answer shows: of its points, its branches and its holding map."""
     cited = [c for p in answer.points for c in p.citations]
     cited += [c for m in answer.missing_info for c in m.citations]
+    cited += [c for d in answer.differences for c in d.citations]
     cited += [r.citation for r in answer.holding_map.rows] + answer.holding_map.citations
     unreviewed = sum(c.review_status == "analyzed" for c in cited)
     return GateCited(approved=len(cited) - unreviewed, unreviewed=unreviewed)
@@ -143,7 +155,9 @@ class GateResult:
 
 
 # The issues a draft is corrected for once and that never cost the answer.
-SOFT_ISSUES = frozenset({"uncited_required", "statute_cross_reference"})
+SOFT_ISSUES = frozenset({"uncited_required", "statute_cross_reference", "too_many_branches"})
+# The branches ("şu durumda değişir") an answer may have (task 29b-2).
+MAX_BRANCHES = MAX_MISSING_INFO
 
 # The statute's own cross-reference wording copied into the answer (task 154b; review round 1):
 # "17. maddenin II numaralı bendi", "(a) bendi dışında", "(a) bendi uyarınca". The answer names
@@ -224,7 +238,7 @@ def cross_references(draft: DraftOutput) -> list[str]:
     """The statute cross-reference wordings (`_CROSS_REFERENCE`) in the answer's own text: the
     headline, the points and the branches (task 154b); never a quote, a citation or what the
     text puts between quotation marks. Each wording once, in order."""
-    texts = [draft.headline, *(p.text for p in draft.points)]
+    texts = [draft.headline, *(p.text for p in draft.points), *(d.text for d in draft.differences)]
     texts += [t for m in draft.missing_info for t in (m.condition, m.result)]
     found = (
         m.group(0)
@@ -256,10 +270,12 @@ def draft_texts(draft: DraftOutput) -> list[str]:
     texts = [draft.headline, draft.reasoning_summary]
     texts += [p.text for p in draft.points]
     texts += [t for m in draft.missing_info for t in (m.condition, m.result)]
+    texts += [d.text for d in draft.differences]
     texts += [
         c.used_for
         for picks in [
             *[p.citations for p in draft.points],
+            *[d.citations for d in draft.differences],
             *[m.citations for m in draft.missing_info],
         ]
         for c in picks
@@ -392,11 +408,17 @@ def _chips(
     facts: CaseFacts,
     question_type: QuestionType,
     needed: Collection[str] | None = None,
+    assumed: Collection[str] = (),
 ) -> list[FactChip]:
     """The facts the answer rests on: those given, and the critical ones still missing (of
     `needed`, those that change this answer: `facts.critical_unknown`). A `bilgi` question judges
-    no case: only what the user gave (the scope) is shown."""
-    critical = set(critical_unknown(topic, facts, needed)) if question_type == "olay" else set()
+    no case: only what the user gave (the scope) is shown. A fact an assumption closes (`assumed`,
+    task 29b-2) is no unknown fact of the answer."""
+    critical = (
+        {k for k in critical_unknown(topic, facts, needed) if k not in assumed}
+        if question_type == "olay"
+        else set()
+    )
     return [
         FactChip(fact_key=f.key, label=f.label, status=f.status)
         for f in facts.facts
@@ -404,10 +426,20 @@ def _chips(
     ]
 
 
-def _status_note(status: AnswerStatus, date_assumed: bool, unread: Sequence[str]) -> str:
+def _status_note(
+    status: AnswerStatus, date_assumed: bool, unread: Sequence[str], assumed: bool = False
+) -> str:
+    """The note under the answer; with `assumed`, it says the answer rests on the assumptions it
+    states (task 29b-2)."""
     if status == "definite":
-        return "Verdiğiniz bilgilere göre."
+        return (
+            "Verdiğiniz bilgilere ve cevapta belirtilen varsayımlara göre."
+            if assumed
+            else "Verdiğiniz bilgilere göre."
+        )
     note = GENERAL_NOTE if status == "general" else "Eksik bilgiler nedeniyle koşullu cevaptır."
+    if assumed:
+        note += " Cevapta belirtilen varsayımlar esas alınmıştır."
     if date_assumed:
         note += f" {DATE_ASSUMED_NOTE}"
     if unread:
@@ -450,6 +482,22 @@ def _law_text(applied_on: date) -> str:
     return f"{applied_on.strftime('%d.%m.%Y')} tarihinde yürürlükte olan metin"
 
 
+def _assumption(listed: Assumption) -> AnswerAssumption:
+    """The assumption as the answer shows it: always the listed sentence. The draft's own wording
+    is never shown, so it cannot carry a legal claim the list does not make."""
+    line = " ".join(listed.value.split())[:ASSUMPTION_MAX_CHARS]
+    return AnswerAssumption(key=listed.key, label=listed.label, text=line)
+
+
+def _shown_assumptions(
+    draft: DraftOutput, listed: Mapping[str, Assumption]
+) -> list[AnswerAssumption]:
+    """The listed assumptions the draft names, each once, in its order; a key the list has not is
+    dropped (the draft invents no assumption)."""
+    keys = dict.fromkeys(item.key for item in draft.assumptions if item.key in listed)
+    return [_assumption(listed[k]) for k in keys]
+
+
 def check_draft(
     draft: DraftOutput,
     *,
@@ -469,6 +517,8 @@ def check_draft(
     calc: CaseCalc | None = None,
     question: str = "",
     today: date | None = None,
+    assumptions: Sequence[Assumption] = (),
+    assumed_rows: Collection[tuple[str, str]] = (),
 ) -> GateResult:
     """The answer of `draft`, or why there is none. `final`: the draft is the last one, made after
     the gate asked for a correction. Its points and branches with a sentence in the "-iyor" form
@@ -487,8 +537,11 @@ def check_draft(
     them one of a group is enough of (künye to group, task 26e); `needed`: the facts the question
     analysis says change this answer (task 154a), the only unknown critical facts that need a
     branch (None: all of them). `calc`: the case computed by code (task 154c), whose numbers the
-    answer may not contradict; `question` and `today` for that check."""
+    answer may not contradict; `question` and `today` for that check. `assumptions`: the facts the
+    case answer may take at their ordinary value (task 29b-2) and `assumed_rows`: the holding rows
+    (`holding.assumed_unknown_rows`) that are unknown for such a fact alone."""
     general = question_type == "bilgi"
+    listed = {} if general else {a.key: a for a in assumptions}
     sources = {s.source_id: s for s in read}
     drops = GateDrops()
     issues = []
@@ -651,6 +704,50 @@ def check_draft(
             )
         )
 
+    # At most two branches (task 29b-2), always: the draft is corrected once; then the first two
+    # stay, those on a critical fact still to be answered first. A critical unknown fact beyond
+    # the first two is no branch; it shows as one line ("netleşmesi gereken diğer bilgiler").
+    critical = [] if general else critical_unknown(topic, facts, needed)
+    required = set(critical[:MAX_BRANCHES])
+    if len(missing_info) > MAX_BRANCHES:
+        if final:
+            drops.branches += len(missing_info) - MAX_BRANCHES
+        else:
+            reject(
+                "too_many_branches",
+                f"missing_info en çok {MAX_BRANCHES} dal olabilir ve yalnız sorulan yönün sonucunu "
+                f"değiştirenleri söylemelidir; {len(missing_info)} dal yazılmıştır. En önemli "
+                f"{MAX_BRANCHES} dalı bırak.",
+                len(missing_info) - MAX_BRANCHES,
+            )
+        ranked = sorted(
+            range(len(missing_info)), key=lambda i: (missing_info[i].fact_key not in required, i)
+        )
+        keep = set(ranked[:MAX_BRANCHES])
+        missing_info = [m for i, m in enumerate(missing_info) if i in keep]
+    labels = {tf.key: tf.label for tf in topic.facts}
+    branch_keys = {m.fact_key for m in missing_info}
+    further_unknowns = (
+        []
+        if draft.status != "conditional"
+        else [labels[k] for k in critical if k not in branch_keys and k not in listed]
+    )
+
+    differences: list[AnswerPoint] = []
+    if general:
+        for d in draft.differences:
+            texts = [d.text, *(c.used_for for c in d.citations)]
+            cited = (
+                [] if final and _informal(texts) else _cite(d.citations, sources, applied_on, drops)
+            )
+            if cited:
+                differences.append(AnswerPoint(text=d.text, citations=cited))
+            else:
+                drops.points += 1
+
+    shown_assumptions = _shown_assumptions(draft, listed)
+    shown = {a.key for a in shown_assumptions}
+
     if general != (draft.status == "general"):
         reject(
             "status_type",
@@ -667,19 +764,40 @@ def check_draft(
                 "kendisini söyler, olaya göre değişen haller missing_info içinde kalır",
             )
     elif draft.status == "definite":
-        if missing := critical_unknown(topic, facts, needed):
+        # A fact an assumption closes is no unknown fact (task 29b-2).
+        if missing := [k for k in critical_unknown(topic, facts, needed) if k not in listed]:
             reject(
                 "critical_unknown",
                 f"kritik olgu bilinmezken kesin cevap verilemez: {', '.join(missing)}",
                 len(missing),
             )
+        # A certainty that rests on assumptions shows every one it rests on: the critical facts
+        # they close and the facts an excused unknown row depends on (all of them, not one).
+        resting = {k for k in critical_unknown(topic, facts, needed) if k in listed}
+        for r in rows:
+            if r.result == "unknown" and any(_same_row(_row_key(r), k) for k in assumed_rows):
+                resting |= set(r.depends_on_facts) & set(listed)
+        if absent := [k for k in listed if k in resting and k not in shown]:
+            if final:
+                shown_assumptions += [_assumption(listed[k]) for k in absent]
+            else:
+                reject(
+                    "assumption_missing",
+                    "kesin cevap varsayımlara dayanmaktadır: assumptions alanında dayandığın her "
+                    f"varsayımı key (listedeki key) ile yaz; eksik: {', '.join(absent)}.",
+                    len(absent),
+                )
         if unread:
             reject(
                 "unread_source",
                 f"okunamayan kaynak varken kesin cevap verilemez: {', '.join(unread)}",
                 len(unread),
             )
-        if any(r.result == "unknown" for r in rows):
+        # Only a row that is unknown for an assumed fact alone is excused (task 29b-2).
+        if any(
+            r.result == "unknown" and not any(_same_row(_row_key(r), k) for k in assumed_rows)
+            for r in rows
+        ):
             reject(
                 "unknown_holding",
                 "hüküm haritasında sonucu bilinmeyen satır varken kesin cevap verilemez",
@@ -691,9 +809,7 @@ def check_draft(
                 "koşullu cevap neye bağlı olduğunu (missing_info) söylemelidir",
             )
         represented = {m.fact_key for m in missing_info}
-        uncovered = [
-            key for key in critical_unknown(topic, facts, needed) if key not in represented
-        ]
+        uncovered = [key for key in critical[:MAX_BRANCHES] if key not in represented]
         if uncovered:
             reject(
                 "uncovered_critical_facts",
@@ -702,7 +818,9 @@ def check_draft(
                 "veya atıf uydurma; netleştirme iste veya kaynak yetersizliğini belirt.",
                 len(uncovered),
             )
-    cited_all = [c for p in points for c in p.citations]
+    cited_all = [c for p in points for c in p.citations] + [
+        c for d in differences for c in d.citations
+    ]
     uncited = uncited_required(
         must_cite, cited_all + [c for m in missing_info for c in m.citations], cite_groups
     )
@@ -729,13 +847,18 @@ def check_draft(
         answer = Answer(
             status=draft.status,
             question_type=question_type,
-            status_note=_status_note(draft.status, date_assumed, unread),
+            status_note=_status_note(draft.status, date_assumed, unread, bool(shown_assumptions)),
             headline=draft.headline,
-            fact_chips=_chips(topic, facts, question_type, needed),
+            fact_chips=_chips(topic, facts, question_type, needed, set(listed)),
             points=points,
             short_point_count=min(3, len(points)),
             missing_info=missing_info,
-            holding_map=HoldingMap(rows=rows, reasoning_summary=reasoning),
+            further_unknowns=further_unknowns,
+            assumptions=shown_assumptions,
+            differences=differences,
+            # A general answer judges no case: no map is shown (task 29b-2); the rows above still
+            # decided whether its headline stands.
+            holding_map=HoldingMap(rows=[] if general else rows, reasoning_summary=reasoning),
             calculations=calculations_of(topic, question_type, calc),
             read_sources=summarize(read),
             applied_law_date=applied_on,

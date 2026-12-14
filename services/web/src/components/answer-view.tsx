@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import type {
@@ -15,8 +16,6 @@ import { CalculationBox } from "./calculation-box";
 import { CitationList } from "./citation-list";
 import { FactsCard } from "./facts-card";
 
-/** Branches of "Şu durumda değişir" shown at most; the rest stay out of the screen. */
-const MAX_BRANCHES = 3;
 /** Known facts shown from the answer's own chips when the case is not at hand. */
 const MAX_CHIPS = 4;
 
@@ -44,6 +43,9 @@ export function AnswerView({
     onCorrect?: (message: string) => void;
 }) {
     const t = useTranslations("chat.answer");
+    const format = useFormatter();
+    const assumptionsId = useId();
+    const differencesId = useId();
     // Keyed on the type, not the status: the md. 25 gap answer to a bilgi question is `conditional`.
     const general = answer.question_type === "bilgi";
     const detailed = mode !== "short";
@@ -70,13 +72,20 @@ export function AnswerView({
         .filter((part) => part !== null)
         .join(" · ");
     const chips = answer.fact_chips.filter((chip) => chip.status !== "unknown").slice(0, MAX_CHIPS);
+    // The API bounds the branches (`missing_info` has at most two, task 29b-2): shown as they come.
     const changes = general
         ? detailed
             ? answer.missing_info
             : []
         : answer.status === "definite"
           ? []
-          : answer.missing_info.slice(0, MAX_BRANCHES);
+          : answer.missing_info;
+    // The critical unknown facts beyond the branches: one line, none hidden.
+    const furtherUnknowns = changes.length > 0 ? (answer.further_unknowns ?? []) : [];
+    // An answer stored before task 29b-2 has neither field. The assumptions show in both modes: a
+    // certain answer never hides what it takes for granted. "Önemli farklar" is detailed only.
+    const assumptions = answer.assumptions ?? [];
+    const differences = detailed && general ? (answer.differences ?? []) : [];
     const reasoning = detailed ? answer.holding_map.reasoning_summary : "";
 
     return (
@@ -163,6 +172,44 @@ export function AnswerView({
             {answer.calculations.map((calculation, index) => (
                 <CalculationBox key={index} calculation={calculation} />
             ))}
+            {assumptions.length > 0 ? (
+                <section
+                    aria-labelledby={assumptionsId}
+                    className="grid gap-1 border-t border-line pt-4"
+                >
+                    <h4 id={assumptionsId} className="text-sm font-semibold text-ink-2">
+                        {t("assumptions")}
+                    </h4>
+                    <ul className="grid gap-1 text-sm leading-relaxed text-ink-2">
+                        {assumptions.map((assumption) => (
+                            <li key={assumption.key} className="wrap-anywhere">
+                                {t("assumption", { text: assumption.text })}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ) : null}
+            {differences.length > 0 ? (
+                <section
+                    aria-labelledby={differencesId}
+                    className="grid gap-3 border-t border-line pt-4"
+                >
+                    <h4 id={differencesId} className="text-sm font-semibold text-ink-2">
+                        {t("differences")}
+                    </h4>
+                    <ul className="grid gap-3">
+                        {differences.map((difference, index) => (
+                            <li key={index} className="text-base leading-relaxed text-ink">
+                                <p className="wrap-anywhere">{difference.text}</p>
+                                <CitationList
+                                    citations={difference.citations}
+                                    onOpen={onOpenCitation}
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ) : null}
             {changes.length > 0 ? (
                 <section className="grid gap-3 border-t border-line pt-4">
                     <h4 className="text-sm font-semibold text-ink-2">
@@ -180,6 +227,11 @@ export function AnswerView({
                             </li>
                         ))}
                     </ul>
+                    {furtherUnknowns.length > 0 ? (
+                        <p className="wrap-anywhere text-sm leading-relaxed text-ink-2">
+                            {t("furtherUnknowns", { labels: format.list(furtherUnknowns) })}
+                        </p>
+                    ) : null}
                 </section>
             ) : null}
             {reasoning ? (
