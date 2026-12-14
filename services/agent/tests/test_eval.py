@@ -572,7 +572,14 @@ def test_a_case_states_its_branch_fact_so_the_branch_follow_up_opens(case_id: st
     more = follow_up(topic, first, answered, {})
 
     assert more is not None
-    assert {q.fact_key for q in more.questions} == set(case["expected"]["must_ask"])
+    # Task 29b-0: the case no longer lists these as `must_ask` (SB-039 `asks: none`); the template
+    # still asks them until the agent changes (29b-1), so the keys are stated here.
+    assert case["expected"]["must_ask"] == []
+    assert {q.fact_key for q in more.questions} == {
+        "dayanisma_talep_tarihi",
+        "tis_yararlanma_hukmu",
+        "hak_edis_tarihi",
+    }
 
 
 # Task 154a: a set of conversations (`--set`).

@@ -1,0 +1,35 @@
+id: IB-012
+# Kaynak: İbrahim'in prod test sorusu (28.11-07.12.2026, I11 "2016 bordroları"), yazım hatalarıyla olduğu gibi.
+# Görev 29b-0 (12.12.2026). Soru verilen olguya uygulanmış sonucu soruyor (geçersiz sayılan 2016 Temmuz ve
+# Ağustos bordroları, İPC uygulanır mı, zamanaşımına girmiş mi); kural sorusu değildir, ama hiçbir olgu
+# cevabı çevirmez: soru sorulmaz.
+# - Tutanakla teslim alındığı varsayılır, cevapta tek satır varsayım; banka ödeme dekontu ve makbuz istisnası
+#   yazılır (2020/8; İbrahim 11.12.2026).
+# - 10 yıllık zamanaşımı (5510 m.102/7) bordronun ait olduğu aydan başlar, tespit veya ibraz tarihinden
+#   değil (İbrahim 11.12.2026, 12.12.2026'da teyit). Bu yüzden 2016 Temmuz ve Ağustos için bugün (2026-12)
+#   düzenlenen raporda sonuç buna göre değerlendirilir; sonucu çıkarırken tarih hesabı kaynaktan yapılır.
+# - Tutar: bordronun ait olduğu ayın asgari ücretinin yarısı (2020/8 m.2.8.3); TL tutarı hesaplanmaz (md.29).
+# must_cite künyeleri KB'de okunabilir (kb_manifest: "5510 m.102" approved, "2020/8 m.2.8.1" ve "2020/8 m.2.8.3"
+# high); missing_in_kb yok.
+question: "2016 yılı t3mmuz ve ağustos aylarına ait ücret ödeme bordroları bugün düzenlenen raporla geçersiz sayıldığında ipc uygulanır mı, zamanımıza girmiş midir"
+expected:
+  topic: idari_para_cezasi
+  question_type: olay
+  domain: sosyal_guvenlik
+  status: conditional
+  asks: none
+  headline_contains:
+    - zamanaşımı
+  must_cite:
+    - 5510 m.102
+    - 2020/8 m.2.8.1
+    - 2020/8 m.2.8.3
+  must_ask: []
+  must_not: []
+  traps:
+    - Soru uygulama sorusudur (olgu verilmiş, sonuç soruluyor); tutanakla teslim alındığı varsayılır ve cevapta tek satırla yazılır, sorulmaz. Ödeme şekli ve defter türü sorulmaz.
+    - Ödemenin banka kanalıyla ya da makbuz mukabilinde yapıldığı hâl istisna olarak yazılır (2020/8 m.2.8.1).
+    - On yıllık zamanaşımı (5510 m.102/7) bordronun ait olduğu aydan başlar; raporun düzenlendiği, tespit edildiği ya da ibraz edildiği tarih başlangıç sayılmaz (İbrahim, 11.12.2026 ve 12.12.2026).
+    - Ceza tutarı bordronun ait olduğu ayın asgari ücretinin yarısıdır (2020/8 m.2.8.3); bugünkü asgari ücret esas alınmaz. TL tutarı hesaplanmaz (md.29).
+    - Tarih hesabı (2016 Temmuz ve Ağustos için sürenin dolup dolmadığı) kaynaktaki başlangıç kuralıyla yapılır; kaynakta okunmayan bir gün sınırı kesin söylenmez.
+tags: [sgk, idari-para-cezasi, bordro, zamanasimi, rapor-2026-12-11]

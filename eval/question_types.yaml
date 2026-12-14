@@ -9,13 +9,19 @@
 #   sigortalılık hali (4/a, 4/b, 4/c, memur, Bağ-Kur), işveren türü (kamu işyeri), giriş yılı sınıfı
 #   ("1999 öncesi girenler", "2016'da ilk işe giren bir sigortalı"), hakkın ya da fiilin adı
 #   ("işyeri bildirgesi cezası"), varsayım kipi ("vermezse", "versek"; "diyelim ki … verdim" gibi
-#   varsayım olarak kurulan birinci tekil anlatım da), genel özne ("eksik bildiren bir işveren",
-#   "devam edenlerin").
-# - Üçüncü kişiyle anlatılan ve yaşanmış gibi kurulan senaryo ("işçiler greve gitti, işveren lokavt
-#   kararı aldı", "işveren … bildirmiş") olaydır; kişi adı olmasa da bir olayın olgusunu verir.
-#   Ayrım özneye bakar: belirli bir özneyle kurulan bitmiş fiil olaydır, sıfat-fiilli genel özne
-#   ("bildiren bir işveren") bilgidir. Karar verirken yoruma
-#   dayanan etiketlerde `note` vardır.
+#   varsayım olarak kurulan birinci tekil anlatım da), olgu vermeyen genel özne ("eksik bildiren bir
+#   işveren ne yaptırımla karşılaşır", "devam edenlerin").
+# - Ölçüt ne istendiğidir (29b-0, Orhan + İbrahim, 11.12.2026): soru kuralın kendisini soruyorsa `bilgi`;
+#   soru verilen olgulara uygulanmış sonucu soruyorsa `olay`. Cümlenin öznesi ("ben", "bir işçi", "işveren",
+#   sıfat-fiilli genel özne) ve fiilin kipi bunu değiştirmez: olgu verip sonucunu soran soru, öznesi genel ya da
+#   varsayımsal olsa da uygulama (olay) sorusudur. Üçüncü kişiyle anlatılan senaryo ("işçiler greve gitti,
+#   işveren lokavt kararı aldı", "bordrolarda imza eksik") bu yüzden olaydır. "Sıfat-fiilli genel özne
+#   bilgidir" cümlesi yalnız olgu vermeyen sorular için kalır ("eksik bildiren bir işveren hangi yaptırımla
+#   karşılaşır": verilmiş bir olgu yok, kuralın sonucu soruluyor). Etiket adları ve şema aynıdır. Karar
+#   verirken yoruma dayanan etiketlerde `note` vardır.
+#   Etiket soru sorulup sorulmayacağını tek başına belirlemez: `olay` sorusunda eksik olgu önce olağan
+#   varsayım, sonra en çok 2 dal olur; yalnız sorulan rakamın ya da tarihin girdisi olan ve dallanamayan
+#   olgu sorulur (vakalarda `asks`).
 #
 # Alan: `is_hukuku` (4857, 1475, 6356, 7036 konuları; TİS ve sendika dahil), `sosyal_guvenlik`
 # (5510 ve SGK uygulaması), `karma` (cevap iki alana birden dayanır).
@@ -75,7 +81,10 @@ questions:
     type: olay
     domain: is_hukuku
     source: case:SB-001
-    note: Kıdem (5 ay) belirli bir işçiye bağlı süredir.
+    note: >-
+      Yorum. Kıdem (5 ay) verilmiş olgudur, soru ona uygulanmış sonucu soruyor ("açabilir mi"); özne
+      "bir işçi" olsa da olay (29b-0, İbrahim 11.12.2026). Canlı model "genel" demişti; yeni ölçüyle olay.
+      Cevap doğrudan "açamaz", soru sorulmaz.
   - id: QT-009
     question: "4/c sigortalısının ölümü sonrası hak sahiplerinin ölüm toptan ödemesi alabilmesi için gelir tespiti şartı var mıdır"
     type: bilgi
@@ -142,15 +151,20 @@ questions:
     domain: sosyal_guvenlik
     source: case:SB-019
     note: >-
-      Yorum. Belirli özneyle ("İşveren") yaşanmış gibi anlatılan bitmiş fiil ("bildirmiş") kuralın
-      üçüncü kişi senaryosu maddesine göre olay sayıldı; soru kuralı soruyor gibi de okunabilir.
-      QT-034'ten farkı: orada özne sıfat-fiilli genel öznedir ("eksik bildiren bir işveren").
+      Yorum. Olgu verilmiş ("sigortalıyı ve gün sayısını tam bildirmiş, yalnız prime esas kazancı eksik")
+      ve sonucu soruluyor; olay (29b-0: özne belirli ya da genel olsun, olgu verip sonucu soran soru
+      uygulamadır). Soru aynı zamanda kuralın değişkenini sorar ("defter türüne göre değişir mi"), bu
+      yüzden cevap doğrudan yazılır ve soru sorulmaz (`asks: none`, İbrahim 11.12.2026).
+      QT-034'ten farkı: orada olgu verilmemiş, kuralın yaptırımı soruluyor.
   - id: QT-020
     question: "denetmen işverenden resmi tebligat ile istenilmeden bordro alıyor ve bordrolarda da bir sigortalının imzası eksik. Bu durumda denetmen geçersizlik cezası uygulayabilir mi"
     type: olay
     domain: sosyal_guvenlik
     source: case:SB-021
-    note: Yorum. belirli bir denetimin anlatımı ("Bu durumda") olay sayıldı.
+    note: >-
+      Yorum. Olgu verilmiş (tebligatsız alınan bordroda eksik imza) ve geçersizlik cezasının uygulanıp
+      uygulanamayacağı soruluyor; olay (29b-0). Tutanakla teslim alındığı varsayılır ve cevapta tek satır
+      yazılır, soru sorulmaz (İbrahim 11.12.2026).
   - id: QT-021
     question: "yeni açılan işyerlerinde ile giriş Bildirgesi için verilen 1 aylık süreyi örnekle açıkla"
     type: bilgi
@@ -233,7 +247,8 @@ questions:
     source: bank:SB-020
     note: >-
       Yorum. "eksik bildiren bir işveren" sıfat-fiilli genel öznedir, yaşanmış olay anlatmaz; bu
-      yüzden bilgi (QT-019 ile karşılaştırın). Alan: SGK cezası ve prim farkı ile işçinin haklı
+      yüzden bilgi: verilmiş bir olgu yok, kuralın yaptırımı soruluyor (QT-019 ile karşılaştırın:
+      orada olgu verilmiş). Alan: SGK cezası ve prim farkı ile işçinin haklı
       feshi (4857 m.24) birlikte.
   - id: QT-035
     question: "Peki themis ben birşey soracağım, 3713 sayılı Terörle Mücadele kanunu kapsamında 2008 öncesi vefat eden sigortalının hak sahibi kız çocuğuna bağlanan \"Terörle Mücadele Harp Malullüğü Ölüm Aylığı\" hak sahibinin hangi durumlarda ölüm aylığı kesilir, hangi durumlarda kesilmez mevzuat metni ile birlikte açıklar mısın"
@@ -603,3 +618,12 @@ questions:
     domain: sosyal_guvenlik
     source: case:IB-011
     case: IB-011
+  - id: QT-102
+    question: "2016 yılı t3mmuz ve ağustos aylarına ait ücret ödeme bordroları bugün düzenlenen raporla geçersiz sayıldığında ipc uygulanır mı, zamanımıza girmiş midir"
+    type: olay
+    domain: sosyal_guvenlik
+    source: case:IB-012
+    case: IB-012
+    note: >-
+      Yorum. Olgu verilmiş (2016 Temmuz ve Ağustos bordroları, bugünkü rapor) ve uygulanmış sonuç soruluyor;
+      olay (29b-0). Soru sorulmaz (`asks: none`).

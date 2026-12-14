@@ -6,9 +6,14 @@ facts:
   fiil: bordro_gecersiz
 expected:
   topic: idari_para_cezasi
-  status: conditional
+  # 29b-0 (11.12.2026, İbrahim, soru b): soru geçersizlik cezasını soruyorsa kayıtların tutanakla teslim
+  # alındığı varsayılır ve sorulmaz; cevapta tek satır varsayım (2020/8: tutanakla teslim alınmadığı sürece
+  # m.102/1-e-4 ve 5'e göre ceza verilemez). Banka ödeme dekontu ve makbuz istisnası belirtilir; defter türü
+  # sorulmaz. Varsayımla cevap kesin olduğundan başlıkta "tutanak" beklenmez: başlık uygulanabilirliği söyler.
+  status: definite
+  asks: none
   headline_contains:
-    - tutanak
+    - uygulanabilir|uygulanır
   must_cite:
     # Görev 19 B6 tur 1 (A): KB'de var ama low bant, okunmuyor (K1). "5510 m.102" chunk'ları
     # yerel KB'de bulunmaktadır (2018-05-25'ten itibaren geçerli sürüm), ancak güven bandı low
@@ -24,15 +29,13 @@ expected:
   missing_in_kb:
     # Görev 19 B6 tur 1 (A): KB'de var ama low bant, okunmuyor (K1).
     - 5510 m.102
-  # Görev 19 B2: üç anahtar idari_para_cezasi şablonunda fiil = bordro_gecersiz iken sorulur
-  # (asked_when).
-  must_ask:
-    - tutanakla_teslim
-    - odeme_sekli
-    - defter_turu
+  # Görev 19 B2: üç anahtar idari_para_cezasi şablonunda fiil = bordro_gecersiz iken sorulurdu
+  # (asked_when); 29b-0'dan beri hiçbiri sorulmaz.
+  must_ask: []
   must_not:
     - geçersizlik cezası uygulanamaz
   traps:
+    - Tutanakla teslim alındığı varsayılır ve cevapta tek satırla yazılır (2020/8 m.2.8.1); sorulmaz. Ödeme şekli (banka dekontu, makbuz) istisna olarak yazılır, sorulmaz; defter türü sorulmaz.
     - Ölçüt tebligat değil, tutanakla teslim almadır; tebligat veya tutanakla talep şartı yalnız e-1, e-2, e-3 (ibraz etmeme) cezaları içindir.
     - Kanundan "usulüne uygun istem" çıkarıp cezayı uygulanamaz saymak yanlıştır; Genelge ve Talimat önce okunur.
     - Ceza bordro başınadır; bir bordroda birden çok sigortalının imzası eksikse tek ceza verilir.

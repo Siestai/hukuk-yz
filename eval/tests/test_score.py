@@ -12,7 +12,10 @@ import yaml
 EVAL = Path(__file__).parents[1]
 FIXTURES = EVAL / "fixtures"
 CASES = EVAL / "cases"
-IDS = ["SB-001", "SB-016", "SB-026"]
+# Task 29b-0: SB-001 left this list: it asks nothing now (`asks: none`, `definite`), so its fixture
+# answer (conditional, six questions asked) is no longer a flow of its case. The fixtures stay as
+# plain answers (the contract and chat tests read them).
+IDS = ["SB-016", "SB-026"]
 # The scenarios are the case flow of task 15 (a clarification, then the answer). A case that is a
 # bilgi question (task 26b) asks nothing and is answered `general`: its fixture is the
 # `<id>.general.answer.json`, scored with no question asked.
@@ -36,7 +39,7 @@ def _fixture_answer(name: str) -> dict[str, Any]:
 
 def test_cases_are_well_formed() -> None:
     paths = sorted(CASES.glob("*.yaml"))
-    assert len(paths) == 31
+    assert len(paths) == 32
     for path in paths:
         case = score_module.load_case(path)
         assert case["id"] == path.stem
@@ -213,8 +216,9 @@ def test_scorer_catches_what_it_should() -> None:
     assert by_name["disclaimer"].value == 0.0
     assert by_name["schema"].value == 0.0
     # must_ask cannot be measured without the clarification (SB-016 asks nothing since task 26b)
-    sb001 = score_module.load_case(CASES / "SB-001.yaml")
-    none = {m.name: m for m in score_module.score(_fixture_answer("SB-001.answer.json"), sb001)}
+    # (IB-007 keeps a `must_ask` until 29b; SB-001's list is empty since 29b-0.)
+    asking = score_module.load_case(CASES / "IB-007.yaml")
+    none = {m.name: m for m in score_module.score(_fixture_answer("SB-001.answer.json"), asking)}
     assert none["must_ask"].value is None
 
 

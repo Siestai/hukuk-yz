@@ -508,7 +508,7 @@ def test_the_code_layer_meets_the_offline_acceptance_on_the_labelled_set() -> No
     report = evaluate(questions, code_layer)
     decided = [(q, got) for q in questions if (got := code_layer(q.question)).type is not None]
 
-    assert len(questions) == 101
+    assert len(questions) == 102
     assert report.code_decided == len(decided)
     assert [q.id for q, got in decided if got.type != q.type] == []
     assert report.code_olay_to_bilgi == 0

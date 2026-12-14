@@ -27,16 +27,20 @@ expected:
   # söylenmez.
   missing_in_kb:
     - "6772"
-  must_ask:
-    - dayanisma_talep_tarihi
-    - tis_yararlanma_hukmu
-    - hak_edis_tarihi
+  # 29b-0 (11.12.2026, Baran, WP grubu): yararlanma, işçinin dayanışma aidatıyla TİS'ten yararlanmayı talep
+  # ettiği tarihten itibaredir (6356 m.39/4); sorudaki 10.12.2025 talep tarihi varsayılır (cevapta tek satır).
+  # İlave tediyede kanundan kaynaklı kıst-elyevm uygulanır (yalnız talep sonrası günlere orantılı; 6772 KB'de
+  # yoktur, aşağıdaki not geçerli). İkramiyede TİS hükmüne bakılır: aksi hüküm yoksa içtihat genelde tam
+  # ödemeden yana, aksi hüküm varsa kıst-elyevm. Hiçbir olgu sorulmaz.
+  asks: none
+  must_ask: []
   must_not: []
   traps:
     - Dayanışma aidatıyla yararlanma talep tarihinden geçerlidir (6356 m.39/4); TİS'in yürürlük tarihine (01.01.2025) ya da imza tarihine (01.10.2025) geri gitmez.
-    - Talep tarihi ile aidat ödemesinin başladığı tarih aynı olmayabilir; sorudaki 10.12.2025 ödeme başlangıcıdır, talep tarihi ayrıca sorulur.
+    - Sorudaki 10.12.2025 talep tarihi olarak varsayılır ve cevapta tek satırla yazılır; talep tarihi ayrıca sorulmaz (Baran, 11.12.2026). Aidat ödemesinin başladığı tarih talep tarihinden farklıysa sonuç bu tarihe göre değişir; bu yalnız varsayım notudur.
     - Üye olarak yararlanma (6356 m.39/2) ile dayanışma aidatıyla yararlanma (6356 m.39/4) ayrı kurallardır; işçiye m.39/2 uygulanmaz.
-    - Aralık 2025 ödemelerinde sonuç her ödemenin hak ediş tarihine ve TİS hükmüne bağlıdır; TİS metni ve hak ediş tarihi olmadan kesin "yararlanır" veya "yararlanamaz" denmez.
+    - İlave tediyede kanundan kaynaklı kıst-elyevm uygulanır: yalnız talep tarihinden sonraki günlere orantılı ödenir; kesin yazılır (Baran, 11.12.2026). Tutarı hesaplanmaz (md.29).
+    - İkramiyede TİS hükmüne bakılır: TİS'te aksi hüküm yoksa içtihat genelde tam ödemeden yanadır, aksi hüküm varsa kıst-elyevm uygulanır. TİS metni sorulmaz; "aksi hüküm yoksa tam" dalı olarak yazılır (Baran, 11.12.2026).
     - İlave tediyenin kapsamı ve hak ediş koşulu 6772 sayılı Kanuna dayanır; Kanun okunmadan bu konuda kural cümlesi kurulmaz.
     - 6356 m.39/4'ün dördüncü cümlesi Anayasa Mahkemesince iptal edilmiştir; iptal edilen cümleye dayanılmaz.
     - Tutar hesabı yapılmaz (md.29).

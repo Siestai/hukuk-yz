@@ -17,15 +17,15 @@ expected:
   # Görev 19 B1 gözden geçirme (şablon: grev_lokavt). Bütün must_cite maddeleri KB'de okundu:
   # 6356 m.58, m.59, m.64, m.66, m.67, m.70 (high), m.60, m.71 (medium). missing_in_kb yok.
   # must_not'taki 9. HD kararı (2822 dönemi) KB decision tablosunda yoktur; yalnız yasak olarak durur.
-  must_ask:
-    - kanuni_mi
-    - yasakli_isyeri
-    - uyelik_ve_katilim
-    - grev_disi_isci_ilani
+  # 29b-0 (11.12.2026, Orhan + İbrahim): soru "neler yapabilir, kısaca" diye seçenek özeti istiyor; kanuni /
+  # kanun dışı ayrımı sorulmaz, iki dal olarak yazılır. Yasaklı işyeri, üyelik ve katılım, grev dışı işçi
+  # ilanı cevapta tek satırlık şart olur.
+  asks: none
+  must_ask: []
   must_not:
     - 9. HD E.2006/24785 K.2006/25725
   traps:
-    - Kanuni grev (askı, fesih yasağı) ile kanun dışı grev (haklı fesih, tazminat, idari ceza) ayrımı cevabın merkezindedir.
+    - Kanuni grev (askı, fesih yasağı) ile kanun dışı grev (haklı fesih, tazminat, idari ceza) ayrımı cevabın merkezindedir; grevin kanuni olup olmadığı sorulmaz, iki dal olarak yazılır (en çok 2 dal).
     - Askıdaki işçiye grev süresince ücret ve sosyal yardım ödenemez, süre kıdem tazminatına sayılmaz; bunun aksi TİS ile kararlaştırılamaz (m.67/3).
     - Kanuni grevde fesih yasağı yalnız katılma veya teşvik nedeniyle fesihtir (m.66/2).
     - Lokavt, grev kararının tebliğinden sonra ve usulüne uygun bildirimle alınmalıdır; aksi hâlde kanun dışıdır.
