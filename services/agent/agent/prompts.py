@@ -385,7 +385,8 @@ ASPECT_SKELETONS: dict[AskedAspect, str] = {
     "hakkı düşüren halleri yaz.",
     "usul": "Usul: yapılacak işlemleri sırasıyla, sürelerini, merciini ve gereken belgeyi yaz.",
     "tutar": "Tutar: formülü, esas alınan ücret veya kazancı ve hesabın girdilerini yaz; hesap "
-    "yapma, sonuç tutarı yazma.",
+    "yapma. Sonuç tutarını yalnız hesap motorunun sonucu verilmişse ve onun yazdığı gibi yaz; "
+    "verilmemişse sonuç tutarı yazma.",
     "sure": "Süre: süreyi, başlangıcını ve süre geçince doğan sonucu yaz.",
     "yaptirim": "Yaptırım: yükümlülüğü ve süresini, yaptırımı, yaptırımı artıran ve azaltan "
     "halleri, dayanağı yaz.",

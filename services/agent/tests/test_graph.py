@@ -3337,7 +3337,86 @@ async def test_the_counter_case_still_asks_the_missing_fact_that_changes_its_out
     events = await turn(graph, RunRequest(thread_id=unique_thread(), text=text))
 
     assert only(events, FactsEvent).question_type == "olay"
-    assert _asked(events) == ["yardim_niteligi"]
+    # The amount is asked: one question, the wage with the regular benefits (task 29b-3).
+    assert _asked(events) == ["ucret"]
+
+
+def _ihbar_amount_intake() -> dict[str, Any]:
+    return {
+        "topic": "kidem_ihbar",
+        "title": "İhbar tazminatı",
+        "scope": "somut",
+        "facts": [
+            {"key": "soru_konusu", "option": "ihbar", "status": "known"},
+            {"key": "fesih_tarihi", "value": "10.10.2026", "status": "known"},
+            {"key": "fesih_nedeni", "option": "isveren", "status": "known"},
+            {"key": "hizmet_suresi", "value": "3 yıl", "status": "known"},
+        ],
+        "needed_facts": ["ucret"],
+    }
+
+
+async def test_an_amount_question_with_the_wage_given_is_computed_and_the_amount_is_the_engines(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Task 29b-3 (IB-007 with the wage in the question): nothing is asked, `hukuk_calc` computes
+    40.000 / 30 x 42 = 56.000,00 TL, a draft with another amount is corrected once, and the trace
+    holds no value of the case (KVKK md. 31)."""
+    import logging
+
+    caplog.set_level(logging.INFO)
+    wrong = draft(topic_id="kidem_ihbar", headline="İhbar tazminatı 18.666,67 TL'dir.")
+    right = draft(topic_id="kidem_ihbar", headline="İhbar tazminatı brüt 56.000,00 TL'dir.")
+    script = Script(intake=_ihbar_amount_intake(), drafts=[wrong, right])
+    graph = make_graph(script)
+    text = (
+        "3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, brüt 40.000 TL maaşla, "
+        "ihbar tazminatı ne kadar"
+    )
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=text))
+
+    assert _asked(events) == []
+    answer = only(events, AnswerEvent).answer
+    assert answer.headline == "İhbar tazminatı brüt 56.000,00 TL'dir."
+    computed = answer.calculations[0]
+    assert computed.title == "İhbar tazminatı tutarı"
+    assert "56.000,00 TL" in (computed.summary or "") and computed.needs == []
+    assert [c.title for c in answer.calculations[1:]] == ["Kıdem tazminatı"]
+    assert len(script.of("draft")) == 2
+    outputs = _trace_outputs(caplog)
+    assert outputs["node draft"]["calculation"] == {
+        "computed": True,
+        "amount_kinds": ["ihbar"],
+        "not_computed": None,
+        "groups_dropped_by": {},
+    }
+    assert "56.000" not in str(outputs) and "40.000" not in str(outputs)
+
+
+async def test_a_condition_question_never_asks_the_wage_even_if_the_model_lists_it() -> None:
+    """Task 29b-3: the wage is the input of an amount; "kıdem alır mı" asks the condition."""
+    script = Script(
+        intake={
+            "topic": "kidem_ihbar",
+            "title": "Kıdem tazminatı",
+            "scope": "somut",
+            "facts": [
+                {"key": "soru_konusu", "option": "kidem_hakki", "status": "known"},
+                {"key": "fesih_tarihi", "value": "10.10.2026", "status": "known"},
+                {"key": "fesih_nedeni", "option": "isveren", "status": "known"},
+                {"key": "hizmet_suresi", "value": "5 yıl", "status": "known"},
+            ],
+            "needed_facts": ["ucret", "yardim_niteligi"],
+        },
+        drafts=[draft(topic_id="kidem_ihbar")],
+    )
+    graph = make_graph(script)
+    text = "5 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, kıdem tazminatı alır mı"
+
+    events = await turn(graph, RunRequest(thread_id=unique_thread(), text=text))
+
+    assert _asked(events) == []
 
 
 async def test_a_new_question_after_a_case_asks_nothing_and_shows_no_earlier_fact(

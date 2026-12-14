@@ -12,10 +12,13 @@ written as conditions of the result."""
 import calendar
 import re
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any, Literal
+
+from hukuk_calc.money import amounts_in, format_tl
 
 from agent.llm_schemas import RowDraft, ThresholdDraft
 from agent.topics import alias_form, dated_spans, parse_date
@@ -488,12 +491,27 @@ class CaseCalc:
     days: set[int] = field(default_factory=set)
     dates: set[date] = field(default_factory=set)
     kinds: frozenset[ThresholdKind] = frozenset()
+    # Task 29b-3, an amount computation (`agent.amount_calc`): the TL amounts the answer may state
+    # (None: not an amount computation, TL amounts are not checked), the kinds computed
+    # ("ihbar", "kidem"), the draft's instruction and what the correction tells it the computation
+    # gave.
+    amounts: frozenset[Decimal] | None = None
+    amount_kinds: tuple[str, ...] = ()
+    prompt: str = ""
+    told: str = ""
 
     def trace(self) -> dict[str, Any]:
         """What the trace keeps (KVKK md. 31): only facts of the computation that hold no value
         of the user's case. No missing days, no date, no input: they are derived from the user's
         day count and start date and stay in the answer only."""
         reason = None
+        if self.amounts is not None:
+            reason = MISSING_FACT if self.calculation.needs else None
+            return {
+                "computed": self.computed,
+                "amount_kinds": list(self.amount_kinds),
+                "not_computed": reason,
+            }
         if not self.computed:
             reason = NO_THRESHOLD_CODE
         elif self.calculation.needs:
@@ -653,6 +671,8 @@ def ungrouped_rows(thresholds: Sequence[tuple[int, RowThreshold]]) -> list[int]:
 
 def prompt_block(calc: CaseCalc) -> str:
     """What the draft is told of the computation: the fixed numbers, never to be recomputed."""
+    if calc.amounts is not None:
+        return calc.prompt
     c = calc.calculation
     if not calc.computed:
         return (
@@ -717,19 +737,38 @@ def stated_days(text: str) -> set[int]:
     return {_digits(m[1]) for p in _STATED_DAYS for m in p.finditer(folded)}
 
 
-def wrong_numbers(text: str, calc: CaseCalc, known: set[date], today: date) -> list[str]:
-    """The missing-day counts and future dates `text` states that the computation does not
-    have (`known`: the dates of the question, facts and sources, which may be repeated)."""
+def wrong_numbers(
+    text: str,
+    calc: CaseCalc,
+    known: set[date],
+    today: date,
+    known_amounts: Collection[Decimal] = (),
+) -> list[str]:
+    """The missing-day counts, future dates and (for an amount computation, task 29b-3) TL amounts
+    `text` states that the computation does not have (`known`, `known_amounts`: the dates and
+    amounts of the question, facts and sources, which may be repeated)."""
     wrong = [f"{tr_number(d)} gün" for d in sorted(stated_days(text) - calc.days)]
     wrong += [
         tr_date(d)
         for d, _, _ in dated_spans(text)
         if d > today and d not in calc.dates and d not in known
     ]
+    if calc.amounts is not None:
+        wrong += [
+            format_tl(a)
+            for a, _, _ in amounts_in(text)
+            if a not in calc.amounts and a not in known_amounts
+        ]
     return list(dict.fromkeys(wrong))
 
 
 def mismatch_feedback(wrong: Sequence[str], calc: CaseCalc) -> str:
+    if calc.amounts is not None:
+        return (
+            f"cevapta hesap motorununkinden farklı TL tutarı yazılmıştır: {', '.join(wrong)}. "
+            f"Hesap motorunun sonucu: {calc.told}. Bu tutarları aynen kullan, kendin hesap "
+            "yapma."
+        )
     computed = []
     for a in calc.calculation.alternatives:
         if a.missing_days is not None:

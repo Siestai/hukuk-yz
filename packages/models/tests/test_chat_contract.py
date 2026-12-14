@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from hukuk_models.chat import (
     Answer,
+    Calculation,
     CaseFacts,
     ChatEvent,
     Clarification,
@@ -539,3 +540,11 @@ def test_a_new_answer_with_three_branches_is_still_rejected() -> None:
     raw = _four_branch_turn()["answer"]
     with pytest.raises(ValidationError, match="at most 2"):
         Answer.model_validate(raw)
+
+
+def test_a_calculation_needs_a_need_an_alternative_or_a_summary() -> None:
+    """Task 29b-3: an amount computation has a summary and no alternative."""
+    assert Calculation(title="t", summary="56.000,00 TL").summary == "56.000,00 TL"
+    assert Calculation(title="t", needs=["Brüt ücret"]).needs == ["Brüt ücret"]
+    with pytest.raises(ValidationError):
+        Calculation(title="t", inputs=["x"])

@@ -1576,3 +1576,59 @@ def test_a_deciding_fact_empties_the_roles_and_a_default_needs_no_critical_fact(
     assert not topic.fact("onceki_tespit_tarihi").critical  # type: ignore[union-attr]
     assert roles.ask == [] and roles.branch == []
     assert [a.key for a in roles.assume] == ["onceki_tespit_tarihi"]
+
+
+def test_a_fact_asked_by_an_aspect_is_asked_exactly_when_the_question_asks_it() -> None:
+    """Task 29b-3: the wage is asked of an amount question (aspect `tutar`) and of no other, and
+    its question covers the benefits' (`also_asks`)."""
+    from agent.facts import with_aspect_facts
+
+    topic = get_topic("kidem_ihbar")
+    facts = build_facts(
+        topic,
+        IntakeOutput(
+            topic=topic.id,
+            title="t",
+            facts=[IntakeFact(key="soru_konusu", option="ihbar", status="known")],
+        ),
+        None,
+        question="q",
+        today=date(2026, 12, 14),
+    )
+
+    assert with_aspect_facts(topic, facts, ["fesih_tarihi"], ["tutar"]) == ["fesih_tarihi", "ucret"]
+    assert with_aspect_facts(topic, facts, ["ucret", "fesih_tarihi"], ["kosul"]) == ["fesih_tarihi"]
+    assert with_aspect_facts(topic, facts, ["yardim_niteligi"], ["tutar"]) == ["ucret"]
+    # No analysis stays no analysis unless the aspect asks something.
+    assert with_aspect_facts(topic, facts, None, ["kosul"]) is None
+    assert with_aspect_facts(topic, facts, None, ["tutar"]) == ["ucret"]
+    # A wage that is given is not asked again.
+    given = facts.model_copy(
+        update={
+            "facts": [
+                Fact(key=f.key, label=f.label, value="40.000 TL", status="known")
+                if f.key == "ucret"
+                else f
+                for f in facts.facts
+            ]
+        }
+    )
+    assert with_aspect_facts(topic, given, [], ["tutar"]) == []
+    # A bilgi question ("kıdem tazminatı tavanı ne kadar") asks the rule, not a fact of a case:
+    # the aspect `tutar` does not ask the wage.
+    assert with_aspect_facts(topic, facts, ["fesih_tarihi"], ["tutar"], "bilgi") == ["fesih_tarihi"]
+    assert with_aspect_facts(topic, facts, None, ["tutar"], "bilgi") is None
+
+
+def test_the_wage_is_critical_only_for_a_question_that_asks_it() -> None:
+    topic = get_topic("kidem_ihbar")
+    facts = build_facts(
+        topic,
+        IntakeOutput(topic=topic.id, title="t", facts=[]),
+        None,
+        question="q",
+        today=date(2026, 12, 14),
+    )
+
+    assert "ucret" not in critical_unknown(topic, facts)
+    assert "ucret" in critical_unknown(topic, facts, ["ucret"])

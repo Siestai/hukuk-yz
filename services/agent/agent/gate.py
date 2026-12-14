@@ -39,9 +39,12 @@ import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 
+from hukuk_calc.money import amounts_in
 from pydantic import BaseModel, ValidationError
 
+from agent.amount_calc import TITLES as AMOUNT_TITLES
 from agent.case_calc import CaseCalc, mismatch_feedback, wrong_numbers
 from agent.facts import Assumption, critical_unknown
 from agent.holding import _row_key, _same_row
@@ -467,6 +470,15 @@ def known_dates(
     return found | {applied_on} | ({facts.event_date} if facts.event_date else set())
 
 
+def known_amounts(question: str, facts: CaseFacts) -> set[Decimal]:
+    """The TL amounts an answer may repeat besides the computed ones (task 29b-3): the user's own,
+    those of the question and the facts. Never those of the sources read: an amount in a passage
+    (an old ceiling) is not this case's, and the model writes only what the engine computed
+    (md. 29)."""
+    texts = [question, *(f.value or "" for f in facts.facts)]
+    return {a for t in texts for a, _, _ in amounts_in(t)}
+
+
 def calculations_of(
     topic: Topic, question_type: QuestionType, calc: CaseCalc | None
 ) -> list[Calculation]:
@@ -475,7 +487,13 @@ def calculations_of(
     if question_type == "bilgi":
         return []
     computed = [calc.calculation] if calc is not None else []
-    return computed + [Calculation(title=c.title, needs=c.needs) for c in topic.calculations]
+    # The template's need of an amount the engine computed (or asked for) is that calculation.
+    covered = {AMOUNT_TITLES[k] for k in calc.amount_kinds} if calc is not None else set()
+    return computed + [
+        Calculation(title=c.title, needs=c.needs)
+        for c in topic.calculations
+        if c.title not in covered
+    ]
 
 
 def _law_text(applied_on: date) -> str:
@@ -557,11 +575,12 @@ def check_draft(
         reject(*blocked)
 
     known = known_dates(question, facts, read, applied_on) if calc is not None else set()
+    known_money = known_amounts(question, facts) if calc is not None else set()
 
     def wrong_in(text: str | None) -> list[str]:
         if calc is None or not text:
             return []
-        return wrong_numbers(text, calc, known, today or applied_on)
+        return wrong_numbers(text, calc, known, today or applied_on, known_money)
 
     if calc is not None:
         # The last draft is checked by its headline here; its points, branches and gerekçe

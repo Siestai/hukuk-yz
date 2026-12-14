@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agent import prompts
+from agent.amount_calc import amount_calculation, wage_pick
 from agent.case_calc import RowThreshold, case_calculation, computes
 from agent.classify import (
     Aspects,
@@ -41,6 +42,7 @@ from agent.facts import (
     said_in_message,
     status_order,
     today_tr,
+    with_aspect_facts,
     with_facts,
 )
 from agent.gate import (
@@ -678,6 +680,10 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
     if picks := alias_picks(topic, facts, question):
         out = with_facts(out, picks)
         facts = build_facts(topic, out, carried, question=question, today=today)
+    # The wage the message writes in a form code reads ("brüt 40.000 TL") is never asked (29b-3).
+    if wage := wage_pick(topic, facts, question):
+        out = with_facts(out, [wage])
+        facts = build_facts(topic, out, carried, question=question, today=today)
     # The facts of the earlier turns are judged by the template they were given in.
     kind = classify(
         question,
@@ -715,6 +721,10 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         needed = needed_without(topic, needed, topic.event_date_fact)
         ask_role = [k for k in ask_role or [] if k != topic.event_date_fact]
     aspects = asked_aspects(asked_question, out.asked_aspects)
+    # A fact the question's aspect asks for (the wage of an amount, task 29b-3) is asked exactly
+    # then, whatever the intake model listed.
+    needed = with_aspect_facts(topic, facts, needed, aspects.aspects, kind.question_type)
+    ask_role = with_aspect_facts(topic, facts, ask_role, aspects.aspects, kind.question_type)
     # A date fact is the input of a time limit or an amount; when the answer is a list of steps
     # (`usul` asked, no `sure`/`tutar`: "ne yapmalıyım"), it is a branch, not a question
     # (task 29b-1 review).
@@ -767,7 +777,7 @@ def draft_needed(topic: Topic, needed: list[str] | None, branch: list[str]) -> l
     analysis (an old record) every critical fact but those the template assumes at their default,
     which the draft states as assumptions, never as branches (task 29b-1 review)."""
     if needed is None:
-        return [f.key for f in topic.facts if f.critical and not f.default]
+        return [f.key for f in topic.facts if f.critical and not f.default and not f.asked_aspects]
     return [*needed, *branch]
 
 
@@ -1353,6 +1363,17 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             asked_aspects=aspects,
             today=today,
         )
+        # Task 29b-3: the amount of ihbar or kıdem tazminatı, from `hukuk_calc` (md. 29); a
+        # question that asks an amount has no threshold computation beside it.
+        amount = amount_calculation(
+            topic=topic,
+            question=_answered(state),
+            facts=facts,
+            question_type=question_type,
+            asked_aspects=aspects,
+        )
+        if amount is not None:
+            calc = amount
         async with trace().node("draft", {"rows": len(rows), "sources": len(read)}) as rec:
             _step("draft")
             drops = GateDrops(

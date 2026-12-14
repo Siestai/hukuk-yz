@@ -14,7 +14,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from agent.kunye import admin_act_section
-from hukuk_models.chat import CitationCategory, InputKind
+from hukuk_models.chat import AskedAspect, CitationCategory, InputKind
 from hukuk_models.law_domain import LawDomain
 
 TOPICS_DIR = Path(__file__).parent / "topics"
@@ -196,6 +196,13 @@ class TopicFact(TopicModel):
     # A date fact that by nature is often still ahead (an askerlik sevk date): a date after today
     # is a known date, not an unknown one. Off, the question carries today as its upper bound.
     allow_future: bool = False
+    # The fact is the input of what these aspects of the question ask for (task 29b-3: the wage,
+    # the input of an amount, for "tutar"). It is asked, unknown and in its branch, exactly when
+    # the question asks one of them, whatever the intake model listed, and never otherwise.
+    asked_aspects: list[AskedAspect] = []
+    # Facts this fact's question asks too (the wage question asks the regular benefits "varsa"):
+    # when this fact is asked they are not asked again.
+    also_asks: list[str] = []
 
     @model_validator(mode="after")
     def _critical_is_asked(self) -> Self:
@@ -207,6 +214,8 @@ class TopicFact(TopicModel):
             )
         if self.asked_when and not self.critical:
             raise ValueError(f"{self.key}: asked_when is for a critical fact only")
+        if self.asked_aspects and not self.critical:
+            raise ValueError(f"{self.key}: asked_aspects is for a critical fact only")
         if self.allow_future and (self.question is None or self.question.kind != "date"):
             raise ValueError(f"{self.key}: allow_future is for a date fact only")
         return self
@@ -257,6 +266,10 @@ class Topic(TopicModel):
             if fact.key in fact.asked_when:
                 raise ValueError(f"{fact.key}: a condition does not name the fact itself")
             self._check_condition(fact.key, "asked_when", fact.asked_when)
+            if missing := [k for k in fact.also_asks if self.fact(k) is None]:
+                raise ValueError(
+                    f"{fact.key}: also_asks names facts the template has not: {missing}"
+                )
         for source in self.must_read:
             self._check_condition(source.ref, "when", source.when)
             if source.cite_when is not None:

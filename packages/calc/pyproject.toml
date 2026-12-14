@@ -1,0 +1,13 @@
+[project]
+name = "hukuk-calc"
+version = "0.1.0"
+description = "Deterministic labour-law calculations (ihbar, kıdem); pure code, no I/O (md. 29)"
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["hukuk_calc"]

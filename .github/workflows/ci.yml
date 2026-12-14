@@ -81,7 +81,8 @@ jobs:
           test "$uid" != "0"
       - name: agent image carries the checked-out source and the topic templates
         run: |
-          for pair in services/agent/agent:agent packages/models/hukuk_models:hukuk_models; do
+          for pair in services/agent/agent:agent packages/models/hukuk_models:hukuk_models \
+              packages/calc/hukuk_calc:hukuk_calc; do
             src=${pair%%:*}; pkg=${pair##*:}
             want=$(cd "$src" && find . -name '*.py' -type f | LC_ALL=C sort | xargs sha256sum | sha256sum)
             got=$(docker run --rm --entrypoint sh hukuk-agent:ci -c \

@@ -303,7 +303,8 @@ ANALYSES: dict[str, list[dict[str, Any]]] = {
     "QF-006": [NO_TEMPLATE_RULE],
     "QF-007": [NO_TEMPLATE_RULE],
     "QF-008": [NO_TEMPLATE_CASE],
-    # The amount of the notice pay rests on the wage items, which the question does not give.
+    # The amount of the notice pay rests on the wage, which the question does not give: the aspect
+    # `tutar` asks it (task 29b-3); the model's `yardim_niteligi` is part of that one question.
     "QF-009": [
         _a(
             "kidem_ihbar",
@@ -417,7 +418,7 @@ def test_the_thread_of_a_conversation_is_fed_from_turn_to_turn() -> None:
         asks_layer([by_id["QF-009"]], QueuedIntake(ANALYSES["QF-009"]), ASKS_TODAY)
     )
     # The counter case still asks the fact that changes its outcome.
-    assert counter[0].asked == ["yardim_niteligi"]
+    assert counter[0].asked == ["ucret"]
 
 
 def test_load_turns_reads_both_sets_and_refuses_a_case_turn_without_its_case(

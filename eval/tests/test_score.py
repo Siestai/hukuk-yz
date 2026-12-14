@@ -216,7 +216,7 @@ def test_scorer_catches_what_it_should() -> None:
     assert by_name["disclaimer"].value == 0.0
     assert by_name["schema"].value == 0.0
     # must_ask cannot be measured without the clarification (SB-016 asks nothing since task 26b)
-    # (IB-007 keeps a `must_ask` until 29b; SB-001's list is empty since 29b-0.)
+    # (IB-007 keeps a `must_ask`, now `ucret` since 29b-3; SB-001's list is empty since 29b-0.)
     asking = score_module.load_case(CASES / "IB-007.yaml")
     none = {m.name: m for m in score_module.score(_fixture_answer("SB-001.answer.json"), asking)}
     assert none["must_ask"].value is None
