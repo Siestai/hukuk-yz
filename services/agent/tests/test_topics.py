@@ -250,6 +250,8 @@ STATED: dict[str, dict[str, str]] = {
     "IB-010": {"soru_konusu": "ihbar"},
     # No template covers the minimum wage support: the general template, nothing stated of it.
     "IB-011": {},
+    # Task 29b-0: the bordro fact is in the question; nothing else is stated.
+    "IB-012": {"fiil": "bordro_gecersiz"},
 }
 # Asked beyond the case's must_ask, and why it is not out of place.
 ALSO_ASKED: dict[str, set[str]] = {
@@ -265,8 +267,32 @@ ALSO_ASKED: dict[str, set[str]] = {
     # The act the fine is for decides which sub-clause facts follow; the question does not say.
     # The fine type and the own-motion declaration: see the bilgi cases below.
     "SB-016": {"fiil", "ceza_turu", "kendiliginden"},
+    # Task 29b-0: the cases below were emptied of `must_ask` (`asks: none`); the template still asks
+    # these of a case until the agent changes (29b-1). This test measures the template.
+    "SB-001": {
+        "isci_sayisi",
+        "sozlesme_turu",
+        "bildirim_tarihi",
+        "onceki_donem",
+        "yer_alti",
+        "kisaltma",
+    },
+    "SB-006": {"kanuni_mi", "yasakli_isyeri", "uyelik_ve_katilim", "grev_disi_isci_ilani"},
+    "SB-019": {"tespit_sekli", "bildirim_belgesi"},
+    "SB-021": {"tutanakla_teslim", "odeme_sekli", "defter_turu"},
     # The six workdays of m.26 run from the day the employer learnt of the absence.
-    "SB-027": {"olay_tarihi"},
+    "SB-027": {
+        "olay_tarihi",
+        *(
+            "devamsizlik_is_gunu",
+            "isciye_ulasma",
+            "tutanak_tarihi",
+            "savunma_talebi_tarihi",
+            "fesih_bildirimi_tarihi",
+        ),
+    },
+    "SB-039": {"dayanisma_talep_tarihi", "tis_yararlanma_hukmu", "hak_edis_tarihi"},
+    "IB-012": {"tutanakla_teslim", "odeme_sekli", "defter_turu"},
     # Rule questions (`expected.asks: none`, task 26a): the template still asks the facts of a
     # case; with the question type of task 26b nothing is asked. This test measures the template.
     # In the ihbar branch the wage items too: the notice pay rests on them (4857 m.17, task 26c).

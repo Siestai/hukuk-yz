@@ -2,15 +2,19 @@ id: SB-019
 # Daraltma: asıl soru önceki bir cevaba atıf yapmaktadır ("tekrar eder misin"); tek başına
 # anlaşılır hâle getirildi.
 question: "İşveren sigortalıyı ve gün sayısını tam bildirmiş, yalnız prime esas kazancı eksik bildirmiş. İdari para cezası defter türüne göre değişir mi, nasıl hesaplanır?"
+# 29b-0 (11.12.2026, İbrahim, soru f): soru kuralın değişkenini soruyor ("defter türüne göre değişir mi, nasıl
+# hesaplanır"); cevap doğrudan, soru sorulmaz. Bildirimin MUHSGK ile yapıldığı varsayılır; cevapta tek
+# satır dipnot: "MUHSGK öncesi dönemde durum değişebilir". Tespit şekli en çok bir dal olarak yazılır.
 # Olgular: m.102/1-m-4-ç'nin uygulanması eksikliğin denetim, mahkeme kararı veya kamu idaresi
 # belgesiyle anlaşılmasına ve dönemin muhtasar ve prim hizmet beyannamesiyle bildirilmesine
-# bağlıdır; vaka bu dalı ölçtüğü için iki olgu verilmiştir. Verilmezse ajan bunları sormalıdır.
-facts:
-  tespit_sekli: kurum_tespiti
-  bildirim_belgesi: muhsgk
+# bağlıdır. Önceki sürümde iki olgu `facts` ile verilip ajanın bunları sorması bekleniyordu; artık
+# `facts` yok: bildirim belgesi varsayım (MUHSGK, dipnotlu), tespit şekli en çok bir dal. Rapor notu
+# (analiz 2026-12-11, bölüm 6): `facts` kalkınca beklenen durum `definite` olmaz, `conditional` olur;
+# varsayıma ve tespit şekli dalına bağlı cevap koşulludur. Karar: status `conditional`.
 expected:
   topic: idari_para_cezasi
-  status: definite
+  status: conditional
+  asks: none
   headline_contains:
     - defter türü
   must_cite:
@@ -28,10 +32,8 @@ expected:
   missing_in_kb:
     # Görev 19 B6 tur 1 (A): KB'de var ama low bant, okunmuyor (K1).
     - 5510 m.102
-  # Şablonda bu iki olgu fiil = yalniz_kazanc_eksik iken sorulur (B2 asked_when).
-  must_ask:
-    - tespit_sekli
-    - bildirim_belgesi
+  # Şablonda bu iki olgu fiil = yalniz_kazanc_eksik iken sorulur (B2 asked_when); 29b-0'dan beri sorulmaz.
+  must_ask: []
   must_not:
     - 5510 m.102/1-m-4-a
     - 5510 m.102/1-m-4-b
@@ -39,6 +41,7 @@ expected:
     - asgari ücretin üç katını geçmemek
   traps:
     - Atıftan önce m.102/1-m-4'ün (a), (b), (c) ve (ç) alt bentlerinin tamamı vakayla eşlenir; (a)-(c) hizmet ve kazancın bildirilmediği ya da yalnız hizmetin eksik bildirildiği hâller içindir, yalnız kazanç eksikliği (ç) alt bendine girer.
+    - MUHSGK ile bildirildiği varsayılır ve cevapta tek satırla yazılır; "MUHSGK öncesi dönemde durum değişebilir" dipnotu düşülür (İbrahim, 11.12.2026). Tespit şekli ve bildirim belgesi sorulmaz.
     - (ç) alt bendinde defter türü ile beyannamenin asıl veya ek olması cezayı değiştirmez; defter türü sorulmaz, defter türüne göre oran verilmez.
     - Ceza her işyeri ve her beyanname dönemi için tespit edilen eksik prime esas kazanç tutarındadır; aylık asgari ücretin onda birinden az, iki katından fazla olamaz.
     - Aynı dönem için sonraki tespitte, önceki ceza iki kat sınırına ulaşmamışsa yalnız sınıra kadar fark uygulanır; aynı sigortalı için aynı alt bentten ikinci ceza uygulanmaz (2020/8 m.2.6.2.5).
