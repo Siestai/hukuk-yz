@@ -579,3 +579,24 @@ def test_a_different_number_or_date_is_wrong() -> None:
     ]
     # Dates of the past (the law's, the question's) are no computed result.
     assert wrong_numbers("8.9.1999 ile 30.4.2008 arasında", calc, known, TODAY) == []
+
+
+def test_tl_amounts_are_checked_only_for_an_amount_computation() -> None:
+    from decimal import Decimal
+
+    from agent.case_calc import CaseCalc, mismatch_feedback
+    from hukuk_models.chat import Calculation
+
+    calc = CaseCalc(
+        Calculation(title="t", summary="56.000,00 TL"),
+        computed=True,
+        amounts=frozenset({Decimal("56000.00")}),
+        told="56.000,00 TL",
+    )
+    text = "Tutar 56.000 TL, ücret 40.000 TL, hatalı 18.666,67 TL."
+
+    assert wrong_numbers(text, calc, set(), TODAY, {Decimal(40000)}) == ["18.666,67 TL"]
+    assert "56.000,00 TL" in mismatch_feedback(["18.666,67 TL"], calc)
+    # A threshold computation (154c) states no amount: TL amounts are not its business.
+    plain = CaseCalc(Calculation(title="t", needs=["x"]), computed=False)
+    assert wrong_numbers(text, plain, set(), TODAY) == []

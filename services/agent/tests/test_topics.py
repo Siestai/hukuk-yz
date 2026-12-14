@@ -11,7 +11,15 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from agent.facts import alias_picks, build_facts, clarification_for, follow_up
+from agent.classify import asked_aspects
+from agent.facts import (
+    alias_picks,
+    build_facts,
+    clarification_for,
+    critical_unknown,
+    follow_up,
+    with_aspect_facts,
+)
 from agent.kunye import kunyes_in_text, manifest_key, mapped
 from agent.llm_schemas import IntakeFact, IntakeOutput
 from agent.topics import (
@@ -296,14 +304,15 @@ ALSO_ASKED: dict[str, set[str]] = {
     "IB-012": {"tutanakla_teslim", "odeme_sekli", "defter_turu"},
     # Rule questions (`expected.asks: none`, task 26a): the template still asks the facts of a
     # case; with the question type of task 26b nothing is asked. This test measures the template.
-    # In the ihbar branch the wage items too: the notice pay rests on them (4857 m.17, task 26c).
+    # Task 29b-3: the wage items are asked with the amount (`ucret`, by the aspect `tutar`), no
+    # longer in the ihbar branch of a rule question.
     "IB-003": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
-    "IB-004": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi", "yardim_niteligi"},
-    "IB-005": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi", "yardim_niteligi"},
+    "IB-004": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
+    "IB-005": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
     # Task 154a: rule questions too (`asks: none`); the template asks a case these, the question
     # analysis drops them (`needed_facts`), the type asks nothing of a bilgi question.
     "IB-009": {"fesih_tarihi", "hizmet_suresi"},
-    "IB-010": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi", "yardim_niteligi"},
+    "IB-010": {"fesih_tarihi", "fesih_nedeni", "hizmet_suresi"},
     # A case on the template-free path: the general template asks any case its date and status;
     # neither changes this answer, and the question analysis drops both (task 154a).
     "IB-011": {"olay_tarihi", "statu"},
@@ -340,7 +349,12 @@ def test_a_case_is_asked_its_must_ask_from_its_template_and_nothing_out_of_place
     )
     assert {f.key for f in extracted.facts} <= {f.key for f in topic.facts}
     facts = build_facts(topic, extracted, None, question=case["question"], today=date(2026, 11, 22))
-    clarification = clarification_for(topic, facts, {})
+    # What the intake asks: the template's critical facts, and the facts the question's aspect asks
+    # for (task 29b-3: the wage of an amount question, which also covers the benefits).
+    keys = with_aspect_facts(
+        topic, facts, critical_unknown(topic, facts), asked_aspects(case["question"], []).aspects
+    )
+    clarification = clarification_for(topic, facts, {}, needed=keys)
     asked = {q.fact_key for q in clarification.questions} if clarification else set()
 
     assert asked == set(case["expected"]["must_ask"]) | ALSO_ASKED.get(case_id, set())
@@ -359,7 +373,8 @@ def test_with_the_branch_unknown_no_critical_fact_drops_silently(topic_id: str) 
     first = clarification_for(topic, facts, {})
     asked = {q.fact_key for q in first.questions} if first else set()
     for fact in topic.facts:
-        if not fact.critical or fact.key in asked:
+        # A fact the aspect of the question asks for is asked by it (`test_facts.py`), not here.
+        if not fact.critical or fact.key in asked or fact.asked_aspects:
             continue
         assert first is not None and set(fact.asked_when) <= asked, fact.key
         chosen = {

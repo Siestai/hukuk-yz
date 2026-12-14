@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from agent_fakes import M18_1, M18_4, draft, hit, row
 
+from agent.amount_calc import amount_calculation
 from agent.case_calc import Alternative, CaseCalc, CaseInputs, compute
 from agent.facts import Assumption, build_facts, critical_unknown
 from agent.gate import (
@@ -14,6 +15,7 @@ from agent.gate import (
     GENERAL_NOTE,
     MAX_BRANCHES,
     GateResult,
+    calculations_of,
     case_framed,
     check_draft,
     cite_sets,
@@ -1571,6 +1573,107 @@ def test_the_fallback_keeps_the_computation() -> None:
     )
 
     assert answer.calculations == [calc.calculation]
+
+
+# Task 29b-3: the answer states no other TL amount than the amount computation.
+
+AMOUNT_QUESTION = (
+    "3 yıl çalışan işçiyi 10.10.2026'da bildirimsiz çıkardım, ihbar tazminatı ne kadar"
+)
+
+
+def _amount_calc(wage: str | None = "40.000 TL") -> CaseCalc:
+    kidem = get_topic("kidem_ihbar")
+    given = {"fesih_tarihi": "10.10.2026", "hizmet_suresi": "3 yıl", "ucret": wage}
+    amounts_facts = CaseFacts(
+        title="t",
+        facts=[
+            Fact(key=f.key, label=f.label, value=v, status="known")
+            if (v := given.get(f.key))
+            else Fact(key=f.key, label=f.label, status="unknown")
+            for f in kidem.facts
+        ],
+        event_date=date(2026, 10, 10),
+    )
+    calc = amount_calculation(
+        topic=kidem,
+        question=AMOUNT_QUESTION,
+        facts=amounts_facts,
+        question_type="olay",
+        asked_aspects=["tutar"],
+    )
+    assert calc is not None
+    return calc
+
+
+def check_amount(output: dict[str, Any], calc: CaseCalc, *, final: bool = False) -> GateResult:
+    return check_draft(
+        DraftOutput.model_validate(output),
+        topic=TOPIC,
+        facts=facts(False),
+        rows=rows(),
+        read=read(),
+        applied_on=DAY,
+        date_assumed=False,
+        final=final,
+        calc=calc,
+        question=AMOUNT_QUESTION,
+        today=date(2026, 12, 14),
+    )
+
+
+def test_the_engines_amounts_and_the_users_own_wage_pass() -> None:
+    result = check_amount(
+        draft(
+            headline="İhbar tazminatı 56.000,00 TL brüttür.",
+            points=[
+                _point("Aylık brüt ücret 40.000 TL, bildirim süresi 6 haftadır; damga 425,04 TL.")
+            ],
+        ),
+        _amount_calc(),
+    )
+
+    assert result.issues == []
+
+
+def test_another_tl_amount_is_corrected_with_the_engines_result() -> None:
+    result = check_amount(
+        draft(headline="İhbar tazminatı yaklaşık 18.666,67 TL'dir.", points=[_point("x.")]),
+        _amount_calc(),
+    )
+
+    assert result.answer is None
+    assert result.issue_counts["calculation_mismatch"] == 1
+    assert "18.666,67 TL" in result.issues[0] and "56.000,00 TL" in result.issues[0]
+
+
+def test_without_the_wage_no_tl_amount_is_written() -> None:
+    result = check_amount(
+        draft(points=[_point("İhbar tazminatı 56.000 TL tutarındadır.")]), _amount_calc(wage=None)
+    )
+
+    assert result.answer is None
+    assert "hesap yapılamamıştır" in result.issues[0]
+
+
+def test_the_last_draft_loses_the_sentence_with_a_wrong_amount() -> None:
+    result = check_amount(
+        draft(points=[_point("Tutar 10.000 TL'dir."), _point("Süre altı haftadır.")]),
+        _amount_calc(),
+        final=True,
+    )
+
+    assert result.answer is not None
+    assert [p.text for p in result.answer.points] == ["Süre altı haftadır."]
+
+
+def test_the_computed_amount_replaces_the_templates_need_of_it() -> None:
+    kidem = get_topic("kidem_ihbar")
+    calc = _amount_calc()
+
+    titles = [c.title for c in calculations_of(kidem, "olay", calc)]
+
+    assert titles == ["İhbar tazminatı tutarı", "Kıdem tazminatı"]
 
 
 # Task 29b-2: assumptions, the two-branch limit, "önemli farklar".

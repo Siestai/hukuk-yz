@@ -12,6 +12,7 @@ members = [
     "hukuk-agent",
     "hukuk-agent-service",
     "hukuk-app",
+    "hukuk-calc",
     "hukuk-ingest",
     "hukuk-models",
     "hukuk-verify",
@@ -705,6 +706,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "hukuk-agent-service" },
     { name = "hukuk-app" },
+    { name = "hukuk-calc" },
     { name = "hukuk-ingest" },
     { name = "hukuk-models" },
     { name = "hukuk-verify" },
@@ -725,6 +727,7 @@ dev = [
 requires-dist = [
     { name = "hukuk-agent-service", editable = "services/agent" },
     { name = "hukuk-app", editable = "services/app" },
+    { name = "hukuk-calc", editable = "packages/calc" },
     { name = "hukuk-ingest", editable = "packages/ingest" },
     { name = "hukuk-models", editable = "packages/models" },
     { name = "hukuk-verify", editable = "packages/verify" },
@@ -749,6 +752,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "genai-prices" },
     { name = "httpx" },
+    { name = "hukuk-calc" },
     { name = "hukuk-models" },
     { name = "langgraph" },
     { name = "langgraph-checkpoint-postgres" },
@@ -766,6 +770,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "genai-prices", specifier = ">=0.1.13" },
     { name = "httpx", specifier = ">=0.27" },
+    { name = "hukuk-calc", editable = "packages/calc" },
     { name = "hukuk-models", editable = "packages/models" },
     { name = "langgraph", specifier = ">=1.0" },
     { name = "langgraph-checkpoint-postgres", specifier = ">=3.0" },
@@ -816,6 +821,11 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
+
+[[package]]
+name = "hukuk-calc"
+version = "0.1.0"
+source = { editable = "packages/calc" }
 
 [[package]]
 name = "hukuk-ingest"

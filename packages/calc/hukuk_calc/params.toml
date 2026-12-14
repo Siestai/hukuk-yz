@@ -1,0 +1,50 @@
+# Parameters of the calculation engine (md. 25: a value is here only with its source and period).
+# `valid_to` is inclusive; a missing `valid_to` means the value holds until a row replaces it.
+# A period that two sources did not confirm is NOT a row: the engine then says "unknown"
+# (`params.kidem_tavani` returns None). Source key `excel` = the oracle workbook
+# "Bilirkişi İşçilik Alacakları Hesaplama Robotu v3.5 (2026).xlsx" (not in the repo).
+#
+# Kıdem tazminatı tavanı (1475 m.14, son fıkra): the ceiling of the severance base for a
+# termination date in the period. Each row: the workbook's table (Parametreler, A36:C71) and the
+# value announced for the period.
+#
+# NOT entered: 2026-07-01 onward (Parametreler!C71, source "HMB Genelgesi
+# Tem.2026"): a single source, not confirmed independently; add the row once the official
+# genelge's künye is read.
+
+[[kidem_tavani]]
+valid_from = 2024-01-01
+valid_to = 2024-06-30
+amount = "35058.58"
+source = "Excel: Parametreler!C66 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."
+
+[[kidem_tavani]]
+valid_from = 2024-07-01
+valid_to = 2024-12-31
+amount = "41828.42"
+source = "Excel: Parametreler!C67 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."
+
+[[kidem_tavani]]
+valid_from = 2025-01-01
+valid_to = 2025-06-30
+amount = "46655.43"
+source = "Excel: Parametreler!C68 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler). Not (Parametreler!A72): 2025/1 için SGK Otomasyon dosyasındaki 46.658,00 değil, genelgedeki 46.655,43 alınmıştır."
+
+[[kidem_tavani]]
+valid_from = 2025-07-01
+valid_to = 2025-12-31
+amount = "53919.68"
+source = "Excel: Parametreler!C69 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."
+
+[[kidem_tavani]]
+valid_from = 2026-01-01
+valid_to = 2026-06-30
+amount = "64948.77"
+source = "Excel: Parametreler!C70 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."
+
+# Damga vergisi on the severance and notice pay (488 sayılı Kanun, nispi oran binde 7,59). The
+# income tax on severance pay is exempt (GVK m.25/7); on notice pay it is not (not computed here).
+[[damga_vergisi]]
+valid_from = 2024-01-01
+rate = "0.00759"
+source = "Excel: Parametreler!C70 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."

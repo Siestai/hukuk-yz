@@ -324,15 +324,16 @@ class Calculation(ChatModel):
     alternatives: list[CalculationAlternative] = []
     # The earliest date over the alternatives; None when any alternative is not computable.
     earliest: date | None = None
-    # Code-written, user-facing: the result in one sentence, the assumptions, the conditions of
-    # the result that were not computed.
+    # Code-written, user-facing: the result in one sentence (task 29b-3: for an amount, the
+    # amounts, with no alternative), the assumptions, the conditions of the result that were not
+    # computed.
     summary: str | None = None
     assumptions: list[str] = []
     conditions: list[str] = []
 
     @model_validator(mode="after")
     def _needs_or_result(self) -> Self:
-        if not self.needs and not self.alternatives:
+        if not self.needs and not self.alternatives and not self.summary:
             raise ValueError("a calculation says what it needs or what it computed")
         return self
 
