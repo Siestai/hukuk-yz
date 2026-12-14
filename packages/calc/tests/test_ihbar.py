@@ -39,6 +39,10 @@ def test_notice_weeks_from_a_stated_length() -> None:
         ("2029.50", Tenure(4, 1, 16), date(2018, 6, 1), 8, "3788.40"),
         # Örnek dosya ("Yöntem Kontrolü" C27/D27): 8 hafta, giydirilmiş 60.869,86 (D24)
         ("60869.86", Tenure(8, 6, 15), date(2026, 9, 30), 8, "113623.74"),
+        # Karayel p0174/s.175 ("Kitap Karşılaştırması"!B46/C46): 6 weeks x 142,50 daily = 5.985,00.
+        # The cell gives the daily wage and the weeks only; the tenure (2 years) and the date are
+        # ours, chosen to fall in the 1,5-3 years band (6 weeks); monthly = 142,50 x 30.
+        ("4275", Tenure(2), date(2020, 1, 1), 6, "5985.00"),
     ],
 )
 def test_ihbar_oracle_pairs(monthly: str, tenure: Tenure, on: date, weeks: int, gross: str) -> None:

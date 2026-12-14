@@ -26,6 +26,11 @@ from hukuk_calc.tenure import Tenure
         # Karayel Rapor 5 s.337 ("Yöntem Kontrolü" C69/D69): the ceiling 3.541,37 as the base;
         # in USD at 2,6024 the book has 12.461,35.
         ("3541.37", Tenure(9, 1, 27), "32429.41"),
+        # Karayel p0172/s.173 ("Kitap Karşılaştırması"!C43, robot result; the book has 2.469,28):
+        # 27.09.2014-25.01.2016 = 1 year 3 months 29 days, base 1.861,24 (F43). The book counts the
+        # last stretch as 28 days and rounds the meal pay, so it differs by 5,15 TL; ours follows
+        # the calendar and the robot.
+        ("1861.24", Tenure(1, 3, 29), "2474.43"),
     ],
 )
 def test_severance_gross_oracle_pairs(base: str, tenure: Tenure, gross: str) -> None:
