@@ -8,6 +8,7 @@ import pytest
 from hukuk_calc.tenure import Tenure
 
 from agent.amount_calc import (
+    CEILING_UNVERIFIED,
     amount_calculation,
     asked_kinds,
     parse_tenure,
@@ -250,6 +251,28 @@ def test_stated_wage_needs_a_wage_word_and_one_amount() -> None:
     assert stated_wage("net 30.000 TL maaşlı işçi") is None
     assert stated_wage("40.000 TL tazminat ödedim") is None
     assert stated_wage("brüt 40.000 TL, sonra brüt 50.000 TL maaşla") is None
+    assert stated_wage("brüt maaşım 40.000 TL") == Decimal(40000)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "asgari ücret 33.030 TL iken çıkarıldım, ihbar tazminatı ne kadar",
+        "ücretimi ödemediler, 50.000 TL alacağım var",
+        "maaşımdan 5.000 TL prim kesildi",
+        "ücret dışında 10.000 TL ikramiye aldım",
+        "ücret alacağım 20.000 TL",
+    ],
+)
+def test_an_amount_that_is_not_the_workers_wage_is_not_read_as_it(question: str) -> None:
+    assert stated_wage(question) is None
+    question += " 3 yıl çalıştım, ihbar tazminatı ne kadar"
+    # The wage stays unknown: the engine computes nothing and the wage is asked.
+    calc = _calc(question, _facts(*IB_007))
+    assert calc is not None and not calc.computed
+    assert calc.calculation.needs == ["Aylık brüt ücret"]
+    fact = next(f for f in _facts(*IB_007).facts if f.key == "ucret")
+    assert wage_pick(TOPIC, CaseFacts(title="t", facts=[fact]), question) is None
 
 
 def test_wage_pick_only_for_an_unknown_wage_of_the_template() -> None:
@@ -274,3 +297,24 @@ def test_wage_pick_only_for_an_unknown_wage_of_the_template() -> None:
 )
 def test_parse_tenure(text: str, tenure: Tenure | None, whole: bool) -> None:
     assert parse_tenure(text, date(2026, 10, 10)) == (tenure, whole)
+
+
+def test_an_unverified_ceiling_is_named_in_the_assumptions_of_a_kidem_amount() -> None:
+    question = "5 yıl çalıştım, 10.10.2026'da çıkarıldım, brüt 40.000 TL, kıdem tazminatı ne kadar"
+    # The termination date is in 2026/1: a ceiling the table has, still unverified.
+    calc = _calc(
+        question,
+        _facts(("fesih_tarihi", "01.03.2026"), ("hizmet_suresi", "5 yıl"), event=date(2026, 3, 1)),
+    )
+
+    assert calc is not None and calc.computed
+    assert CEILING_UNVERIFIED in calc.calculation.assumptions
+    # An ihbar-only amount rests on no ceiling.
+    ihbar = _calc(QUESTION, _facts(*IB_007, ("ucret", "40.000 TL")))
+    assert ihbar is not None and CEILING_UNVERIFIED not in ihbar.calculation.assumptions
+    # No ceiling for the date: no ceiling is stated, so nothing to flag.
+    unknown = _calc(
+        question,
+        _facts(("fesih_tarihi", "10.10.2026"), ("hizmet_suresi", "5 yıl")),
+    )
+    assert unknown is not None and CEILING_UNVERIFIED not in unknown.calculation.assumptions

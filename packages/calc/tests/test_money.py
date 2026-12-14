@@ -40,3 +40,40 @@ def test_amounts_in_finds_tl_amounts_only() -> None:
 
 def test_amounts_in_ignores_numbers_inside_dates_and_words() -> None:
     assert list(amounts_in("10.10.2026 tarihinde 6 hafta, 40.000 TLX")) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("ücretim 56.000 Türk Lirası", "56000"),
+        ("ücretim 56.000,50 Türk lirası idi", "56000.50"),
+        ("ücretim 56 bin TL", "56000"),
+        ("ücretim bin TL", "1000"),
+        ("tazminat 1,5 milyon TL", "1500000"),
+        ("tazminat 2 milyon lira", "2000000"),
+        ("ücretim 56 000 TL", "56000"),
+        ("ücretim 1 056 000,25 TL", "1056000.25"),
+        ("ücretim ₺56 bin", "56000"),
+    ],
+)
+def test_amounts_in_reads_unit_scale_and_spaced_thousands(text: str, amount: str) -> None:
+    assert [a for a, _, _ in amounts_in(text)] == [Decimal(amount)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "56 bin kişi çalışıyor",  # a scale with no unit
+        "1,5 milyon kişi",
+        "ücretim 56 000",  # spaced thousands, no unit
+        "bin tane",
+        "56 binlik",
+    ],
+)
+def test_amounts_in_ignores_scale_and_spaced_thousands_without_a_unit(text: str) -> None:
+    assert list(amounts_in(text)) == []
+
+
+def test_spaced_thousands_are_not_read_as_zero_or_000() -> None:
+    values = [a for a, _, _ in amounts_in("brüt 56 000 TL, yemek 2 000 TL")]
+    assert values == [Decimal("56000"), Decimal("2000")]

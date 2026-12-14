@@ -10,7 +10,7 @@ from hukuk_calc.kidem import (
 )
 from hukuk_calc.tenure import Tenure
 
-# Oracle: "Bilirkişi İşçilik Alacakları Hesaplama Robotu v3.5 (2026).xlsx", Kıdem!C10:C17:
+# Oracle pairs: "Bilirkişi İşçilik Alacakları Hesaplama Robotu v3.5 (2026).xlsx", Kıdem!C10:C17:
 # esas = MIN(giydirilmiş, tavan); brüt = esas x yıl + esas/12 x ay + esas/365 x gün, ROUND 2;
 # damga = ROUND(brüt x 0,00759, 2).
 
@@ -26,13 +26,23 @@ from hukuk_calc.tenure import Tenure
         # Karayel Rapor 5 s.337 ("Yöntem Kontrolü" C69/D69): the ceiling 3.541,37 as the base;
         # in USD at 2,6024 the book has 12.461,35.
         ("3541.37", Tenure(9, 1, 27), "32429.41"),
-        # Whole years only; months; the leap-year-free day part (/365).
+    ],
+)
+def test_severance_gross_oracle_pairs(base: str, tenure: Tenure, gross: str) -> None:
+    assert severance_gross(Decimal(base), tenure) == Decimal(gross)
+
+
+# By-hand pairs (not taken from a workbook cell): whole years only; months; the leap-year-free
+# day part (/365).
+@pytest.mark.parametrize(
+    ("base", "tenure", "gross"),
+    [
         ("40000", Tenure(5), "200000.00"),
         ("30000", Tenure(1, 0, 29), "32383.56"),
         ("12000", Tenure(2, 6), "30000.00"),
     ],
 )
-def test_severance_gross_oracle_pairs(base: str, tenure: Tenure, gross: str) -> None:
+def test_severance_gross_by_hand_pairs(base: str, tenure: Tenure, gross: str) -> None:
     assert severance_gross(Decimal(base), tenure) == Decimal(gross)
 
 
@@ -40,6 +50,10 @@ def test_severance_in_usd_matches_the_book() -> None:
     assert (severance_gross(Decimal("3541.37"), Tenure(9, 1, 27)) / Decimal("2.6024")).quantize(
         Decimal("0.01")
     ) == Decimal("12461.35")
+
+
+def test_kidem_ceiling_is_flagged_unverified_while_it_has_one_source() -> None:
+    assert kidem_tazminati(Decimal("40000"), Tenure(5), date(2026, 3, 1)).ceiling_verified is False
 
 
 def test_kidem_below_the_ceiling() -> None:

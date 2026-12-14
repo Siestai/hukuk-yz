@@ -27,7 +27,7 @@ from agent.gate import (
 )
 from agent.holding import verify_rows
 from agent.llm_schemas import DraftOutput, HoldingDraft, IntakeOutput, RuleMapDraft
-from agent.sources import ReadSource, as_read_source
+from agent.sources import Passage, ReadSource, as_read_source
 from agent.topics import Topic, get_topic
 from hukuk_models.chat import CaseFacts, Fact, HoldingRow, MissingSource, SourceGap
 
@@ -1645,6 +1645,33 @@ def test_another_tl_amount_is_corrected_with_the_engines_result() -> None:
     assert result.answer is None
     assert result.issue_counts["calculation_mismatch"] == 1
     assert "18.666,67 TL" in result.issues[0] and "56.000,00 TL" in result.issues[0]
+
+
+def test_an_amount_that_only_a_source_passage_has_is_not_free() -> None:
+    # 41.828,42 TL: a ceiling of an old period, in a passage the model read (not the engine's).
+    passage = Passage(char_start=None, text="Kıdem tazminatı tavanı 41.828,42 TL idi.")
+    source = [s.model_copy(update={"passages": [*s.passages, passage]}) for s in read()]
+    result = check_draft(
+        DraftOutput.model_validate(
+            draft(
+                headline="İhbar tazminatı 56.000,00 TL; tavan 41.828,42 TL.", points=[_point("x.")]
+            )
+        ),
+        topic=TOPIC,
+        facts=facts(False),
+        rows=rows(),
+        read=source,
+        applied_on=DAY,
+        date_assumed=False,
+        final=False,
+        calc=_amount_calc(),
+        question=AMOUNT_QUESTION,
+        today=date(2026, 12, 14),
+    )
+
+    assert result.answer is None
+    assert result.issue_counts["calculation_mismatch"] == 1
+    assert "41.828,42 TL" in result.issues[0]
 
 
 def test_without_the_wage_no_tl_amount_is_written() -> None:

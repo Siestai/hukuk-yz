@@ -28,6 +28,10 @@ from hukuk_models.chat import Calculation, CaseFacts
 TOPIC = "kidem_ihbar"
 WAGE_FACT = "ucret"
 TENURE_FACT = "hizmet_suresi"
+CEILING_UNVERIFIED = (
+    "Kıdem tazminatı tavanı tek kaynaktan (hesap tablosu) alınmıştır; resmî genelge teyidi "
+    "bekliyor."
+)
 TITLES = {"ihbar": "İhbar tazminatı", "kidem": "Kıdem tazminatı"}
 
 # Which amount the question asks: by its words, in `alias_form`.
@@ -48,6 +52,12 @@ _BARE = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2}
 _NET = re.compile(r"(?<!\w)net(?!\w)")
 # The word of a wage next to its amount in a question ("brüt 40.000 TL", "aylık ücreti 40.000 TL").
 _WAGE_WORD = re.compile(r"(?<!\w)(?:brüt|ücret\w*|maaş\w*)")
+# Words that make a nearby amount something other than the worker's wage ("asgari ücret 33.030
+# TL", "ücretimi ödemediler, 50.000 TL alacağım var"): the amount is then not read as the wage,
+# the wage stays unknown and is asked (the safe direction).
+_NOT_THE_WAGE = re.compile(
+    r"(?<!\w)(?:asgari|prim\w*|ikramiye\w*|alacak\w*|alacağ\w*|öde(?:me|nme)\w*)"
+)
 # A benefit written per day, week or year, or net: not a monthly amount to add.
 _NOT_MONTHLY = re.compile(r"(?<!\w)(?:günlük|haftalık|yıllık|yılda|günde|öğün\w*|net)(?!\w)")
 
@@ -80,14 +90,14 @@ def parse_wage(text: str) -> WageAnswer | None:
 
 def stated_wage(question: str) -> Decimal | None:
     """The one gross monthly wage the question writes ("brüt 40.000 TL maaşla"): an amount with a
-    wage word next to it and no "net"; none when it writes several different amounts."""
+    wage word next to it, no "net" and no word that makes it another amount (`_NOT_THE_WAGE`);
+    none when it writes several different amounts."""
     folded = alias_form(question)
-    found = {
-        a
-        for a, start, end in amounts_in(question)
-        if _WAGE_WORD.search(folded[max(0, start - 25) : end + 25])
-        and not _NET.search(folded[max(0, start - 25) : end + 25])
-    }
+    found = set()
+    for a, start, end in amounts_in(question):
+        near = folded[max(0, start - 25) : end + 25]
+        if _WAGE_WORD.search(near) and not _NET.search(near) and not _NOT_THE_WAGE.search(near):
+            found.add(a)
     return found.pop() if len(found) == 1 else None
 
 
@@ -165,7 +175,7 @@ def amount_inputs(question: str, facts: CaseFacts) -> AmountInputs:
     return AmountInputs(end, tenure, whole, wage, stated is not None or wage is not None)
 
 
-def computes(
+def asks_amount(
     *, topic: Topic, question: str, question_type: str, asked_aspects: Sequence[str]
 ) -> bool:
     """The question is one `amount_calculation` answers: a case of the template that asks the
@@ -187,7 +197,7 @@ def amount_calculation(
     asked_aspects: Sequence[str],
 ) -> CaseCalc | None:
     """The computation of an amount question; None for any other question."""
-    if not computes(
+    if not asks_amount(
         topic=topic, question=question, question_type=question_type, asked_aspects=asked_aspects
     ):
         return None
@@ -253,6 +263,8 @@ def amount_calculation(
         k = kidem_tazminati(dressed, inp.tenure, inp.end)
         sentences.append(_kidem_sentence(k, amounts))
         conditions += list(k.notes)
+        if k.ceiling is not None and not k.ceiling_verified:
+            assumptions.append(CEILING_UNVERIFIED)
         if k.reaches_one_year:
             computed = True
             assumptions.append(

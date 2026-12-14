@@ -1,50 +1,73 @@
-# Parameters of the calculation engine (md. 25: a value is here only with its source and period).
+# Parameters of the calculation engine (md. 25: a value is here with its source and period).
 # `valid_to` is inclusive; a missing `valid_to` means the value holds until a row replaces it.
-# A period that two sources did not confirm is NOT a row: the engine then says "unknown"
-# (`params.kidem_tavani` returns None). Source key `excel` = the oracle workbook
-# "Bilirkişi İşçilik Alacakları Hesaplama Robotu v3.5 (2026).xlsx" (not in the repo).
+# Rows of one parameter do not overlap (the loader raises ValueError); a day no row covers is
+# unknown: `params.kidem_tavani` / `params.damga_vergisi_orani` return None.
+# Source key `excel` = the oracle workbook "Bilirkişi İşçilik Alacakları Hesaplama Robotu v3.5
+# (2026).xlsx" (not in the repo).
+#
+# Each row says how far its source is checked: `verified = true` means an official künye (law
+# article, SGK/Hazine genelge with number and date) is written in `source`; `verified = false`
+# means the value stands on the workbook alone and `source_status` says what is missing. An
+# unverified ceiling is still used, and the answer's assumptions say so.
 #
 # Kıdem tazminatı tavanı (1475 m.14, son fıkra): the ceiling of the severance base for a
-# termination date in the period. Each row: the workbook's table (Parametreler, A36:C71) and the
-# value announced for the period.
+# termination date in the period. Each row: the workbook's table (Parametreler, A36:C71).
+# All five rows below are single-source (the workbook): no genelge künyesi has been read yet.
 #
-# NOT entered: 2026-07-01 onward (Parametreler!C71, source "HMB Genelgesi
-# Tem.2026"): a single source, not confirmed independently; add the row once the official
-# genelge's künye is read.
+# NOT entered: 2026-07-01 onward (Parametreler!C71, "HMB Genelgesi Tem.2026"): the workbook has
+# a value but no official künye is in hand; the engine says "unknown" for these dates until a row
+# with both is added.
 
 [[kidem_tavani]]
 valid_from = 2024-01-01
 valid_to = 2024-06-30
 amount = "35058.58"
-source = "Excel: Parametreler!C66 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."
+verified = false
+source_status = "tek kaynak: oracle Excel; resmî genelge künyesi bekliyor"
+source = "Excel: Parametreler!C66 (SGK Otomasyon tablosu)."
 
 [[kidem_tavani]]
 valid_from = 2024-07-01
 valid_to = 2024-12-31
 amount = "41828.42"
-source = "Excel: Parametreler!C67 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."
+verified = false
+source_status = "tek kaynak: oracle Excel; resmî genelge künyesi bekliyor"
+source = "Excel: Parametreler!C67 (SGK Otomasyon tablosu)."
 
 [[kidem_tavani]]
 valid_from = 2025-01-01
 valid_to = 2025-06-30
 amount = "46655.43"
-source = "Excel: Parametreler!C68 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler). Not (Parametreler!A72): 2025/1 için SGK Otomasyon dosyasındaki 46.658,00 değil, genelgedeki 46.655,43 alınmıştır."
+verified = false
+source_status = "tek kaynak: oracle Excel; resmî genelge künyesi bekliyor"
+source = "Excel: Parametreler!C68 (SGK Otomasyon tablosu); Not (Parametreler!A72): 2025/1 için SGK Otomasyon dosyasındaki 46.658,00 değil, genelgedeki 46.655,43 alınmıştır."
 
 [[kidem_tavani]]
 valid_from = 2025-07-01
 valid_to = 2025-12-31
 amount = "53919.68"
-source = "Excel: Parametreler!C69 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."
+verified = false
+source_status = "tek kaynak: oracle Excel; resmî genelge künyesi bekliyor"
+source = "Excel: Parametreler!C69 (SGK Otomasyon tablosu)."
 
 [[kidem_tavani]]
 valid_from = 2026-01-01
 valid_to = 2026-06-30
 amount = "64948.77"
-source = "Excel: Parametreler!C70 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."
+verified = false
+source_status = "tek kaynak: oracle Excel; resmî genelge künyesi bekliyor"
+source = "Excel: Parametreler!C70 (SGK Otomasyon tablosu)."
 
-# Damga vergisi on the severance and notice pay (488 sayılı Kanun, nispi oran binde 7,59). The
-# income tax on severance pay is exempt (GVK m.25/7); on notice pay it is not (not computed here).
+# Damga vergisi on the severance and notice pay: 488 sayılı Damga Vergisi Kanunu, (1) sayılı
+# tablo IV-1-b, binde 7,59 (the workbook: Kıdem!C17). The income tax on severance pay is exempt
+# (GVK m.25/7); on notice pay it is not (not computed here).
+# `valid_from` is NOT the date the law's rate began: neither the workbook nor the künye above
+# gives one. 2024-01-01 is the first day the engine has any period for (the first ceiling row),
+# so the engine does not answer for earlier dates; move it back only with a source for the date.
 [[damga_vergisi]]
 valid_from = 2024-01-01
 rate = "0.00759"
-source = "Excel: Parametreler!C70 (SGK Otomasyon tablosu); ikinci kaynak: Hazine ve Maliye Bakanlığı'nın duyurduğu dönem tavanı (kendi bilgimizle teyit; genelge künyesi uzman teyidi bekler)."
+verified = true
+source_status = "kanun künyesi yazılı; yürürlük başlangıcı kaynakta yok"
+source = "Excel: Kıdem!C17 (oran); 488 sayılı Damga Vergisi Kanunu, (1) sayılı tablo IV-1-b (binde 7,59)."
+note = "valid_from motorun desteklediği ilk dönemin başıdır (ilk tavan satırı), kanunun oranı getirdiği tarih değildir; öncesi için motor bilinmiyor der."

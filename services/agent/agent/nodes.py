@@ -723,8 +723,8 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
     aspects = asked_aspects(asked_question, out.asked_aspects)
     # A fact the question's aspect asks for (the wage of an amount, task 29b-3) is asked exactly
     # then, whatever the intake model listed.
-    needed = with_aspect_facts(topic, facts, needed, aspects.aspects)
-    ask_role = with_aspect_facts(topic, facts, ask_role, aspects.aspects)
+    needed = with_aspect_facts(topic, facts, needed, aspects.aspects, kind.question_type)
+    ask_role = with_aspect_facts(topic, facts, ask_role, aspects.aspects, kind.question_type)
     # A date fact is the input of a time limit or an amount; when the answer is a list of steps
     # (`usul` asked, no `sure`/`tutar`: "ne yapmalıyım"), it is a branch, not a question
     # (task 29b-1 review).

@@ -37,6 +37,8 @@ class KidemResult:
     # The ceiling of the termination date; None: not verified (see `uncapped_gross`).
     ceiling: Decimal | None
     ceiling_source: str | None
+    # False: the ceiling stands on one source (see `Param.verified`); the answer must say so.
+    ceiling_verified: bool
     # The wage the amount rests on: the dressed wage, limited by the ceiling when it is known.
     base_wage: Decimal | None
     capped: bool
@@ -54,13 +56,13 @@ def kidem_tazminati(monthly_dressed_gross: Decimal, tenure: Tenure, on: date) ->
     wage."""
     if tenure.years < 1:
         return KidemResult(
-            False, None, None, None, False, None, None, None, None, (UNDER_ONE_YEAR,)
+            False, None, None, False, None, False, None, None, None, None, (UNDER_ONE_YEAR,)
         )
     uncapped = severance_gross(monthly_dressed_gross, tenure)
     ceiling = kidem_tavani(on)
     if ceiling is None:
         return KidemResult(
-            True, None, None, None, False, None, uncapped, None, None, (CEILING_UNKNOWN,)
+            True, None, None, False, None, False, None, uncapped, None, None, (CEILING_UNKNOWN,)
         )
     base = min(monthly_dressed_gross, ceiling.value)
     gross = severance_gross(base, tenure)
@@ -70,6 +72,7 @@ def kidem_tazminati(monthly_dressed_gross: Decimal, tenure: Tenure, on: date) ->
         True,
         ceiling.value,
         ceiling.source,
+        ceiling.verified,
         base,
         monthly_dressed_gross > ceiling.value,
         gross,

@@ -13,7 +13,7 @@ def add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
 
 
-@dataclass(frozen=True, order=True)
+@dataclass(frozen=True)
 class Tenure:
     years: int
     months: int = 0

@@ -34,6 +34,7 @@ from hukuk_models.chat import (
     Fact,
     QuestionInput,
     QuestionOption,
+    QuestionType,
     clamp_title,
 )
 
@@ -436,18 +437,24 @@ def fact_roles(topic: Topic, facts: CaseFacts, out: IntakeOutput) -> FactRoles:
 
 
 def with_aspect_facts(
-    topic: Topic, facts: CaseFacts, keys: Sequence[str] | None, aspects: Sequence[str]
+    topic: Topic,
+    facts: CaseFacts,
+    keys: Sequence[str] | None,
+    aspects: Sequence[str],
+    question_type: QuestionType = "olay",
 ) -> list[str] | None:
     """`keys` (the role `ask`) after the facts that are asked by an aspect of the question
     (`TopicFact.asked_aspects`, task 29b-3): such a fact is in the list, when unknown and in its
     branch, exactly if the question asks one of its aspects, and out of it otherwise. None with
-    nothing to add stays None (no analysis, nothing asked)."""
+    nothing to add stays None (no analysis, nothing asked). Only an `olay` question asks a fact of
+    its case: a `bilgi` question ("kıdem tazminatı tavanı ne kadar") asks the rule and adds none."""
     by_key = {f.key: f for f in facts.facts}
     kept = [k for k in keys or [] if not (tf := topic.fact(k)) or not tf.asked_aspects]
     added = [
         tf.key
         for tf in topic.facts
-        if tf.asked_aspects
+        if question_type == "olay"
+        and tf.asked_aspects
         and set(tf.asked_aspects) & set(aspects)
         and (fact := by_key.get(tf.key)) is not None
         and fact.status == "unknown"

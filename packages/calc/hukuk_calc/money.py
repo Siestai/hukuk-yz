@@ -18,20 +18,34 @@ def format_tl(value: Decimal) -> str:
     return text.replace(",", "_").replace(".", ",").replace("_", ".") + " TL"
 
 
-# An amount of TL written in text: "45.678,90 TL", "40.000 TL", "40000 TL", "₺40.000".
-# The grouped form needs the dots at thousands; a lone number with no unit is no amount.
-_NUMBER = r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?"
-_AMOUNT = re.compile(
-    rf"(?<![\w.,])(?:₺\s*({_NUMBER})|({_NUMBER})\s*(?:tl|₺|lira)(?!\w))", re.IGNORECASE
+# An amount of TL written in text: "45.678,90 TL", "40.000 TL", "40000 TL", "56 000 TL",
+# "₺40.000", "56.000 Türk Lirası", "56 bin TL", "1,5 milyon TL". The grouped forms need their
+# thousands groups whole ("56 000", not "000"); a lone number with no unit is no amount.
+_NUMBER = (
+    r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?"
+    r"|\d{1,3}(?:[ \u00a0]\d{3})+(?:,\d{1,2})?"
+    r"|\d+(?:,\d{1,2})?"
 )
+_SCALE = r"bin|milyon"
+_UNIT = r"(?:tl|₺|(?:türk\s+)?lira(?:sı)?)(?!\w)"
+_AMOUNT = re.compile(
+    rf"(?<![\w.,])(?:₺\s*(?P<n1>{_NUMBER})(?:\s*(?P<s1>{_SCALE})(?!\w))?"
+    rf"|(?P<n2>{_NUMBER})\s*(?:(?P<s2>{_SCALE})\s*)?{_UNIT}"
+    rf"|(?P<s3>{_SCALE})\s*{_UNIT})",
+    re.IGNORECASE,
+)
+_SCALES = {"bin": Decimal(1000), "milyon": Decimal(1_000_000)}
 
 
 def parse_number(text: str) -> Decimal:
     """A Turkish-formatted number ("45.678,90", "40000") as a Decimal."""
-    return Decimal(text.replace(".", "").replace(",", "."))
+    return Decimal(re.sub(r"[.\s\u00a0]", "", text).replace(",", "."))
 
 
 def amounts_in(text: str) -> Iterator[tuple[Decimal, int, int]]:
     """The TL amounts `text` writes, with where each starts and ends."""
     for m in _AMOUNT.finditer(text):
-        yield parse_number(m.group(1) or m.group(2)), m.start(), m.end()
+        number = m["n1"] or m["n2"]
+        scale = m["s1"] or m["s2"] or m["s3"]
+        value = parse_number(number) if number else Decimal(1)
+        yield value * _SCALES[scale.lower()] if scale else value, m.start(), m.end()

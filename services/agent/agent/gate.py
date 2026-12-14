@@ -470,11 +470,12 @@ def known_dates(
     return found | {applied_on} | ({facts.event_date} if facts.event_date else set())
 
 
-def known_amounts(question: str, facts: CaseFacts, read: Sequence[ReadSource]) -> set[Decimal]:
-    """The TL amounts an answer may repeat besides the computed ones (task 29b-3): those of the
-    question, the facts and the sources read."""
+def known_amounts(question: str, facts: CaseFacts) -> set[Decimal]:
+    """The TL amounts an answer may repeat besides the computed ones (task 29b-3): the user's own,
+    those of the question and the facts. Never those of the sources read: an amount in a passage
+    (an old ceiling) is not this case's, and the model writes only what the engine computed
+    (md. 29)."""
     texts = [question, *(f.value or "" for f in facts.facts)]
-    texts += [p.text for s in read for p in s.passages]
     return {a for t in texts for a, _, _ in amounts_in(t)}
 
 
@@ -574,7 +575,7 @@ def check_draft(
         reject(*blocked)
 
     known = known_dates(question, facts, read, applied_on) if calc is not None else set()
-    known_money = known_amounts(question, facts, read) if calc is not None else set()
+    known_money = known_amounts(question, facts) if calc is not None else set()
 
     def wrong_in(text: str | None) -> list[str]:
         if calc is None or not text:

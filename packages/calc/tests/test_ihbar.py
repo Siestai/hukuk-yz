@@ -5,7 +5,7 @@ import pytest
 from hukuk_calc.ihbar import NET_NOT_COMPUTED, ihbar_tazminati, notice_weeks
 from hukuk_calc.tenure import Tenure, tenure_between
 
-# Oracle: "Bilirkişi İşçilik Alacakları Hesaplama Robotu v3.5 (2026).xlsx".
+# Oracle pairs: "Bilirkişi İşçilik Alacakları Hesaplama Robotu v3.5 (2026).xlsx".
 # Weeks: 'Dosya ve Özet'!E15 (EDATE edges); amount: İhbar!C7:C11 (daily = monthly / 30, x days).
 
 
@@ -39,18 +39,31 @@ def test_notice_weeks_from_a_stated_length() -> None:
         ("2029.50", Tenure(4, 1, 16), date(2018, 6, 1), 8, "3788.40"),
         # Örnek dosya ("Yöntem Kontrolü" C27/D27): 8 hafta, giydirilmiş 60.869,86 (D24)
         ("60869.86", Tenure(8, 6, 15), date(2026, 9, 30), 8, "113623.74"),
-        # Edges at 1 TL a day: 18 months 4 weeks, 3 years 6 weeks, a day over 8 weeks
-        ("30000", Tenure(1, 6), date(2019, 9, 15), 4, "28000.00"),
-        ("30000", Tenure(3), date(2021, 3, 15), 6, "42000.00"),
-        ("30000", Tenure(3, 0, 1), date(2021, 3, 16), 8, "56000.00"),
-        # Under 6 months at the 2026 minimum wage (Parametreler!C32 = 33.030): 14 days
-        ("33030", Tenure(0, 5, 29), date(2026, 6, 30), 2, "15414.00"),
     ],
 )
 def test_ihbar_oracle_pairs(monthly: str, tenure: Tenure, on: date, weeks: int, gross: str) -> None:
     result = ihbar_tazminati(Decimal(monthly), tenure, on)
     assert result.weeks == weeks
     assert result.notice_days == weeks * 7
+    assert result.gross == Decimal(gross)
+
+
+# By-hand pairs (not taken from a workbook cell): edges at 1 TL a day, and the 2026 minimum wage
+# (Parametreler!C32 = 33.030, only the wage is the workbook's) for under 6 months: 14 days.
+@pytest.mark.parametrize(
+    ("monthly", "tenure", "on", "weeks", "gross"),
+    [
+        ("30000", Tenure(1, 6), date(2019, 9, 15), 4, "28000.00"),
+        ("30000", Tenure(3), date(2021, 3, 15), 6, "42000.00"),
+        ("30000", Tenure(3, 0, 1), date(2021, 3, 16), 8, "56000.00"),
+        ("33030", Tenure(0, 5, 29), date(2026, 6, 30), 2, "15414.00"),
+    ],
+)
+def test_ihbar_by_hand_pairs(
+    monthly: str, tenure: Tenure, on: date, weeks: int, gross: str
+) -> None:
+    result = ihbar_tazminati(Decimal(monthly), tenure, on)
+    assert result.weeks == weeks
     assert result.gross == Decimal(gross)
 
 

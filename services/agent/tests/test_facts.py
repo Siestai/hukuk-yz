@@ -1614,6 +1614,10 @@ def test_a_fact_asked_by_an_aspect_is_asked_exactly_when_the_question_asks_it() 
         }
     )
     assert with_aspect_facts(topic, given, [], ["tutar"]) == []
+    # A bilgi question ("kıdem tazminatı tavanı ne kadar") asks the rule, not a fact of a case:
+    # the aspect `tutar` does not ask the wage.
+    assert with_aspect_facts(topic, facts, ["fesih_tarihi"], ["tutar"], "bilgi") == ["fesih_tarihi"]
+    assert with_aspect_facts(topic, facts, None, ["tutar"], "bilgi") is None
 
 
 def test_the_wage_is_critical_only_for_a_question_that_asks_it() -> None:
