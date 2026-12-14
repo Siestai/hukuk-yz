@@ -19,6 +19,7 @@ from agent.topics import (
     TOPICS_DIR,
     StatusRole,
     Topic,
+    TopicFact,
     dates_in,
     get_topic,
     load_topics,
@@ -390,6 +391,56 @@ def test_a_case_falls_into_its_template_with_the_recorded_intake(case_id: str) -
     out = IntakeOutput.model_validate(json.loads(record.read_text(encoding="utf-8")))
 
     assert get_topic(out.topic).id == CASES[case_id]["expected"]["topic"]
+
+
+def test_a_default_is_for_any_fact_and_the_templates_name_theirs() -> None:
+    """Task 29b-1: the default is the ordinary value of a fact, assumed and never asked, critical
+    or not; the templates' defaults are these (the partners' decisions of 11.12.2026 and the
+    ordinary 'no earlier finding' of the penalty template)."""
+    base = {"key": "k", "label": "K"}
+    plain = TopicFact.model_validate({**base, "default": "Olağan durum."})
+    assert plain.default == "Olağan durum." and not plain.critical
+
+    defaults = {
+        (t.id, f.key): f.default for t in load_topics().values() for f in t.facts if f.default
+    }
+
+    assert set(defaults) == {
+        ("ise_iade", "onceki_donem"),
+        ("idari_para_cezasi", "tutanakla_teslim"),
+        ("idari_para_cezasi", "bildirim_belgesi"),
+        ("idari_para_cezasi", "onceki_tespit_tarihi"),
+        ("tis_sendikal", "dayanisma_talep_tarihi"),
+    }
+
+
+ASKS_NONE = sorted(c for c, case in CASES.items() if case["expected"].get("asks") == "none")
+
+
+@pytest.mark.parametrize("case_id", ASKS_NONE)
+async def test_a_recorded_intake_of_an_asks_none_case_asks_nothing_under_the_new_rule(
+    case_id: str,
+) -> None:
+    """Task 29b-1: each `asks: none` case's recorded intake (an old schema: no role lists, the
+    legacy path) goes through the intake's decision; no question comes out of it."""
+    from agent.llm import Llm, Models
+    from agent.llm_schemas import AskGuardOutput
+    from agent.nodes import Thread, decide_intake
+
+    record = INTAKE_RECORDS / f"{case_id}.json"
+    if not record.exists():
+        pytest.skip(f"no recorded intake output: {record.name}")
+    out = IntakeOutput.model_validate(json.loads(record.read_text(encoding="utf-8")))
+
+    class Recorded(Llm):
+        async def run(self, tier, output_type, instructions, prompt):  # type: ignore[no-untyped-def]
+            return out if output_type is IntakeOutput else AskGuardOutput(answers=[])
+
+    made = await decide_intake(
+        Recorded(Models("r", "r")), CASES[case_id]["question"], Thread(), date(2026, 12, 11)
+    )
+
+    assert made.asked == [], case_id
 
 
 # The words of the question a template's scope must name, for the cases whose recorded intake fell

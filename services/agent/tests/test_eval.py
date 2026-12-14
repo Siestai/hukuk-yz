@@ -207,7 +207,7 @@ async def test_the_questions_of_a_follow_up_round_count_with_the_first_ones() ->
         "expected": {
             "topic": "idari_para_cezasi",
             "status": "definite",
-            "must_ask": ["fiil", "tutanakla_teslim", "defter_turu"],
+            "must_ask": ["fiil", "odeme_sekli", "defter_turu"],
             "must_cite": ["5510 m.102"],
         },
     }
@@ -215,7 +215,8 @@ async def test_the_questions_of_a_follow_up_round_count_with_the_first_ones() ->
     result = await run_case(graph, llm, Tracing(), load_score_module(CASES), case)
 
     assert result.rounds == 2
-    assert {"fiil", "tutanakla_teslim", "defter_turu"} <= set(result.asked)
+    assert {"fiil", "odeme_sekli", "defter_turu"} <= set(result.asked)
+    assert "tutanakla_teslim" not in result.asked
     assert result.must_ask == 1.0
     assert result.answer is not None and result.metrics["must_ask"] == 1.0
 
@@ -233,7 +234,7 @@ async def test_a_question_that_names_the_act_opens_its_branch_in_the_first_round
         "expected": {
             "topic": "idari_para_cezasi",
             "status": "definite",
-            "must_ask": ["tutanakla_teslim", "defter_turu"],
+            "must_ask": ["odeme_sekli", "defter_turu"],
             "must_cite": ["5510 m.102"],
         },
     }
@@ -241,7 +242,7 @@ async def test_a_question_that_names_the_act_opens_its_branch_in_the_first_round
     result = await run_case(graph, llm, Tracing(), load_score_module(CASES), case)
 
     assert result.rounds == 1
-    assert {"tutanakla_teslim", "defter_turu"} <= set(result.asked)
+    assert {"odeme_sekli", "defter_turu"} <= set(result.asked)
     assert "fiil" not in result.asked
     assert result.answer is not None and result.metrics["must_ask"] == 1.0
 

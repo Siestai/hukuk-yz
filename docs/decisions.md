@@ -567,3 +567,21 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **`question_types.yaml`:** "üçüncü kişi senaryosu olaydır / sıfat-fiilli genel özne bilgidir" kuralı yeni ölçüyle yeniden yazıldı (olgu verip sonucu soran soru öznesi genel olsa da `olay`); QT-008, QT-019, QT-020 notları güncellendi, QT-034 notu uyarlandı, QT-102 (IB-012) eklendi. Etiket adları ve şema aynı.
 - **Kapsam dışı:** ajan kodu, `eval/score.py` ve eşikler değişmedi; kabul eşikleri (`MUST_ASK_MEAN` vb.) ve ajan istemi 29b-1'de yeniden ele alınır. Model çağıran koşu yapılmadı.
 
+
+### 2026-12-14 - Görev 29b-1: soruyu anlama ve soru sorma kuralı, ajan mantığı (Claude Code; Orhan onayına tabi)
+
+- **Uygulanan karar** (Orhan + İbrahim, 11.12.2026): `scope` "ne isteniyor"a göre (KURAL `genel`/`bilgi`, UYGULAMA `somut`/`olay`); KURAL'da soru yok; eksik olgu sırayla S1 (etkisiz, anılmaz), S2 (`assumed_facts`), S3 (`branch_facts`, en çok 2), S4 (`needed_facts`, yalnız bunlar sorulur); soru sayısına üst sınır yok (analizdeki "en çok 1 soru" önerisi geçersiz).
+- **Rol alanları:** `needed_facts` artık `ask` rolüdür (ad korundu: eski kayıtlar ve iz alanları değişmedi); `branch_facts` ve `assumed_facts` (anahtar + olağan değer cümlesi) yeni. Varsayımlar state'te (`assumptions`) taşınır ve taslak istemine "Varsayımlar" bloğu olarak girer; gösterimi 29b-2.
+- **Geri uyum, davranış değişikliği:** rol listesi olmayan kayıt (`needed_facts: None`, 154a öncesi) artık soru sormaz (eskiden bütün kritik bilinmeyenleri sorardı); bilinmeyen kritik olgular taslakta dal olur. Gerekçe: 29b-1'de soru istisnadır; analiz yoksa S4 olgusu da yoktur. Bütün `asks: none` vakalarının kayıtlı intake'i bu yolla soru üretmez (`test_topics.py`).
+- **Şablon verisi (`TopicFact.default`, S2):** olgu `critical` iken olağan değeri varsa o olgu hiç sorulmaz, bilinmiyorsa dalında varsayılır, model listesine bakılmaz. Yalnız partner kararları işlendi: `ise_iade.onceki_donem` (İbrahim), `idari_para_cezasi.tutanakla_teslim` ve `bildirim_belgesi` = muhtasar (İbrahim; MUHSGK öncesi dönem notuyla), `tis_sendikal.dayanisma_talep_tarihi` (Baran). Başka olguya `default` verilmedi (uzman kararı gerekir).
+- **Takip sorusu (`follow_up`):** bir cevabın açtığı dalın olguları da yalnız `ask` rolündekilerden sorulur ve `default`'lu olgu sorulmaz (26c'deki "süzülmez" kuralı kalktı).
+- **Kapsam dışı kaldı:** S1 için şablon verisi (`affects`; her olgu için uzman kararı), `services/web`, `Answer` sözleşmesi, `gate.py`, hesap motoru, eşikler. Ölçüm (model çağıran) tahmin 3 USD'yi aştığı için koşulmadı; bkz. PR açıklaması.
+
+### 2026-12-14 - Görev 29b-1 düzeltme turu (Claude Code; Orhan onayına tabi)
+
+- **S1 kodda (`IntakeOutput.deciding_fact`):** verilen olgulardan biri sorulan sonucu tek başına belirliyorsa model anahtarını yazar, `fact_roles` üç listeyi boşaltır; istemde ilk adım. Alan yoksa `None` (eski kayıtlar).
+- **`default` kritik olmayan olguda da geçerli:** varsayım listesine girer, sorulmaz. `idari_para_cezasi.onceki_tespit_tarihi` için "Aynı işyerinde önceki tespit yoktur" (ortak kararı: ilk kez).
+- **Usul listesi sorusunda tarih dal olur:** sorunun yönü `usul` ise ve `sure`/`tutar` yoksa şablonun olay tarihi olgusu `ask` rolünden `branch`'e alınır (yön boşsa ya da süre/tutar sorulduysa değişmez).
+- **Taslak, `needed_facts` yokken:** `default`'lu olgular dal olarak zorunlu kılınmaz.
+- **Uyarı:** `olay` sorusunda `needed_facts` ve `deciding_fact` boşsa iz kaydına `warning` ve log yazılır; soru üretimi değişmez.
+- **Açık spec çelişkisi (ortak kararı bekliyor):** `question_types.yaml` QT-018/025/033'te varsayım kipini `bilgi` sayar, 29b-1 istemi ("olmuş ya da varsayılan bir olay" → `olay`) ise `olay` der. Etiketlere ve istemin kuralına dokunulmadı.

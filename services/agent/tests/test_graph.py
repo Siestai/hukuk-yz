@@ -91,11 +91,10 @@ async def test_sb001_stops_at_the_clarification_and_goes_on_after_the_answers() 
         "isci_sayisi",
         "sozlesme_turu",
         "bildirim_tarihi",
-        "onceki_donem",
         "yer_alti",
         "kisaltma",
     ]
-    assert clarification.total == 6
+    assert clarification.total == 5
     assert not any(isinstance(e, AnswerEvent) for e in first)
     assert (await graph.aget_state({"configurable": {"thread_id": thread}})).next == ("clarify",)
     # The "neden soruyorum" carries the statute the knowledge base resolved, never a made-up one.
@@ -139,7 +138,6 @@ ANSWERS_KEYS = {
     "isci_sayisi",
     "sozlesme_turu",
     "bildirim_tarihi",
-    "onceki_donem",
     "yer_alti",
     "kisaltma",
 }
@@ -846,7 +844,14 @@ async def test_original_question_reaches_both_reasoning_nodes_without_inventing_
 async def test_reinstatement_asks_about_contractual_shortening_without_assuming_it(
     question: str,
 ) -> None:
-    script = Script(intake={"topic": "ise_iade", "title": "İş güvencesi", "facts": []})
+    script = Script(
+        intake={
+            "topic": "ise_iade",
+            "title": "İş güvencesi",
+            "facts": [],
+            "needed_facts": ["kisaltma"],
+        }
+    )
     graph = make_graph(script)
     thread = unique_thread()
     events = await turn(graph, RunRequest(thread_id=thread, text=question))
@@ -978,7 +983,11 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     bad_draft = (
         draft(headline="Belirsizlik bulunuyor.") if complete else draft("definite", missing=False)
     )
-    outputs = [recording["intake"], {"answers": []}, holding, bad_draft, bad_draft, bad_draft]
+    # The recorded HTTP replay uses patched data: the recording predates the roles of the missing
+    # facts (task 29b-1), so `needed_facts` is added by hand to the recorded intake. That the new
+    # rule asks no question for a recorded `asks: none` intake is proven in test_topics, not here.
+    intake = {**recording["intake"], "needed_facts": INTAKE_SB001["needed_facts"]}
+    outputs = [intake, {"answers": []}, holding, bad_draft, bad_draft, bad_draft]
     requests: list[dict] = []  # type: ignore[type-arg]
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -999,7 +1008,6 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
                 "isci_sayisi",
                 "sozlesme_turu",
                 "bildirim_tarihi",
-                "onceki_donem",
                 "yer_alti",
                 "kisaltma",
             }
@@ -1072,7 +1080,6 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
             "isci_sayisi",
             "sozlesme_turu",
             "bildirim_tarihi",
-            "onceki_donem",
             "yer_alti",
             "kisaltma",
         }
@@ -1445,15 +1452,12 @@ async def test_an_answer_that_opens_a_branch_is_followed_by_its_questions_once()
 
     follow = only(second, ClarificationEvent).clarification
     assert not any(isinstance(e, AnswerEvent) for e in second)
-    assert [q.fact_key for q in follow.questions] == [
-        "tutanakla_teslim",
-        "odeme_sekli",
-        "defter_turu",
-    ]
-    assert [q.id for q in follow.questions] == ["q1", "q2", "q3"]
+    # `tutanakla_teslim` has a default (the records were taken over by a minute): assumed.
+    assert [q.fact_key for q in follow.questions] == ["odeme_sekli", "defter_turu"]
+    assert [q.id for q in follow.questions] == ["q1", "q2"]
 
     # An answer to the follow-up opens no further round: the turn goes on to the answer.
-    third = await turn(graph, answer(follow, q3="bilanco"))
+    third = await turn(graph, answer(follow, q2="bilanco"))
 
     assert not any(isinstance(e, ClarificationEvent) for e in third)
     only(third, AnswerEvent)
@@ -1541,6 +1545,7 @@ async def test_a_concrete_case_gets_the_card_the_questions_and_a_conditional_ans
             "title": "İhbar tazminatı",
             "question_type": "bilgi",
             "facts": [],
+            "needed_facts": ["fesih_nedeni"],
         },
         drafts=[draft(topic_id="kidem_ihbar")],
     )
@@ -1580,7 +1585,7 @@ async def test_a_thread_becomes_a_case_when_its_second_question_tells_one() -> N
 
     assert only(first, FactsEvent).question_type == "bilgi"
     assert only(first, AnswerEvent).answer.status == "general"
-    script.intake = {**script.intake, "question_type": "bilgi"}
+    script.intake = {**script.intake, "question_type": "bilgi", "needed_facts": ["fesih_nedeni"]}
     second = await turn(
         graph,
         RunRequest(thread_id=thread, text="4 yıldır çalıştığım işyerinden çıkarıldım, alır mıyım?"),
@@ -2199,7 +2204,6 @@ async def test_the_ask_guard_fills_a_stated_fact_and_asks_only_what_is_still_mis
         "isci_sayisi",
         "sozlesme_turu",
         "bildirim_tarihi",
-        "onceki_donem",
         "yer_alti",
         "kisaltma",
     ]
@@ -2307,7 +2311,6 @@ async def test_a_failed_ask_guard_asks_the_questions_as_before(
         "isci_sayisi",
         "sozlesme_turu",
         "bildirim_tarihi",
-        "onceki_donem",
         "yer_alti",
         "kisaltma",
     ]
@@ -3313,6 +3316,7 @@ async def test_a_new_question_after_a_case_asks_nothing_and_shows_no_earlier_fac
                 {"key": "fesih_tarihi", "value": "10.10.2026", "status": "known"},
                 {"key": "hizmet_suresi", "value": "3 yıl", "status": "known"},
             ],
+            "needed_facts": ["yardim_niteligi"],
         },
         drafts=[
             draft(topic_id="kidem_ihbar"),

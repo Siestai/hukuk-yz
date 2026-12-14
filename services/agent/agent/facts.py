@@ -385,6 +385,56 @@ def critical_unknown(
     ]
 
 
+class Assumption(NamedTuple):
+    """A fact the answer assumes at its ordinary value instead of asking it (filter S2)."""
+
+    key: str
+    label: str
+    value: str
+
+
+class FactRoles(NamedTuple):
+    """What the intake makes of the facts a question leaves unknown (task 29b-1), by the filters
+    S1 to S4 in this order. S1 (no effect on the answer) is a fact in none of the lists."""
+
+    # Role `ask` (S4): None when the intake gave no analysis; then nothing is asked.
+    ask: list[str] | None
+    # Role `branch` (S3): at most two, the answer writes them as branches.
+    branch: list[str]
+    # Role `assume` (S2): the template's defaults first, then the intake's.
+    assume: list[Assumption]
+
+
+def fact_roles(topic: Topic, facts: CaseFacts, out: IntakeOutput) -> FactRoles:
+    """The roles of the unknown facts of `topic` from the intake's lists. A fact the template
+    gives a default is assumed whatever the model listed (the partners' decision is data, not the
+    fast model's judgement); a fact that is given is none of the roles; a key of another template
+    is dropped; a fact keeps its first role in the order ask, branch, assume. A given
+    `deciding_fact` of the template (S1) empties all three lists."""
+    unknown = {f.key for f in facts.facts if f.status == "unknown"}
+    if out.deciding_fact and topic.fact(out.deciding_fact) and out.deciding_fact not in unknown:
+        # S1: a given fact decides the outcome alone, so no other fact matters to it.
+        return FactRoles([], [], [])
+    by_key = {f.key: f for f in topic.facts}
+    defaults = {
+        tf.key: Assumption(tf.key, tf.label, tf.default)
+        for tf in topic.facts
+        if tf.default and tf.key in unknown and holds(topic, facts, tf.asked_when)
+    }
+    ask = needed_of(topic, out.needed_facts)
+    if ask is not None:
+        ask = [k for k in ask if k not in defaults]
+    taken = set(ask or []) | set(defaults)
+    branch = [k for k in out.branch_facts if k in unknown and k in by_key and k not in taken]
+    taken |= set(branch)
+    assumed = list(defaults.values())
+    for item in out.assumed_facts:
+        text = (item.value or "").strip()
+        if text and item.key in unknown and item.key in by_key and item.key not in taken:
+            assumed.append(Assumption(item.key, by_key[item.key].label, text))
+    return FactRoles(ask, branch, assumed)
+
+
 def needed_without(topic: Topic, needed: Sequence[str] | None, key: str) -> list[str]:
     """`needed` (None: every critical fact of `topic`, as in `critical_unknown`) without `key`."""
     base = needed if needed is not None else [f.key for f in topic.facts if f.critical]
@@ -660,17 +710,20 @@ def follow_up(
     *,
     today: date | None = None,
     previous: CaseFacts | None = None,
+    needed: Collection[str] | None = None,
 ) -> Clarification | None:
     """The questions of the critical facts the answers to `asked` brought into the branch: still
     unknown, not asked before and (given `previous`, the facts before the answers) not in the
     branch before. None when the answers opened no branch. Not filtered by the question
-    analysis' `needed_facts` (task 154a review): the model judged the facts before the answers
-    opened the branch, so the branch's facts are asked as in task 26c; a fact that was in the
-    branch already and that the analysis left out stays out."""
+    analysis' `needed_facts` unless `needed` is given (task 29b-1: the facts of the role `ask`,
+    the only ones asked); a fact the template gives a default is never asked then. A fact that
+    was in the branch already and that the analysis left out stays out."""
     before = {q.fact_key for q in asked.questions}
     if previous is not None:
         before |= set(critical_unknown(topic, previous))
-    keys = [k for k in critical_unknown(topic, facts) if k not in before]
+    keys = [k for k in critical_unknown(topic, facts, needed) if k not in before]
+    if needed is not None:
+        keys = [k for k in keys if (tf := topic.fact(k)) is not None and tf.default is None]
     return _questions(topic, keys, sources, today or today_tr())
 
 

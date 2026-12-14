@@ -27,11 +27,13 @@ from agent.classify import (
     gives_facts_only,
 )
 from agent.facts import (
+    Assumption,
     alias_picks,
     apply_answers,
     build_facts,
     clarification_for,
     critical_unknown,
+    fact_roles,
     follow_up,
     guard_fill,
     needed_of,
@@ -77,6 +79,7 @@ from agent.kunye import (
 )
 from agent.llm import Llm, StopRun
 from agent.llm_schemas import (
+    MAX_BRANCH_FACTS,
     AskGuardOutput,
     HoldingDraft,
     IntakeOutput,
@@ -238,9 +241,14 @@ class State(TypedDict, total=False):
     # question with the message after it. Plan, holding map and draft answer it; it stays in the
     # checkpoint for the next turn. Never traced (the user's words, KVKK md.31).
     asked_question: str
-    # The facts the question analysis says change this answer (`IntakeOutput.needed_facts`); None:
-    # no analysis, every critical unknown fact counts (`facts.critical_unknown`).
+    # The facts the intake gave the role `ask` (`IntakeOutput.needed_facts`, task 29b-1); None: no
+    # analysis (a thread from before task 154a): nothing is asked, `facts.critical_unknown`
+    # counts every critical unknown fact a branch.
     needed_facts: list[str] | None
+    # The role `branch`: the facts the answer writes as short branches (at most two).
+    branch_facts: list[str]
+    # The role `assume`: `facts.Assumption`s as dicts; the draft takes them as given, never asks.
+    assumptions: list[dict[str, str]]
     # The determining provisions the intake named (task 154b), as parsed künyes
     # (`kunye.provision_ref`; `{"ref", "category"}`): never the model's own words.
     provisions: list[dict[str, Any]]
@@ -566,6 +574,8 @@ class Thread:
     question: str | None = None
     search_queries: Sequence[str] = ()
     needed_facts: list[str] | None = None
+    branch_facts: Sequence[str] = ()
+    assumptions: Sequence[Assumption] = ()
     provisions: Sequence[SourceRef] = ()
 
     @classmethod
@@ -581,6 +591,8 @@ class Thread:
             question=state.get("asked_question"),
             search_queries=state.get("search_queries", []),
             needed_facts=state.get("needed_facts"),
+            branch_facts=state.get("branch_facts", []),
+            assumptions=[Assumption(**a) for a in state.get("assumptions", [])],
             provisions=[SourceRef.model_validate(p) for p in state.get("provisions", [])],
         )
 
@@ -606,6 +618,9 @@ class IntakeDecision(NamedTuple):
     asked_question: str
     search_queries: list[str]
     needed: list[str] | None
+    # The roles `branch` and `assume` of the unknown facts (task 29b-1).
+    branch: list[str]
+    assumptions: list[Assumption]
     # The determining provisions the intake named that are a künye (task 154b); the others drop.
     provisions: list[SourceRef]
     # The fact keys to ask, after the ask guard; empty for a `bilgi` question.
@@ -675,12 +690,17 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
     asked_question = question
     search_queries = list(out.search_queries)
     # Only the template's own facts; a list of none of them counts as no analysis.
-    needed = needed_of(topic, out.needed_facts)
+    roles = fact_roles(topic, facts, out)
+    needed, branch, assumptions = roles.ask, roles.branch, roles.assume
+    ask_role = needed
     provisions = [ref for p in out.provisions if (ref := provision_ref(p)) is not None]
     if continues and thread.question is not None:
         asked_question = f"{thread.question}\n{question}"
         search_queries = list(thread.search_queries) or search_queries
         needed = needed if needed is not None else needed_of(topic, thread.needed_facts)
+        ask_role = needed
+        branch = branch or [k for k in thread.branch_facts if topic.fact(k) is not None]
+        assumptions = assumptions or list(thread.assumptions)
         provisions = list(thread.provisions) or provisions
     # The date of an event the question asks the time of ("hangi tarihte emekli olabilirim") is
     # what is asked, not a fact of the case: neither asked nor a branch; the law applied is
@@ -689,21 +709,33 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
     if topic.event_date_fact is not None and asks_when_ahead(asked_question):
         event_ahead = True
         needed = needed_without(topic, needed, topic.event_date_fact)
+        ask_role = [k for k in ask_role or [] if k != topic.event_date_fact]
     aspects = asked_aspects(asked_question, out.asked_aspects)
+    # A date fact is the input of a time limit or an amount; when the answer is a list of steps
+    # (`usul` asked, no `sure`/`tutar`: "ne yapmalıyım"), it is a branch, not a question
+    # (task 29b-1 review).
+    date_key = topic.event_date_fact
+    steps_only = "usul" in aspects.aspects and not {"sure", "tutar"} & set(aspects.aspects)
+    if date_key is not None and steps_only and date_key in (ask_role or []):
+        needed = needed_without(topic, needed, date_key)
+        ask_role = [k for k in ask_role or [] if k != date_key]
+        if len(branch) < MAX_BRANCH_FACTS and date_key not in branch:
+            branch = [*branch, date_key]
     guard = None
     asked: list[str] = []
-    # A bilgi question is answered with the rule, not with questions about a case it has not.
-    # The template-free path asks nothing either (task 154d): the general template's facts (the
-    # date, the status) are the scope of the rule, written as branches or assumptions.
+    # A bilgi (KURAL) question is answered with the rule, not with questions about a case it has
+    # not. The template-free path asks nothing either (task 154d): the general template's facts
+    # (the date, the status) are the scope of the rule, written as branches or assumptions. An
+    # olay question asks only the facts of the role `ask`: no analysis, no question (task 29b-1).
     if (
         kind.question_type == "olay"
         and topic.id != GENERAL
-        and (asked := critical_unknown(topic, facts, needed))
+        and (asked := critical_unknown(topic, facts, ask_role or []))
     ):
         # Before a question is asked: is its fact written in the message after all?
         guard = await ask_guard(llm, topic, out, facts, carried, asked, question, today)
         facts = guard.facts
-        asked = critical_unknown(topic, facts, needed)
+        asked = critical_unknown(topic, facts, ask_role or [])
     return IntakeDecision(
         out=out,
         topic=topic,
@@ -716,11 +748,34 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         asked_question=asked_question,
         search_queries=search_queries,
         needed=needed,
+        branch=branch,
+        assumptions=assumptions,
         provisions=provisions,
         asked=asked,
         alias_filled=[p.key for p in picks],
         guard=guard,
         event_ahead=event_ahead,
+    )
+
+
+def draft_needed(topic: Topic, needed: list[str] | None, branch: list[str]) -> list[str]:
+    """The facts the draft must write a branch for: the asked ones and the branch facts; with no
+    analysis (an old record) every critical fact but those the template assumes at their default,
+    which the draft states as assumptions, never as branches (task 29b-1 review)."""
+    if needed is None:
+        return [f.key for f in topic.facts if f.critical and not f.default]
+    return [*needed, *branch]
+
+
+def empty_analysis(made: IntakeDecision) -> bool:
+    """The model left the analysis of an `olay` question empty (no `needed_facts`, no
+    `deciding_fact`): no question comes out of it, silently. Only made visible (trace, log); the
+    question rule is unchanged (task 29b-1 review)."""
+    return (
+        made.kind.question_type == "olay"
+        and made.topic.id != GENERAL
+        and not made.out.needed_facts
+        and not made.out.deciding_fact
     )
 
 
@@ -814,6 +869,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "relation_by": made.relation_by,
                 "continues": made.continues,
                 "needed_facts": made.needed,
+                "branch_facts": made.branch,
+                "assumed_facts": [a.key for a in made.assumptions],
                 "asked": made.asked,
                 "event_ahead": made.event_ahead,
                 "unknown_critical": critical_unknown(topic, facts),
@@ -828,6 +885,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             }
             if made.guard is not None:
                 rec.output["ask_guard"] = made.guard.trace
+            if empty_analysis(made):
+                rec.output["warning"] = "olay_without_needed_facts"
+                logger.warning("olay question with no needed_facts and no deciding_fact")
             return {
                 "topic": topic.id,
                 "facts": facts.model_dump(mode="json"),
@@ -847,6 +907,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "asked_aspects": made.aspects.aspects,
                 "asked_question": made.asked_question,
                 "needed_facts": made.needed,
+                "branch_facts": made.branch,
+                "assumptions": [a._asdict() for a in made.assumptions],
                 "provisions": _dumps(list(made.provisions)),
             }
 
@@ -866,12 +928,19 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             facts = apply_answers(topic, clarification, answers, previous, today=deps.today())
             _facts_event(facts, state.get("question_type", "olay"), state.get("domain"))
             # An answer that puts the case into a branch asks the facts it brought into the
-            # branch, once: the answers to the follow-up open no further round. Not filtered by
-            # the analysis' `needed_facts`: it was made before the branch was open (task 26c).
+            # branch, once: the answers to the follow-up open no further round. Only the facts the
+            # intake gave the role `ask` are asked (task 29b-1), none of them with a default.
+            asked_role = state.get("needed_facts") or []
             more = None
             if not state.get("followed_up"):
                 more = follow_up(
-                    topic, clarification, facts, {}, today=deps.today(), previous=previous
+                    topic,
+                    clarification,
+                    facts,
+                    {},
+                    today=deps.today(),
+                    previous=previous,
+                    needed=asked_role,
                 )
             if more is not None:
                 sources = await _question_sources(
@@ -881,7 +950,13 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     facts.event_date or deps.today(),
                 )
                 more = follow_up(
-                    topic, clarification, facts, sources, today=deps.today(), previous=previous
+                    topic,
+                    clarification,
+                    facts,
+                    sources,
+                    today=deps.today(),
+                    previous=previous,
+                    needed=asked_role,
                 )
                 _step("clarify")
             rec.output = {
@@ -1232,7 +1307,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         question_type = state.get("question_type", "olay")
         aspects = state.get("asked_aspects", [])
         # Only the unknown facts that change this answer need a branch (task 154a).
-        needed = state.get("needed_facts")
+        needed = draft_needed(topic, state.get("needed_facts"), state.get("branch_facts", []))
         output_type = draft_output_type(topic, facts, question_type=question_type, needed=needed)
         # The required citations of the branch that were read, whole (task 26d).
         must_cite = [
@@ -1294,6 +1369,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                             cite_groups=cite_groups,
                             calculation=calc,
                             applied_on=made.as_of,
+                            assumptions=[Assumption(**a) for a in state.get("assumptions", [])],
                         ),
                     )
                     if forms := progressive_in(output):

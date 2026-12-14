@@ -410,9 +410,7 @@ async def test_a_short_new_query_with_a_bare_number_keeps_the_model_s_yeni(messa
     assert made.asked_question == message
 
 
-async def test_the_needed_facts_are_the_topic_s_keys_only_and_none_kept_asks_as_before() -> None:
-    from agent.facts import critical_unknown
-
+async def test_the_needed_facts_are_the_topic_s_keys_only_and_none_kept_asks_nothing() -> None:
     message = "3 yıl çalıştığım işyerinden 10.10.2026'da çıkarıldım, kıdem alabilir miyim"
     out = IntakeOutput(
         topic="kidem_ihbar",
@@ -431,8 +429,9 @@ async def test_the_needed_facts_are_the_topic_s_keys_only_and_none_kept_asks_as_
     misspelled = out.model_copy(update={"needed_facts": ["fesihnedeni"]})
     made = await nodes.decide_intake(_Intake(misspelled), message, nodes.Thread(), TODAY)
 
+    # No analysis left: nothing is asked, the unknown facts stay branches (task 29b-1).
     assert made.needed is None
-    assert made.asked == critical_unknown(made.topic, made.facts) != []
+    assert made.asked == []
 
 
 async def test_the_template_free_path_asks_nothing_even_when_the_model_needs_its_facts() -> None:
@@ -483,9 +482,9 @@ async def test_the_date_of_an_event_the_question_asks_the_time_of_is_never_neede
     assert made.event_ahead
     assert made.kind.question_type == "olay"
     assert made.needed is not None and "fesih_tarihi" not in made.needed
-    assert "fesih_tarihi" not in made.asked
+    assert made.asked == []
     if needed is not None:
-        assert (made.needed, made.asked) == ([], [])
+        assert made.needed == []
 
 
 @pytest.mark.parametrize(
@@ -508,7 +507,8 @@ async def test_a_deadline_after_a_past_event_still_needs_that_event_s_date(
     message: str, topic: str, event_date: str, from_model: bool
 ) -> None:
     """154d review: the event happened; the time limit runs from its date, which the guard must
-    not drop (the costly error), whether the model or the template (no analysis) needs it."""
+    not drop (the costly error): asked when the model needs it, a branch of the answer when there
+    is no analysis (nothing is asked then, task 29b-1)."""
     out = IntakeOutput(
         topic=topic,
         title="t",
@@ -522,7 +522,7 @@ async def test_a_deadline_after_a_past_event_still_needs_that_event_s_date(
     assert not made.event_ahead
     assert made.kind.question_type == "olay"
     assert made.needed is None or event_date in made.needed
-    assert event_date in made.asked
+    assert (event_date in made.asked) == from_model
 
 
 async def test_a_question_that_asks_no_time_still_asks_the_event_date() -> None:
@@ -643,3 +643,100 @@ async def test_a_new_question_drops_an_earlier_option_its_message_does_not_name(
 
     assert state(copied) == "unknown"
     assert state(picked) == "known"
+
+
+async def test_a_rule_question_asks_nothing_and_a_case_asks_only_the_ask_role() -> None:
+    """Task 29b-1: KURAL asks nothing even when the model lists facts; UYGULAMA asks the facts of
+    the role `ask` only, the template defaults are assumed, the branch facts are carried."""
+    from agent.llm_schemas import IntakeFact
+
+    facts = [IntakeFact(key="kidem", value="5 ay", status="known")]
+    listed = {
+        "needed_facts": ["isci_sayisi", "onceki_donem"],
+        "branch_facts": ["sozlesme_turu"],
+        "assumed_facts": [{"key": "yer_alti", "value": "Yer altı işi değildir."}],
+    }
+    case = IntakeOutput(
+        topic="ise_iade",
+        title="t",
+        scope="somut",
+        facts=facts,
+        **listed,
+    )
+    rule = case.model_copy(update={"scope": "genel"})
+    question = "5 ay kıdeme sahip bir işçi işe iade davası açabilir mi?"
+    rule_question = "Kıdem tazminatına hak kazanma koşulları nelerdir"
+
+    made = await nodes.decide_intake(_Intake(case), question, nodes.Thread(), TODAY)
+    ruled = await nodes.decide_intake(_Intake(rule), rule_question, nodes.Thread(), TODAY)
+
+    assert made.kind.question_type == "olay"
+    assert made.asked == ["isci_sayisi"]
+    assert made.branch == ["sozlesme_turu"]
+    assert [a.key for a in made.assumptions] == ["onceki_donem", "yer_alti"]
+    assert ruled.kind.question_type == "bilgi"
+    assert ruled.asked == []
+
+
+def test_a_draft_without_an_analysis_makes_no_branch_of_a_fact_with_a_default() -> None:
+    """Task 29b-1 review: `needed_facts` None (an old record) would make every critical unknown
+    fact a required branch of the draft, `onceki_donem` too, though it is assumed at its default."""
+    from agent.topics import get_topic
+
+    topic = get_topic("ise_iade")
+
+    legacy = nodes.draft_needed(topic, None, [])
+
+    assert "onceki_donem" not in legacy and "isci_sayisi" in legacy
+    assert nodes.draft_needed(topic, ["isci_sayisi"], ["kisaltma"]) == ["isci_sayisi", "kisaltma"]
+
+
+async def test_an_olay_question_with_an_empty_analysis_is_flagged_not_asked() -> None:
+    """Task 29b-1 review: no `needed_facts` and no `deciding_fact` on an olay question: no
+    question (the rule is unchanged), but the empty analysis is flagged (trace and log)."""
+    from agent.llm_schemas import IntakeFact
+
+    facts = [IntakeFact(key="kidem", value="5 ay", status="known")]
+    empty = IntakeOutput(topic="ise_iade", title="t", scope="somut", facts=facts, needed_facts=[])
+    deciding = empty.model_copy(update={"deciding_fact": "kidem"})
+    question = "5 ay kıdeme sahip bir işçi işe iade davası açabilir mi?"
+
+    made = await nodes.decide_intake(_Intake(empty), question, nodes.Thread(), TODAY)
+
+    assert made.asked == [] and made.kind.question_type == "olay"
+    assert nodes.empty_analysis(made) is True
+    assert (
+        nodes.empty_analysis(
+            await nodes.decide_intake(_Intake(deciding), question, nodes.Thread(), TODAY)
+        )
+        is False
+    )
+
+
+async def test_a_date_fact_is_a_branch_where_the_answer_is_a_list_of_steps() -> None:
+    """Task 29b-1 review: when the answer is a list of steps (`usul`, no `sure`/`tutar`), the event
+    date is a branch, not a question; with a time limit (`sure`), or no aspect at all (a
+    condition question: the date picks the law in force), it stays in the role `ask`."""
+    from agent.llm_schemas import IntakeFact
+
+    facts = [IntakeFact(key="kidem", value="5 ay", status="known")]
+    question = "5 ay kıdemli bir işçi, işten çıkarılınca bu durumda ne yapmalıdır?"
+
+    def intake(aspects: list) -> IntakeOutput:  # type: ignore[type-arg]
+        return IntakeOutput(
+            topic="ise_iade",
+            title="t",
+            scope="somut",
+            facts=facts,
+            asked_aspects=aspects,
+            needed_facts=["bildirim_tarihi", "isci_sayisi"],
+        )
+
+    steps = await nodes.decide_intake(_Intake(intake(["usul"])), question, nodes.Thread(), TODAY)
+    limit = await nodes.decide_intake(_Intake(intake(["sure"])), question, nodes.Thread(), TODAY)
+
+    assert steps.asked == ["isci_sayisi"] and steps.branch == ["bildirim_tarihi"]
+    assert steps.needed == ["isci_sayisi"]
+    assert "bildirim_tarihi" in limit.asked and limit.branch == []
+    plain = await nodes.decide_intake(_Intake(intake([])), question, nodes.Thread(), TODAY)
+    assert "bildirim_tarihi" in plain.asked

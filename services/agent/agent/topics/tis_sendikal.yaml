@@ -81,6 +81,8 @@ facts:
     label: Dayanışma aidatıyla yararlanma talebinin tarihi
     critical: true
     asked_when: {sendika_uyeligi: [dayanisma_aidati]}
+    # Partner decision, Baran, 11.12.2026 (docs/decisions.md).
+    default: Dayanışma aidatı ödemesinin başladığı tarih talep tarihi sayılır.
     question:
       text: İşçi, dayanışma aidatı ödeyerek toplu iş sözleşmesinden yararlanma talebini hangi tarihte yaptı?
       why: >-
