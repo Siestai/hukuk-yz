@@ -983,6 +983,13 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     bad_draft = (
         draft(headline="Belirsizlik bulunuyor.") if complete else draft("definite", missing=False)
     )
+    if complete:
+        # At most the branches of the critical facts (task 29b-2: a sixth, uncovering none, would
+        # be a third branch over the limit and cost a correction call).
+        covered = {"isci_sayisi", "sozlesme_turu", "bildirim_tarihi", "yer_alti", "kisaltma"}
+        bad_draft["missing_info"] = [
+            m for m in bad_draft["missing_info"] if m["fact_key"] in covered
+        ]
     # The recorded HTTP replay uses patched data: the recording predates the roles of the missing
     # facts (task 29b-1), so `needed_facts` is added by hand to the recorded intake. That the new
     # rule asks no question for a recorded `asks: none` intake is proven in test_topics, not here.
@@ -1525,7 +1532,8 @@ async def test_a_bilgi_question_is_answered_with_the_rule_and_asks_nothing(
     assert answer.status_note.startswith(GENERAL_NOTE)
     assert all(c.status != "unknown" for c in answer.fact_chips)
     assert answer.calculations == []
-    assert [(r.fact_value, r.result) for r in answer.holding_map.rows] == [(None, "unknown")]
+    # Task 29b-2: a general answer shows no holding map; the rows still decided its headline.
+    assert answer.holding_map.rows == []
     outputs = _trace_outputs(caplog)
     intake = outputs["node intake"]
     assert (intake["question_type"], intake["domain"], intake["decided_by"]) == (
@@ -2395,8 +2403,9 @@ async def test_a_condition_question_keeps_its_procedure_rows_out_of_the_answer(
     assert "yalnız usul satırlarının alıntısına" in script.of("draft")[1]
     answer = only(events, AnswerEvent).answer
     assert [p.text for p in answer.points] == [both["points"][0]["text"]]
-    assert [r.aspect for r in answer.holding_map.rows] == ["kosul", "usul"]
+    assert answer.holding_map.rows == []
     state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert [r["aspect"] for r in state["rows"]] == ["kosul", "usul"]
     assert state["asked_aspects"] == ["kosul"]
     outputs = _trace_outputs(caplog)
     assert (outputs["node intake"]["asked_aspects"], outputs["node intake"]["aspects_by"]) == (
@@ -2908,7 +2917,6 @@ async def test_a_repealed_regulation_is_called_mulga_wherever_it_is_cited() -> N
     ).answer
 
     assert answer.points[0].citations[0].label == "Yıllık Ücretli İzin Yönetmeliği m.4 (mülga)"
-    assert answer.holding_map.rows[0].citation.label.endswith("(mülga)")
     assert all(i.label.endswith("(mülga)") for i in answer.read_sources.items)
     assert "(Yönetmelik, onaysız (test), mülga, " in script.of("draft")[0]
     assert "mülga" in script.of("holding")[0]
@@ -3977,3 +3985,110 @@ async def test_a_turn_with_no_subscription_key_left_ends_with_the_quota_error(
     error = only(events, ErrorEvent)
     assert error.code == ErrorCode.internal_error and error.params == {"reason": "model_quota"}
     assert api.calls() == []
+
+
+# Task 29b-2: an answer that rests on assumptions is definite and states them.
+
+ASSUMED = {
+    "odeme_sekli": "Ücret banka ya da makbuzla ödenmemiştir.",
+    "defter_turu": "İşletme defteri tutulmaktadır.",
+}
+
+
+def assuming_script(*, holding_rows: list[dict[str, Any]], drafts: list[dict[str, Any]]) -> Script:
+    """The "bildirge" case of the test above, its three open facts assumed, none asked."""
+    return Script(
+        intake={
+            **INTAKE_SB016,
+            "facts": [
+                *INTAKE_SB016["facts"],
+                {"key": "ceza_turu", "value": "bildirge", "status": "known"},
+                {
+                    "key": "kendiliginden",
+                    "value": "Kendiliğinden verildi",
+                    "option": "kendiliginden",
+                    "status": "known",
+                },
+                {"key": "fiil", "value": "ise_giris_gec", "status": "known"},
+            ],
+            "needed_facts": [],
+            "assumed_facts": [{"key": k, "value": v} for k, v in ASSUMED.items()],
+        },
+        holding={"rows": holding_rows},
+        drafts=drafts,
+    )
+
+
+def assuming_graph(script: Script) -> Graph:
+    sections = [
+        _section(ref, "Peşin ödeme halinde uygulanacak indirim")
+        for ref in ("2020/8 m.3.1", "2020/8 m.3.2", "2020/8 m.2.1.1")
+    ]
+    sections += [
+        _section(ref, "tutanağın tanzim edildiği tarih ve saat")
+        for ref in ("2020/8 m.8.2.1", "2020/8 m.8.2.2")
+    ]
+    return make_graph(script, FakeKb([*labour_law_hits(), *sections]))
+
+
+def assumed_point() -> list[dict[str, Any]]:
+    return [
+        {
+            "text": "Peşin ödeme indirimi uygulanmaktadır.",
+            "citations": [{"source_id": "statute:5510:m102", "sub": "5", "quote": M102_5}],
+        }
+    ]
+
+
+async def test_a_case_answer_rests_on_its_assumptions_and_states_them() -> None:
+    met = {
+        **row("statute:5510:m102", "tebliğ tarihinden itibaren onbeş gün içinde"),
+        "depends_on_facts": ["fiil"],
+    }
+    unknown = {
+        **row("statute:5510:m102", M102_5, "unknown"),
+        "depends_on_facts": ["odeme_sekli"],
+    }
+    definite = {
+        **draft("definite", missing=False, points=assumed_point()),
+        "assumptions": [
+            {"key": "odeme_sekli", "text": "Ücret banka ya da makbuzla ödenmemiştir."},
+            {"key": "uydurma", "text": "Bu varsayım listede yoktur."},
+        ],
+    }
+    script = assuming_script(holding_rows=[met, unknown], drafts=[definite])
+    graph = assuming_graph(script)
+    thread = unique_thread()
+
+    events = await turn(graph, ask(thread))
+
+    assert not any(isinstance(e, ClarificationEvent) for e in events)
+    answer = only(events, AnswerEvent).answer
+    assert answer.status == "definite" and not answer.missing_info
+    assert [a.key for a in answer.assumptions] == ["odeme_sekli"]
+    assert answer.assumptions[0].text == "Ücret banka ya da makbuzla ödenmemiştir."
+    assert "varsayımlara göre" in answer.status_note
+    assert [r.result for r in answer.holding_map.rows] == ["met", "unknown"]
+    assert all(chip.status != "unknown" for chip in answer.fact_chips)
+    # The holding model and the draft were both told the assumptions.
+    assert "unknown yazma" in script.of("holding")[0]
+    assert "Varsayımlar" in script.of("draft")[0]
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    assert len(state["assumed_rows"]) == 1
+
+
+async def test_a_definite_answer_that_names_no_assumption_shows_all_that_were_listed() -> None:
+    bare = draft("definite", missing=False, points=assumed_point())
+    script = assuming_script(
+        holding_rows=[row("statute:5510:m102", "tebliğ tarihinden itibaren onbeş gün içinde")],
+        drafts=[bare, bare],
+    )
+
+    events = await turn(assuming_graph(script), ask(unique_thread()))
+
+    # The first draft is corrected once for the missing assumption; the last shows them all.
+    assert len(script.of("draft")) == 2
+    assert "assumptions alanında" in script.of("draft")[1]
+    answer = only(events, AnswerEvent).answer
+    assert answer.status == "definite"
+    assert {a.key for a in answer.assumptions} >= set(ASSUMED)

@@ -342,6 +342,14 @@ class MissingDraft(LlmModel):
     citations: list[CitationPick] = []
 
 
+class AssumptionDraft(LlmModel):
+    """An assumption the draft's answer rests on (task 29b-2): the key of one of the assumptions
+    the prompt lists, and the one line the answer shows ("Yer altı işi değildir")."""
+
+    key: str
+    text: str
+
+
 class DraftOutput(LlmModel):
     status: AnswerStatus
     headline: str
@@ -350,6 +358,11 @@ class DraftOutput(LlmModel):
     headline_rows: list[int]
     points: Annotated[list[PointDraft], Field(min_length=1)]
     missing_info: list[MissingDraft] = []
+    # Task 29b-2: the listed assumptions the answer rests on; the gate keeps those the list has.
+    assumptions: list[AssumptionDraft] = []
+    # Task 29b-2, a `bilgi` answer only: what differs inside the rule asked ("Önemli farklar"),
+    # each with its source. Dropped from a case answer.
+    differences: list[PointDraft] = []
     reasoning_summary: str
 
 
@@ -468,13 +481,15 @@ def _rewrite_structure(draft: DraftOutput) -> dict[str, Any]:
     data = draft.model_dump(mode="json")
     for field in ("headline", "reasoning_summary"):
         data.pop(field)
-    for point in data["points"]:
+    for point in [*data["points"], *data["differences"]]:
         point.pop("text")
+    for assumed in data["assumptions"]:
+        assumed.pop("text")
     for missing in data["missing_info"]:
         missing.pop("condition")
         missing.pop("result")
     # used_for is generated language; all other citation fields are immutable.
-    for item in [*data["points"], *data["missing_info"]]:
+    for item in [*data["points"], *data["differences"], *data["missing_info"]]:
         for pick in item["citations"]:
             pick.pop("used_for")
     return data

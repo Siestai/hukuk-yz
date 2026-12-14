@@ -585,3 +585,12 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Taslak, `needed_facts` yokken:** `default`'lu olgular dal olarak zorunlu kılınmaz.
 - **Uyarı:** `olay` sorusunda `needed_facts` ve `deciding_fact` boşsa iz kaydına `warning` ve log yazılır; soru üretimi değişmez.
 - **Açık spec çelişkisi (ortak kararı bekliyor):** `question_types.yaml` QT-018/025/033'te varsayım kipini `bilgi` sayar, 29b-1 istemi ("olmuş ya da varsayılan bir olay" → `olay`) ise `olay` der. Etiketlere ve istemin kuralına dokunulmadı.
+
+### 2026-12-14 - Görev 29b-2: cevabın kapsamı, varsayım notu ve gösterimi (Claude Code; Orhan onayına tabi)
+
+- **Uygulanan karar** (Orhan, 06-11.12.2026): yalnız sorulan yön cevaplanır (iki ayrı soru varsa ikisi de); "şu durumda değişir" en çok 2 dal; varsayımlar cevapta tek satır "Varsayım: ..." olarak görünür; başlık çekincesiz tek cümle; genel soruda koşullar numaralı ve kaynaklı, "Önemli farklar" ayrı blok, hüküm haritası yok; sınırlar aynı (md. 25 kapısı, hesap yalnız motorda, olay tarihindeki kanun).
+- **Sözleşme:** `Answer.assumptions` (`key`, `label`, tek satır `text`, en çok 240 karakter), `Answer.differences` (kaynaklı, yalnız `bilgi`). `general` cevapta `holding_map.rows` boş olabilir; somut cevapta kural aynı. Kayıtlı eski cevaplarda iki alan yoktur, `[]` okunur.
+- **`definite` + varsayım:** varsayım listesindeki olgu `definite`'i engellemez (kritik bilinmeyen olgu sayılmaz; yalnız o olguya dayanan, modelin `unknown` yazdığı hüküm satırı `unknown_holding` sayılmaz). Varsayım listesinde olmayan bilinmeyen olgu ve başka nedenle `unknown` satır `definite`'i hâlâ engeller. Yanlış kesinlik önlemi üç katlı: kapı, varsayım listelenmişken `definite` cevap en az birini yazmak zorunda (son taslakta liste kodla eksiksiz yazılır); `Answer` doğrulayıcısı `unknown` satırlı `definite` cevapta `assumptions` ister; web varsayımı iki modda da gösterir.
+- **Dal sınırı:** `missing_info` en çok 2; önce yumuşak (düzeltme turu, `too_many_branches`), son taslakta ilk 2 kalır. Hâlâ cevaplanacak kritik olguyu kapsayan dal kesilmez (sınır o olguların sayısına kadar esner; bu, 2 sınırından tek sapmadır).
+- **Web:** "Varsayım: ..." satırı (iki modda), `bilgi`de "Önemli farklar" (yalnız Ayrıntılı), "Şu durumda değişir" en çok 2.
+- **Kapsam dışı:** ücret sorusu ve ihbar/kıdem TL hesabı (29b-3), dashboard, netleştirme kartı, model çağıran ölçüm (bu koşuda yapılmadı).

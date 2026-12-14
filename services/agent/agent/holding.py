@@ -5,7 +5,7 @@ word, in the paragraph the row cites (docs/architecture.md §5.1, item 6)."""
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import NamedTuple
@@ -228,13 +228,20 @@ def holding_feedback(
 
 
 def verify_rows(
-    draft: HoldingDraft, read: list[ReadSource], applied_on: date, *, facts: CaseFacts | None = None
+    draft: HoldingDraft,
+    read: list[ReadSource],
+    applied_on: date,
+    *,
+    facts: CaseFacts | None = None,
+    assumed: Collection[str] = (),
 ) -> Verified:
     """Check provenance and declared dependencies, not legal entailment.
 
     Dependency completeness is a model responsibility. Unrelated unknown facts do not
     invalidate a known condition; a declared unknown cannot support met/not_met. With `facts`,
-    a row that depends on a key that is no fact of the template is dropped.
+    a row that depends on a key that is no fact of the template is dropped. `assumed`: the keys of
+    the facts the answer takes at their ordinary value (task 29b-2); a row that depends on them
+    is not made unknown for that.
     """
     sources = {s.source_id: s for s in read}
     rows = []
@@ -262,7 +269,8 @@ def verify_rows(
         quote = row.condition_quote.strip()
         fact_value = _formal_value(row)
         unresolved = fact_value != (row.fact_value or None) or any(
-            key not in values or values[key].status == "unknown" for key in row.depends_on_facts
+            key not in values or (values[key].status == "unknown" and key not in assumed)
+            for key in row.depends_on_facts
         )
         result = "unknown" if unresolved and row.result in ("met", "not_met") else row.result
         subs_dropped += bool(row.sub) and checked_sub(source, row.sub, quote) is None
@@ -278,6 +286,40 @@ def verify_rows(
             )
         )
     return Verified(rows, dict(dropped), subs_dropped, dropped_rows)
+
+
+def assumed_unknown_rows(
+    drafts: Sequence[HoldingDraft],
+    rows: Sequence[HoldingRow],
+    facts: CaseFacts,
+    assumed: Collection[str],
+) -> list[tuple[str, str]]:
+    """The rows (`_row_key`) that stay `unknown` for no other reason than a fact assumed at its
+    ordinary value (task 29b-2): the model wrote `unknown`, and every key the row declares it
+    depends on is given or assumed (at least one is assumed). A row that depends on a fact that is
+    neither (unknown, not assumed) is not among them: it still blocks a definite answer."""
+    unknown = {f.key for f in facts.facts if f.status == "unknown"} - set(assumed)
+    found: list[tuple[str, str]] = []
+    for row in rows:
+        if row.result != "unknown":
+            continue
+        quote = _row_key(row)[1]
+        for draft in drafts:
+            # The row the draft wrote: the same quote, else one that contains the other.
+            near = [
+                (d, " ".join(d.condition_quote.casefold().split()))
+                for d in draft.rows
+                if d.condition_quote.strip()
+            ]
+            match = next((d for d, t in near if t == quote), None) or next(
+                (d for d, t in near if t in quote or quote in t), None
+            )
+            if match is not None:
+                deps = set(match.depends_on_facts)
+                if deps & set(assumed) and not deps & unknown:
+                    found.append(_row_key(row))
+                break
+    return found
 
 
 def _row_key(row: HoldingRow) -> tuple[str, str]:

@@ -346,3 +346,35 @@ def test_the_roles_of_the_missing_facts_are_cut_not_refused_and_old_records_stil
         {"topic": "ise_iade", "title": "t", "facts": [], "question_type": "bilgi"}
     )
     assert legacy.question_type == "bilgi"
+
+
+def test_a_draft_recorded_before_29b2_has_no_assumption_and_no_difference() -> None:
+    legacy = DraftOutput.model_validate(payload("bildirim_tarihi"))
+    assert legacy.assumptions == [] and legacy.differences == []
+
+
+def test_a_rewrite_may_change_the_words_of_an_assumption_and_a_difference_not_their_keys() -> None:
+    from agent_fakes import draft
+
+    base = draft(missing=False)
+    cited = base["points"][0]["citations"]
+    base["assumptions"] = [{"key": "onceki_donem", "text": "Önceki dönem yoktur."}]
+    base["differences"] = [{"text": "Fark vardır.", "citations": cited}]
+    original = DraftOutput.model_validate(base)
+    contract = draft_output_type(
+        get_topic("ise_iade"), CaseFacts(title="Olay", facts=[]), original=original
+    )
+
+    allowed = original.model_dump()
+    allowed["assumptions"][0]["text"] = "Önceki dönem bulunmamaktadır."
+    allowed["differences"][0]["text"] = "Fark bulunmaktadır."
+    allowed["differences"][0]["citations"][0]["used_for"] = "Açıklama"
+    assert contract.model_validate(allowed)
+    for change in ("key", "quote"):
+        broken = deepcopy(allowed)
+        if change == "key":
+            broken["assumptions"][0]["key"] = "yer_alti"
+        else:
+            broken["differences"][0]["citations"][0]["quote"] = "başka"
+        with pytest.raises(ValidationError, match="Rewrite changed"):
+            contract.model_validate(broken)

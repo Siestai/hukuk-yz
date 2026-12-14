@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -54,14 +54,14 @@ describe("AnswerView, a case (olay)", () => {
         expect(screen.queryByText("Şu durumda değişir")).not.toBeInTheDocument();
     });
 
-    it("lists at most three branches under 'Şu durumda değişir', each with its sources", () => {
-        expect(conditionalAnswer.missing_info.length).toBeGreaterThan(3);
+    it("lists at most two branches under 'Şu durumda değişir', each with its sources", () => {
+        expect(conditionalAnswer.missing_info.length).toBeGreaterThan(2);
         show(conditionalAnswer, "short", { facts });
         const section = screen
             .getByRole("heading", { name: "Şu durumda değişir" })
             .closest("section")!;
         expect(within(section).getAllByRole("listitem").length).toBeGreaterThanOrEqual(3);
-        expect(within(section).getAllByText(/: /)).toHaveLength(3);
+        expect(within(section).getAllByText(/: /)).toHaveLength(2);
         expect(within(section).getByText(/İşçi yer altı işlerinde çalışmaktaysa/)).toBeVisible();
         expect(
             within(section).getAllByRole("button", { name: /Dayanağı aç/ }).length,
@@ -87,7 +87,50 @@ describe("AnswerView, a case (olay)", () => {
     });
 });
 
+const withDifferences = {
+    ...generalAnswer,
+    differences: [
+        { text: "Defter türüne göre ceza kademelenir.", citations: [], unreviewed: false },
+    ],
+    holding_map: { ...generalAnswer.holding_map, rows: [] },
+} as Answer;
+
 describe("AnswerView, the rule (bilgi)", () => {
+    it("shows 'Önemli farklar' in the detailed mode only, and no holding map in either", () => {
+        show(withDifferences, "short");
+        expect(screen.queryByText("Önemli farklar")).not.toBeInTheDocument();
+        expect(screen.queryByText("Defter türüne göre ceza kademelenir.")).not.toBeInTheDocument();
+        cleanup();
+        show(withDifferences, "detailed");
+        expect(screen.getByRole("heading", { name: "Önemli farklar" })).toBeVisible();
+        expect(screen.getByText("Defter türüne göre ceza kademelenir.")).toBeVisible();
+        expect(screen.queryByText(/Hüküm haritası/)).not.toBeInTheDocument();
+    });
+
+    it("never shows 'Önemli farklar' for a case answer, and an old answer has none", () => {
+        show(
+            { ...conditionalAnswer, differences: withDifferences.differences } as Answer,
+            "detailed",
+        );
+        expect(screen.queryByText("Önemli farklar")).not.toBeInTheDocument();
+        cleanup();
+        show(generalAnswer, "detailed");
+        expect(screen.queryByText("Önemli farklar")).not.toBeInTheDocument();
+    });
+
+    it("lists at most two of what varies with the case", () => {
+        const many = {
+            ...generalAnswer,
+            missing_info: [...conditionalAnswer.missing_info, ...conditionalAnswer.missing_info],
+        } as Answer;
+        expect(many.missing_info.length).toBeGreaterThan(2);
+        show(many, "detailed");
+        const section = screen
+            .getByRole("heading", { name: "Duruma göre değişenler" })
+            .closest("section")!;
+        expect(within(section).getAllByText(/: /)).toHaveLength(2);
+    });
+
     it("shows the headline, the numbered points and their sources, and nothing of a case", () => {
         show(generalAnswer, "short", { facts: { title: "Ceza", facts } as unknown as CaseFacts });
         expect(screen.getByRole("heading", { name: generalAnswer.headline })).toBeVisible();
@@ -124,6 +167,45 @@ describe("AnswerView, the rule (bilgi)", () => {
         show(generalAnswer, "detailed");
         expect(screen.getByText("Duruma göre değişenler")).toBeInTheDocument();
         expect(screen.queryByText("Şu durumda değişir")).not.toBeInTheDocument();
+    });
+});
+
+const assumed = [
+    { key: "yer_alti", label: "Yer altı işi", text: "Yer altı işi değildir." },
+    { key: "sozlesme_turu", label: "Sözleşme türü", text: "Sözleşme belirsiz süreli sözleşmedir." },
+];
+
+describe("AnswerView assumptions (task 29b-2)", () => {
+    const certain = { ...conditionalAnswer, status: "definite", missing_info: [] } as Answer;
+
+    it("writes one 'Varsayım:' line per assumption, in both modes", () => {
+        for (const mode of ["short", "detailed"] as const) {
+            const { unmount } = renderWithIntl(
+                <AnswerView
+                    answer={{ ...certain, assumptions: assumed }}
+                    mode={mode}
+                    facts={null}
+                    onOpenCitation={vi.fn()}
+                />,
+            );
+            const list = screen.getByRole("list", { name: "Varsayımlar" });
+            expect(
+                within(list)
+                    .getAllByRole("listitem")
+                    .map((li) => li.textContent),
+            ).toEqual([
+                "Varsayım: Yer altı işi değildir.",
+                "Varsayım: Sözleşme belirsiz süreli sözleşmedir.",
+            ]);
+            unmount();
+        }
+    });
+
+    it("shows no assumption line when there is none, and reads an answer stored before it", () => {
+        expect("assumptions" in conditionalAnswer).toBe(false);
+        show(certain);
+        expect(screen.queryByRole("list", { name: "Varsayımlar" })).not.toBeInTheDocument();
+        expect(screen.queryByText(/^Varsayım:/)).not.toBeInTheDocument();
     });
 });
 

@@ -15,8 +15,8 @@ import { CalculationBox } from "./calculation-box";
 import { CitationList } from "./citation-list";
 import { FactsCard } from "./facts-card";
 
-/** Branches of "Şu durumda değişir" shown at most; the rest stay out of the screen. */
-const MAX_BRANCHES = 3;
+/** Branches of "Şu durumda değişir" shown at most (task 29b-2: two); the rest stay out of the screen. */
+const MAX_BRANCHES = 2;
 /** Known facts shown from the answer's own chips when the case is not at hand. */
 const MAX_CHIPS = 4;
 
@@ -72,11 +72,15 @@ export function AnswerView({
     const chips = answer.fact_chips.filter((chip) => chip.status !== "unknown").slice(0, MAX_CHIPS);
     const changes = general
         ? detailed
-            ? answer.missing_info
+            ? answer.missing_info.slice(0, MAX_BRANCHES)
             : []
         : answer.status === "definite"
           ? []
           : answer.missing_info.slice(0, MAX_BRANCHES);
+    // An answer stored before task 29b-2 has neither field. The assumptions show in both modes: a
+    // certain answer never hides what it takes for granted. "Önemli farklar" is detailed only.
+    const assumptions = answer.assumptions ?? [];
+    const differences = detailed && general ? (answer.differences ?? []) : [];
     const reasoning = detailed ? answer.holding_map.reasoning_summary : "";
 
     return (
@@ -163,6 +167,34 @@ export function AnswerView({
             {answer.calculations.map((calculation, index) => (
                 <CalculationBox key={index} calculation={calculation} />
             ))}
+            {assumptions.length > 0 ? (
+                <ul
+                    aria-label={t("assumptions")}
+                    className="grid gap-1 border-t border-line pt-4 text-sm leading-relaxed text-ink-2"
+                >
+                    {assumptions.map((assumption) => (
+                        <li key={assumption.key} className="wrap-anywhere">
+                            {t("assumption", { text: assumption.text })}
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
+            {differences.length > 0 ? (
+                <section className="grid gap-3 border-t border-line pt-4">
+                    <h4 className="text-sm font-semibold text-ink-2">{t("differences")}</h4>
+                    <ul className="grid gap-3">
+                        {differences.map((difference, index) => (
+                            <li key={index} className="text-base leading-relaxed text-ink">
+                                <p className="wrap-anywhere">{difference.text}</p>
+                                <CitationList
+                                    citations={difference.citations}
+                                    onOpen={onOpenCitation}
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ) : null}
             {changes.length > 0 ? (
                 <section className="grid gap-3 border-t border-line pt-4">
                     <h4 className="text-sm font-semibold text-ink-2">

@@ -228,6 +228,26 @@ class AnswerPoint(ChatModel):
         return self
 
 
+# One line of an assumption note: short enough to read as a line (task 29b-2).
+ASSUMPTION_MAX_CHARS = 240
+
+
+class AnswerAssumption(ChatModel):
+    """A fact the answer takes at its ordinary value instead of asking it ("Varsayım: Yer altı işi
+    değildir"), written as one line. A `definite` answer that rests on one lists it here (task
+    29b-2): a certainty that hides its assumption is the risk this field exists for."""
+
+    key: str
+    label: str
+    text: Annotated[str, Field(min_length=1, max_length=ASSUMPTION_MAX_CHARS)]
+
+    @model_validator(mode="after")
+    def _one_line(self) -> Self:
+        if len(self.text.splitlines()) > 1:
+            raise ValueError("an assumption is one line")
+        return self
+
+
 class MissingInfo(ChatModel):
     """What a conditional answer depends on: if `condition`, then `result`. In a `general` answer:
     what varies with the case ("duruma göre değişenler")."""
@@ -383,6 +403,13 @@ class Answer(ChatModel):
     # Short mode shows the first `short_point_count` points, detailed mode all of them.
     short_point_count: Annotated[int, Field(ge=1)] = 3
     missing_info: list[MissingInfo] = []
+    # Task 29b-2. One line each; the facts the answer takes at their ordinary value. An answer
+    # stored before it has none.
+    assumptions: list[AnswerAssumption] = []
+    # "Önemli farklar" of a `bilgi` answer (task 29b-2): what differs inside the rule asked, with
+    # sources. Never in a case answer.
+    differences: list[AnswerPoint] = []
+    # The map of a `general` answer is empty (task 29b-2): it judges no case, so no row is shown.
     holding_map: HoldingMap
     calculations: list[Calculation] = []
     read_sources: ReadSources
@@ -396,8 +423,14 @@ class Answer(ChatModel):
     def _consistent(self) -> Self:
         if self.short_point_count > len(self.points):
             raise ValueError("short_point_count must not exceed the number of points")
-        if not self.holding_map.rows and self.source_gap is None:
-            raise ValueError("an answer rests on a holding map row, unless it says the source gap")
+        if not self.holding_map.rows and self.source_gap is None and self.status != "general":
+            raise ValueError(
+                "an answer rests on a holding map row, unless it is general or says the source gap"
+            )
+        if len({a.key for a in self.assumptions}) != len(self.assumptions):
+            raise ValueError("an assumption is listed once")
+        if self.differences and self.question_type != "bilgi":
+            raise ValueError("differences belong to a bilgi answer")
         if self.status == "conditional" and not self.missing_info and self.source_gap is None:
             raise ValueError(
                 "a conditional answer says what it depends on (missing_info), "
@@ -419,13 +452,21 @@ class Answer(ChatModel):
                 raise ValueError("a definite answer has no missing_info")
             if any(chip.status == "unknown" for chip in self.fact_chips):
                 raise ValueError("a definite answer cannot rest on an unknown fact")
-            if any(row.result == "unknown" for row in self.holding_map.rows):
-                raise ValueError("a definite answer has no unknown row in its holding map")
+            if (
+                any(row.result == "unknown" for row in self.holding_map.rows)
+                and not self.assumptions
+            ):
+                # Only an assumption (task 29b-2) closes a row that is unknown; it must show.
+                raise ValueError(
+                    "a definite answer has no unknown row in its holding map, "
+                    "unless it states the assumption that closes it"
+                )
         # md. 25: nothing is cited that was not read.
         read = {item.source_id for item in self.read_sources.items}
         cited = [c for point in self.points for c in point.citations]
         cited += [row.citation for row in self.holding_map.rows] + self.holding_map.citations
         cited += [c for info in self.missing_info for c in info.citations]
+        cited += [c for diff in self.differences for c in diff.citations]
         if unread := {c.source_id for c in cited} - read:
             raise ValueError(f"cited but not read: {sorted(unread)}")
         if self.applied_law_date.strftime("%d.%m.%Y") not in self.applied_law_text:

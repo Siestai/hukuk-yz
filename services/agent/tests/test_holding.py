@@ -1010,3 +1010,71 @@ def test_quotes_the_source_does_not_join_ask_for_the_group_ids() -> None:
     assert {x.group for _, x in found} == {None}
     feedback = grouping_feedback(found, verified.rows)
     assert feedback is not None and GECICI_9_7000 in feedback and GECICI_9_4500 in feedback
+
+
+# Task 29b-2: a fact assumed at its ordinary value does not make a row unknown.
+
+
+def _ise_iade_facts() -> Any:
+    from agent.facts import build_facts
+    from agent.llm_schemas import IntakeOutput
+    from agent.topics import get_topic
+
+    return build_facts(
+        get_topic("ise_iade"),
+        IntakeOutput.model_validate(
+            {
+                "topic": "ise_iade",
+                "title": "Kıdem",
+                "facts": [{"key": "kidem", "value": "5 ay", "status": "known"}],
+            }
+        ),
+        None,
+        question="5 ay",
+        today=DAY,
+    )
+
+
+def test_a_row_depending_on_an_assumed_fact_keeps_its_result() -> None:
+    from agent.holding import assumed_unknown_rows
+
+    facts = _ise_iade_facts()
+    candidate = {
+        **row("statute:4857:m18", M18_1, "not_met"),
+        "depends_on_facts": ["kidem", "onceki_donem"],
+    }
+    draft = HoldingDraft.model_validate({"rows": [candidate]})
+
+    assert verify_rows(draft, READ, DAY, facts=facts)[0][0].result == "unknown"
+    assumed = verify_rows(draft, READ, DAY, facts=facts, assumed={"onceki_donem"})[0]
+    assert assumed[0].result == "not_met"
+    # A fact that is unknown and not assumed still makes it unknown.
+    other = {**candidate, "depends_on_facts": ["kidem", "onceki_donem", "yer_alti"]}
+    still = verify_rows(
+        HoldingDraft.model_validate({"rows": [other]}),
+        READ,
+        DAY,
+        facts=facts,
+        assumed={"onceki_donem"},
+    )[0]
+    assert still[0].result == "unknown"
+    assert assumed_unknown_rows([draft], assumed, facts, {"onceki_donem"}) == []
+
+
+def test_a_row_the_model_left_unknown_for_an_assumed_fact_alone_is_found() -> None:
+    from agent.holding import assumed_unknown_rows
+
+    facts = _ise_iade_facts()
+    alone = {**row("statute:4857:m18", M18_1, "unknown"), "depends_on_facts": ["onceki_donem"]}
+    mixed = {
+        **row("statute:4857:m18", M18_4, "unknown"),
+        "depends_on_facts": ["onceki_donem", "yer_alti"],
+    }
+    draft = HoldingDraft.model_validate({"rows": [alone, mixed]})
+    rows = verify_rows(draft, READ, DAY, facts=facts, assumed={"onceki_donem"})[0]
+    assert [r.result for r in rows] == ["unknown", "unknown"]
+
+    found = assumed_unknown_rows([draft], rows, facts, {"onceki_donem"})
+
+    assert [quote for _, quote in found] == [" ".join(M18_1.casefold().split())]
+    assert assumed_unknown_rows([draft], rows, facts, set()) == []

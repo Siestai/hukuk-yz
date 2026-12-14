@@ -873,10 +873,20 @@ export interface components {
             /** Applied Law Text */
             applied_law_text: string;
             /**
+             * Assumptions
+             * @default []
+             */
+            assumptions: components["schemas"]["AnswerAssumption"][];
+            /**
              * Calculations
              * @default []
              */
             calculations: components["schemas"]["Calculation"][];
+            /**
+             * Differences
+             * @default []
+             */
+            differences: components["schemas"]["AnswerPoint"][];
             /**
              * Disclaimer
              * @default Hukuki görüş değildir.
@@ -915,6 +925,20 @@ export interface components {
             status: "definite" | "conditional" | "general";
             /** Status Note */
             status_note: string;
+        };
+        /**
+         * AnswerAssumption
+         * @description A fact the answer takes at its ordinary value instead of asking it ("Varsayım: Yer altı işi
+         *     değildir"), written as one line. A `definite` answer that rests on one lists it here (task
+         *     29b-2): a certainty that hides its assumption is the risk this field exists for.
+         */
+        AnswerAssumption: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Text */
+            text: string;
         };
         /** AnswerEvent */
         AnswerEvent: {

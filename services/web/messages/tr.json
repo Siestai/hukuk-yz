@@ -66,6 +66,9 @@
     },
     "answer": {
       "variations": "Duruma göre değişenler",
+      "differences": "Önemli farklar",
+      "assumptions": "Varsayımlar",
+      "assumption": "Varsayım: {text}",
       "changes": "Şu durumda değişir",
       "reasoning": "Gerekçe",
       "conditionalWord": "Koşullu",

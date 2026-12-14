@@ -334,10 +334,10 @@ def test_md25_holds_for_a_general_answer() -> None:
     raw["read_sources"].update(statute_articles=0, decisions=0, admin_acts=0)
     with pytest.raises(ValidationError, match="cited but not read"):
         Answer.model_validate(raw)
+    # Task 29b-2: a general answer shows no holding map, so it needs no row; a case answer does.
     raw = _general()
     raw["holding_map"]["rows"] = []
-    with pytest.raises(ValidationError, match="holding map row"):
-        Answer.model_validate(raw)
+    assert Answer.model_validate(raw).holding_map.rows == []
 
 
 def test_old_records_and_clients_are_case_answers_and_events() -> None:
@@ -357,3 +357,94 @@ def test_old_records_and_clients_are_case_answers_and_events() -> None:
     assert ChatEvent.model_validate(typed.model_dump(mode="json")).root == typed
     with pytest.raises(ValidationError):
         FactsEvent.model_validate({"facts": facts, "domain": "bilinmiyor"})
+
+
+# Task 29b-2: assumptions, differences, the general answer's empty map.
+
+
+@pytest.mark.parametrize("path", answer_files(), ids=lambda p: p.name)
+def test_an_answer_stored_before_task_29b2_reads_with_no_assumption_and_no_difference(
+    path: Path,
+) -> None:
+    raw = load(path)
+    assert "assumptions" not in raw and "differences" not in raw
+    answer = Answer.model_validate(raw)
+    assert answer.assumptions == [] and answer.differences == []
+    # ... and travels in a stored turn as before.
+    turn = Turn.model_validate(
+        {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "role": "assistant",
+            "created_at": "2026-12-01T00:00:00Z",
+            "answer": raw,
+        }
+    )
+    assert turn.answer is not None and turn.answer.assumptions == []
+
+
+def test_a_definite_answer_states_the_assumption_that_closes_an_unknown_row() -> None:
+    raw = _fixture_answer("SB-016.answer.json")
+    assert raw["status"] == "definite"
+    raw["holding_map"]["rows"][0]["result"] = "unknown"
+    with pytest.raises(ValidationError, match="unless it states the assumption"):
+        Answer.model_validate(raw)
+    raw["assumptions"] = [
+        {"key": "yer_alti", "label": "Yer altı işi", "text": "Yer altı işi değildir."}
+    ]
+    answer = Answer.model_validate(raw)
+    assert [a.text for a in answer.assumptions] == ["Yer altı işi değildir."]
+
+
+@pytest.mark.parametrize(
+    "assumption",
+    [
+        {"key": "a", "label": "A", "text": "Birinci satır.\nİkinci satır."},
+        {"key": "a", "label": "A", "text": ""},
+        {"key": "a", "label": "A", "text": "x" * 241},
+    ],
+)
+def test_an_assumption_is_one_short_line(assumption: dict[str, str]) -> None:
+    raw = _fixture_answer("SB-016.answer.json")
+    raw["assumptions"] = [assumption]
+    with pytest.raises(ValidationError):
+        Answer.model_validate(raw)
+
+
+def test_an_assumption_is_listed_once() -> None:
+    raw = _fixture_answer("SB-016.answer.json")
+    one = {"key": "a", "label": "A", "text": "Olağan değerdedir."}
+    raw["assumptions"] = [one, one]
+    with pytest.raises(ValidationError, match="listed once"):
+        Answer.model_validate(raw)
+
+
+def test_differences_belong_to_a_bilgi_answer_and_their_sources_must_be_read() -> None:
+    point = _general()["points"][0]
+    raw = _general()
+    raw["differences"] = [point]
+    assert Answer.model_validate(raw).differences
+    # md. 25: a difference cites only what was read.
+    unread = _general()
+    unread["differences"] = [point]
+    unread["read_sources"]["items"] = []
+    unread["read_sources"].update(statute_articles=0, decisions=0, admin_acts=0)
+    unread["points"] = [{"text": "Kural.", "citations": []}]
+    unread["short_point_count"] = 1
+    unread["holding_map"]["rows"] = []
+    unread["holding_map"]["citations"] = []
+    with pytest.raises(ValidationError, match="cited but not read"):
+        Answer.model_validate(unread)
+    case = _fixture_answer("SB-016.answer.json")
+    case["differences"] = [point]
+    with pytest.raises(ValidationError, match="bilgi answer"):
+        Answer.model_validate(case)
+
+
+def test_a_general_answer_needs_no_holding_map_row_but_a_case_answer_does() -> None:
+    raw = _general()
+    raw["holding_map"]["rows"] = []
+    assert Answer.model_validate(raw).holding_map.rows == []
+    case = _fixture_answer("SB-016.answer.json")
+    case["holding_map"]["rows"] = []
+    with pytest.raises(ValidationError, match="holding map row"):
+        Answer.model_validate(case)
