@@ -409,8 +409,12 @@ def fact_roles(topic: Topic, facts: CaseFacts, out: IntakeOutput) -> FactRoles:
     """The roles of the unknown facts of `topic` from the intake's lists. A fact the template
     gives a default is assumed whatever the model listed (the partners' decision is data, not the
     fast model's judgement); a fact that is given is none of the roles; a key of another template
-    is dropped; a fact keeps its first role in the order ask, branch, assume."""
+    is dropped; a fact keeps its first role in the order ask, branch, assume. A given
+    `deciding_fact` of the template (S1) empties all three lists."""
     unknown = {f.key for f in facts.facts if f.status == "unknown"}
+    if out.deciding_fact and topic.fact(out.deciding_fact) and out.deciding_fact not in unknown:
+        # S1: a given fact decides the outcome alone, so no other fact matters to it.
+        return FactRoles([], [], [])
     by_key = {f.key: f for f in topic.facts}
     defaults = {
         tf.key: Assumption(tf.key, tf.label, tf.default)

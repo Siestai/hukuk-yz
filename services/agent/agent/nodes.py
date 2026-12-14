@@ -79,6 +79,7 @@ from agent.kunye import (
 )
 from agent.llm import Llm, StopRun
 from agent.llm_schemas import (
+    MAX_BRANCH_FACTS,
     AskGuardOutput,
     HoldingDraft,
     IntakeOutput,
@@ -710,6 +711,16 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         needed = needed_without(topic, needed, topic.event_date_fact)
         ask_role = [k for k in ask_role or [] if k != topic.event_date_fact]
     aspects = asked_aspects(asked_question, out.asked_aspects)
+    # A date fact is the input of a time limit or an amount; when the answer is a list of steps
+    # (`usul` asked, no `sure`/`tutar`: "ne yapmalıyım"), it is a branch, not a question
+    # (task 29b-1 review).
+    date_key = topic.event_date_fact
+    steps_only = "usul" in aspects.aspects and not {"sure", "tutar"} & set(aspects.aspects)
+    if date_key is not None and steps_only and date_key in (ask_role or []):
+        needed = needed_without(topic, needed, date_key)
+        ask_role = [k for k in ask_role or [] if k != date_key]
+        if len(branch) < MAX_BRANCH_FACTS and date_key not in branch:
+            branch = [*branch, date_key]
     guard = None
     asked: list[str] = []
     # A bilgi (KURAL) question is answered with the rule, not with questions about a case it has
@@ -744,6 +755,27 @@ async def decide_intake(llm: Llm, question: str, thread: Thread, today: date) ->
         alias_filled=[p.key for p in picks],
         guard=guard,
         event_ahead=event_ahead,
+    )
+
+
+def draft_needed(topic: Topic, needed: list[str] | None, branch: list[str]) -> list[str]:
+    """The facts the draft must write a branch for: the asked ones and the branch facts; with no
+    analysis (an old record) every critical fact but those the template assumes at their default,
+    which the draft states as assumptions, never as branches (task 29b-1 review)."""
+    if needed is None:
+        return [f.key for f in topic.facts if f.critical and not f.default]
+    return [*needed, *branch]
+
+
+def empty_analysis(made: IntakeDecision) -> bool:
+    """The model left the analysis of an `olay` question empty (no `needed_facts`, no
+    `deciding_fact`): no question comes out of it, silently. Only made visible (trace, log); the
+    question rule is unchanged (task 29b-1 review)."""
+    return (
+        made.kind.question_type == "olay"
+        and made.topic.id != GENERAL
+        and not made.out.needed_facts
+        and not made.out.deciding_fact
     )
 
 
@@ -853,6 +885,9 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             }
             if made.guard is not None:
                 rec.output["ask_guard"] = made.guard.trace
+            if empty_analysis(made):
+                rec.output["warning"] = "olay_without_needed_facts"
+                logger.warning("olay question with no needed_facts and no deciding_fact")
             return {
                 "topic": topic.id,
                 "facts": facts.model_dump(mode="json"),
@@ -1272,9 +1307,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         question_type = state.get("question_type", "olay")
         aspects = state.get("asked_aspects", [])
         # Only the unknown facts that change this answer need a branch (task 154a).
-        needed = state.get("needed_facts")
-        if needed is not None:
-            needed = [*needed, *state.get("branch_facts", [])]
+        needed = draft_needed(topic, state.get("needed_facts"), state.get("branch_facts", []))
         output_type = draft_output_type(topic, facts, question_type=question_type, needed=needed)
         # The required citations of the branch that were read, whole (task 26d).
         must_cite = [

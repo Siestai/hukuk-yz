@@ -115,6 +115,9 @@ facts:
         - {ref: "5510 m.102/1-b", category: statute}
   - key: onceki_tespit_tarihi
     label: Aynı işyerinde önceki tespitin tarihi
+    # Ortak kararı (29b-1 ölçümü, I09): önceki tespit soruda anılmadıysa olağan değer "yok"tur
+    # (ilk kez); varsayım olarak yazılır, sorulmaz ve dal olmaz.
+    default: Aynı işyerinde önceki tespit yoktur.
     question:
       text: >-
         Aynı işyerinde işe giriş bildirgesinin verilmediği daha önce hangi tarihte anlaşıldı

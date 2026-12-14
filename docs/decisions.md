@@ -576,3 +576,12 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Şablon verisi (`TopicFact.default`, S2):** olgu `critical` iken olağan değeri varsa o olgu hiç sorulmaz, bilinmiyorsa dalında varsayılır, model listesine bakılmaz. Yalnız partner kararları işlendi: `ise_iade.onceki_donem` (İbrahim), `idari_para_cezasi.tutanakla_teslim` ve `bildirim_belgesi` = muhtasar (İbrahim; MUHSGK öncesi dönem notuyla), `tis_sendikal.dayanisma_talep_tarihi` (Baran). Başka olguya `default` verilmedi (uzman kararı gerekir).
 - **Takip sorusu (`follow_up`):** bir cevabın açtığı dalın olguları da yalnız `ask` rolündekilerden sorulur ve `default`'lu olgu sorulmaz (26c'deki "süzülmez" kuralı kalktı).
 - **Kapsam dışı kaldı:** S1 için şablon verisi (`affects`; her olgu için uzman kararı), `services/web`, `Answer` sözleşmesi, `gate.py`, hesap motoru, eşikler. Ölçüm (model çağıran) tahmin 3 USD'yi aştığı için koşulmadı; bkz. PR açıklaması.
+
+### 2026-12-14 - Görev 29b-1 düzeltme turu (Claude Code; Orhan onayına tabi)
+
+- **S1 kodda (`IntakeOutput.deciding_fact`):** verilen olgulardan biri sorulan sonucu tek başına belirliyorsa model anahtarını yazar, `fact_roles` üç listeyi boşaltır; istemde ilk adım. Alan yoksa `None` (eski kayıtlar).
+- **`default` kritik olmayan olguda da geçerli:** varsayım listesine girer, sorulmaz. `idari_para_cezasi.onceki_tespit_tarihi` için "Aynı işyerinde önceki tespit yoktur" (ortak kararı: ilk kez).
+- **Usul listesi sorusunda tarih dal olur:** sorunun yönü `usul` ise ve `sure`/`tutar` yoksa şablonun olay tarihi olgusu `ask` rolünden `branch`'e alınır (yön boşsa ya da süre/tutar sorulduysa değişmez).
+- **Taslak, `needed_facts` yokken:** `default`'lu olgular dal olarak zorunlu kılınmaz.
+- **Uyarı:** `olay` sorusunda `needed_facts` ve `deciding_fact` boşsa iz kaydına `warning` ve log yazılır; soru üretimi değişmez.
+- **Açık spec çelişkisi (ortak kararı bekliyor):** `question_types.yaml` QT-018/025/033'te varsayım kipini `bilgi` sayar, 29b-1 istemi ("olmuş ya da varsayılan bir olay" → `olay`) ise `olay` der. Etiketlere ve istemin kuralına dokunulmadı.

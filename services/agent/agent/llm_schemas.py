@@ -162,6 +162,11 @@ class IntakeOutput(LlmModel):
     # The field of law; it counts only for the general template, which has none of its own.
     domain: LawDomain | None = None
     facts: list[IntakeFact]
+    # Filter S1, the first step (task 29b-1 review): the key of a given fact that alone decides the
+    # outcome the question asks (one unmet cumulative condition, for instance). Set, the three role
+    # lists are emptied in code (`facts.fact_roles`): nothing is asked, branched or assumed. None:
+    # no such fact, or an intake recorded without this field.
+    deciding_fact: str | None = None
     # The role `ask` of the missing facts (filter S4, task 29b-1): the keys of the chosen
     # template's facts that are the input of the number, date or yes/no the question asks, that no
     # branch can stand for and that are given neither in the message nor (for `devam`) in the

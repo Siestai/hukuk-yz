@@ -488,6 +488,18 @@ def test_the_intake_sorts_a_missing_fact_by_four_filters_and_the_date_of_an_even
     assert "ayrılabilirim" not in flat
     assert "Uygulanacak tarih soruda yoksa bugündür" in flat
     assert 'Konu "genel" ise (şablonsuz yol) üç liste de boş kalır' in flat
+    # 29b-1 review: S1 is the first step (deciding_fact), a list of steps asks no date, an
+    # earlier finding that is not mentioned is ordinarily absent.
+    assert flat.index("ÖNCE: verilen olgulardan biri") < flat.index("(1) Sorulan sonuca etkisi yok")
+    assert "deciding_fact alanına yaz; üç liste boş kalır" in flat
+    assert (
+        "adım ya da usul listesi ise (ne yapmalıyım, nasıl ilerlerim) tarih olguları dal ya da"
+        in flat
+    )
+    assert "önceki ihlal, tespit ya da çalışma var mı türü olgular soruda anılmadıysa" in flat
+    scope = " ".join(INTAKE_INSTRUCTIONS.split("- scope:", 1)[1].split("\n- ", 1)[0].split())
+    for verb in ("ne yapabilir", "neler yapabilir", "ne olur", "nasıl hesaplanır", "değişir mi"):
+        assert verb in scope
 
 
 def test_the_intake_is_shown_the_default_values_of_a_template() -> None:

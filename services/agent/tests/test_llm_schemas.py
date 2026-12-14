@@ -337,6 +337,11 @@ def test_the_roles_of_the_missing_facts_are_cut_not_refused_and_old_records_stil
 
     old = IntakeOutput.model_validate({"topic": "ise_iade", "title": "t", "facts": []})
     assert (old.needed_facts, old.branch_facts, old.assumed_facts) == (None, [], [])
+    assert old.deciding_fact is None
+    decided = IntakeOutput.model_validate(
+        {"topic": "ise_iade", "title": "t", "facts": [], "deciding_fact": "kidem"}
+    )
+    assert decided.deciding_fact == "kidem"
     legacy = IntakeOutput.model_validate(
         {"topic": "ise_iade", "title": "t", "facts": [], "question_type": "bilgi"}
     )

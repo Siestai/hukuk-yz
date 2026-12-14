@@ -393,12 +393,13 @@ def test_a_case_falls_into_its_template_with_the_recorded_intake(case_id: str) -
     assert get_topic(out.topic).id == CASES[case_id]["expected"]["topic"]
 
 
-def test_a_default_is_for_a_critical_fact_and_the_templates_name_the_partner_decisions() -> None:
-    """Task 29b-1: the default replaces the question of a critical fact; the four the partners
-    decided on 11.12.2026 are the only ones."""
+def test_a_default_is_for_any_fact_and_the_templates_name_theirs() -> None:
+    """Task 29b-1: the default is the ordinary value of a fact, assumed and never asked, critical
+    or not; the templates' defaults are these (the partners' decisions of 11.12.2026 and the
+    ordinary 'no earlier finding' of the penalty template)."""
     base = {"key": "k", "label": "K"}
-    with pytest.raises(ValidationError, match="default is for a critical fact"):
-        TopicFact.model_validate({**base, "default": "Olağan durum."})
+    plain = TopicFact.model_validate({**base, "default": "Olağan durum."})
+    assert plain.default == "Olağan durum." and not plain.critical
 
     defaults = {
         (t.id, f.key): f.default for t in load_topics().values() for f in t.facts if f.default
@@ -408,6 +409,7 @@ def test_a_default_is_for_a_critical_fact_and_the_templates_name_the_partner_dec
         ("ise_iade", "onceki_donem"),
         ("idari_para_cezasi", "tutanakla_teslim"),
         ("idari_para_cezasi", "bildirim_belgesi"),
+        ("idari_para_cezasi", "onceki_tespit_tarihi"),
         ("tis_sendikal", "dayanisma_talep_tarihi"),
     }
 

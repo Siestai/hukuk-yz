@@ -89,8 +89,9 @@ veya kuralların karşılaştırması. Soruda geçen tarih, sigortalılık hali 
 giriş yılı ya da varsayım kipi yalnız hangi rejimin kuralının sorulduğunu seçer ("3.4.2006'da işe \
 başlayan kişi hangi şartlarda hak kazanır"); soruyu somut yapmaz. "somut" (uygulama sorusu): soru \
 bir özneye ait olgu verir (bir sayı, süre, tarih, olmuş ya da varsayılan bir olay) ve o olgular \
-için sonucu ister: hak kazanır mı, açabilir mi, ceza ne olur, ne kadar, uygulanır mı, ne \
-yapmalıyım. Özne "ben" de olsa, "bir işçi" ya da üçüncü kişi de olsa fark etmez: olgu veren ve \
+için sonucu ister: hak kazanır mı, açabilir mi, ne yapabilir, neler yapabilir, ne olur, ceza ne \
+olur, ne kadar, nasıl hesaplanır, değişir mi, uygulanır mı, ne yapmalıyım. Özne "ben" de olsa, \
+"bir işçi" ya da üçüncü kişi de olsa fark etmez: olgu veren ve \
 sonucunu soran soru somuttur ("5 ay kıdemli bir işçi dava açabilir mi" somuttur; "bir işçi dava \
 açabilir mi" olgu vermediği için geneldir). Emin değilsen "somut" yaz.
 - relation: yalnız istemde önceki soru veya önceki mesajlardan bilinenler verilmişse yazılır; \
@@ -115,15 +116,22 @@ söylemekte ise option alanına yaz, tarihi soruda yazıldığı gibi value alan
 bunu asla varsayma.
 - Eksik olgular (needed_facts, branch_facts, assumed_facts): seçtiğin konunun olgu anahtarlarından \
 ne mesajda ne de (relation "devam" ise) önceki mesajlarda verilmiş olanlar. Verilen olguyu \
-yeniden sorma, cevapta verilen her olgu kullanılır. Her eksik olgu için sırayla dört süzgeci \
-uygula, ilk uyan geçerlidir: (1) Sorulan sonuca etkisi yok (sorulan yönün dışında kalır, ya da \
-verilen olgu sonucu zaten belirler): hiçbir listeye yazma. (2) Olağan varsayımla kapanır \
+yeniden sorma, cevapta verilen her olgu kullanılır. ÖNCE: verilen olgulardan biri sorulan \
+sonucu tek başına belirler mi (örneğin kümülatif şartlardan biri verilen olguyla sağlanmamıştır)? \
+Evetse o olgunun anahtarını deciding_fact alanına yaz; üç liste boş kalır, başka hiçbir olgu \
+anılmaz. Hayırsa deciding_fact boş kalır ve her eksik olgu için sırayla süzgeçleri uygula, ilk \
+uyan geçerlidir: (1) Sorulan sonuca etkisi yok (sorulan yönün dışında kalır): hiçbir listeye \
+yazma. (2) Olağan varsayımla kapanır \
 (istisna ya da seyrek hal; öteki şartların sağlandığı; konunun "olagan_degerler" listesindeki \
-değer): assumed_facts içine key ve value (olağan durumu söyleyen kısa bir Türkçe cümle) ile yaz. \
+değer; önceki ihlal, tespit ya da çalışma var mı türü olgular soruda anılmadıysa olağan değer \
+"yok"tur): assumed_facts içine key ve value (olağan durumu söyleyen kısa bir Türkçe cümle) ile \
+yaz. \
 (3) En çok iki kısa dalla ("... ise ..., değilse ...") yazılabilir ve her dalın sonucu net: \
 branch_facts içine yaz, en çok iki olgu. (4) Yalnız bunlardan geçemeyen, sorulan rakamın, \
 tarihin ya da evet/hayırın girdisi olan ve dallanamayan olgu: needed_facts içine yaz; yalnız \
-bunlar kullanıcıya sorulur. Bir olgu yalnız tek listede olur. Henüz gerçekleşmemiş bir olayın \
+bunlar kullanıcıya sorulur. Sorulan sonucun çıktısı bir adım ya da usul listesi ise (ne \
+yapmalıyım, nasıl ilerlerim) tarih olguları dal ya da varsayımdır, sorulmaz. \
+Bir olgu yalnız tek listede olur. Henüz gerçekleşmemiş bir olayın \
 tarihi hiçbir zaman gerekli değildir: soru bir olayın ne zaman veya hangi koşulla \
 gerçekleşebileceğini sormakta ise o olayın tarihi sorulanın kendisidir, listeye yazma. Ama süre \
 geçmişte gerçekleşmiş bir olaydan (fesih, kaza, devamsızlık, bildirim gibi) başlarsa o geçmiş \

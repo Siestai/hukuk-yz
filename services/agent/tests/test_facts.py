@@ -16,6 +16,7 @@ from agent.facts import (
     guard_fill,
     holds,
     holds_known,
+    needed_without,
     stated_in,
     status_order,
     today_tr,
@@ -179,7 +180,10 @@ def test_no_analysis_gives_no_ask_role_and_a_default_is_assumed_only_in_its_bran
     first = build(topic, IntakeOutput(topic=topic.id, title="t", facts=[]), None)
     legacy = fact_roles(topic, first, IntakeOutput(topic=topic.id, title="t", facts=[]))
 
-    assert legacy.ask is None and legacy.branch == [] and legacy.assume == []
+    # No analysis: nothing asked, no branch; the template's default (also a non-critical fact's) is
+    # still assumed (task 29b-1 review).
+    assert legacy.ask is None and legacy.branch == []
+    assert [a.key for a in legacy.assume] == ["onceki_tespit_tarihi"]
 
     invalid = build(
         topic,
@@ -194,7 +198,7 @@ def test_no_analysis_gives_no_ask_role_and_a_default_is_assumed_only_in_its_bran
     roles = fact_roles(topic, invalid, out)
 
     assert roles.ask == []
-    assert [a.key for a in roles.assume] == ["tutanakla_teslim"]
+    assert [a.key for a in roles.assume] == ["onceki_tespit_tarihi", "tutanakla_teslim"]
 
 
 def test_a_follow_up_with_the_ask_role_asks_only_those_and_never_a_default() -> None:
@@ -283,7 +287,6 @@ def test_the_needed_facts_keep_only_the_topic_s_keys_and_none_kept_is_no_analysi
 
 def test_a_fact_taken_out_of_the_needed_facts() -> None:
     """Task 154d: no analysis (None) is every critical fact; the key leaves either list."""
-    from agent.facts import needed_without
 
     critical = [f.key for f in TOPIC.facts if f.critical]
     assert needed_without(TOPIC, None, "bildirim_tarihi") == [
@@ -1543,3 +1546,33 @@ def test_a_fact_stored_with_a_former_option_label_keeps_its_option() -> None:
     )
     unknown = build(topic, IntakeOutput(topic=topic.id, title="T", facts=[]), other)
     assert next(f for f in unknown.facts if f.key == "fiil").status == "unknown"
+
+
+def test_a_deciding_fact_empties_the_roles_and_a_default_needs_no_critical_fact() -> None:
+    """Task 29b-1 review: a given fact that decides the outcome alone (S1) leaves ask, branch and
+    assume empty; one that is unknown, or no fact of the template, changes nothing. A non-critical
+    fact with a default is assumed (never asked, never a branch)."""
+    facts = build(TOPIC, intake(KIDEM), None)
+    listed = {
+        "needed_facts": ["isci_sayisi"],
+        "branch_facts": ["sozlesme_turu"],
+        "assumed_facts": [{"key": "yer_alti", "value": "Yer altı işi değildir."}],
+    }
+    base = IntakeOutput(topic="ise_iade", title="t", facts=[], **listed)
+
+    decided = fact_roles(TOPIC, facts, base.model_copy(update={"deciding_fact": "kidem"}))
+    unknown = fact_roles(TOPIC, facts, base.model_copy(update={"deciding_fact": "isci_sayisi"}))
+    foreign = fact_roles(TOPIC, facts, base.model_copy(update={"deciding_fact": "nope"}))
+
+    assert (decided.ask, decided.branch, decided.assume) == ([], [], [])
+    assert unknown.ask == ["isci_sayisi"] and foreign.ask == ["isci_sayisi"]
+    assert IntakeOutput(topic="ise_iade", title="t", facts=[]).deciding_fact is None
+
+    topic = get_topic("idari_para_cezasi")
+    found = build(topic, IntakeOutput(topic=topic.id, title="t", facts=[]), None)
+    out = IntakeOutput(topic=topic.id, title="t", facts=[], needed_facts=["onceki_tespit_tarihi"])
+    roles = fact_roles(topic, found, out)
+
+    assert not topic.fact("onceki_tespit_tarihi").critical  # type: ignore[union-attr]
+    assert roles.ask == [] and roles.branch == []
+    assert [a.key for a in roles.assume] == ["onceki_tespit_tarihi"]

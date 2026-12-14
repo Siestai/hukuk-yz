@@ -258,8 +258,10 @@ INTAKE_SB001 = {
     "title": "İşe iade, 5 ay kıdem",
     "event_date": None,
     "facts": [{"key": "kidem", "value": "5 ay", "status": "known"}],
-    # The role `ask` of the facts the question leaves open; `onceki_donem` is the template's
-    # default, so it is assumed whatever the intake lists (task 29b-1).
+    # Added by hand: this fixture predates the roles of the missing facts (task 29b-1), so the
+    # facts the case asks are listed as `needed_facts`. `onceki_donem` is the template's default
+    # (a partner decision), so it is assumed whatever the intake lists. The rule itself is proven
+    # in test_topics and test_facts, not by this fixture.
     "needed_facts": [
         "isci_sayisi",
         "sozlesme_turu",

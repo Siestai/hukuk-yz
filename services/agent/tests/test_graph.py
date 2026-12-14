@@ -983,8 +983,9 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     bad_draft = (
         draft(headline="Belirsizlik bulunuyor.") if complete else draft("definite", missing=False)
     )
-    # The recording predates the roles of the missing facts (task 29b-1): the case's questions are
-    # the intake's `needed_facts`.
+    # The recorded HTTP replay uses patched data: the recording predates the roles of the missing
+    # facts (task 29b-1), so `needed_facts` is added by hand to the recorded intake. That the new
+    # rule asks no question for a recorded `asks: none` intake is proven in test_topics, not here.
     intake = {**recording["intake"], "needed_facts": INTAKE_SB001["needed_facts"]}
     outputs = [intake, {"answers": []}, holding, bad_draft, bad_draft, bad_draft]
     requests: list[dict] = []  # type: ignore[type-arg]
