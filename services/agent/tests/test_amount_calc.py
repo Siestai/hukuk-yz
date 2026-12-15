@@ -10,6 +10,7 @@ from hukuk_calc.tenure import Tenure
 from agent.amount_calc import (
     CEILING_UNVERIFIED,
     amount_calculation,
+    amount_inputs,
     asked_kinds,
     parse_tenure,
     parse_wage,
@@ -17,6 +18,8 @@ from agent.amount_calc import (
     wage_pick,
 )
 from agent.case_calc import prompt_block
+from agent.facts import build_facts
+from agent.llm_schemas import IntakeOutput
 from agent.topics import get_topic
 from hukuk_models.chat import CaseFacts, Fact
 
@@ -318,3 +321,136 @@ def test_an_unverified_ceiling_is_named_in_the_assumptions_of_a_kidem_amount() -
         _facts(("fesih_tarihi", "10.10.2026"), ("hizmet_suresi", "5 yıl")),
     )
     assert unknown is not None and CEILING_UNVERIFIED not in unknown.calculation.assumptions
+
+
+FOUND_Q = (
+    "01.03.2020 tarihinde işe başlayan, 15.09.2026'da işten çıkardığım işçinin kıdem tazminatı "
+    "ne kadar?"
+)
+END = date(2026, 9, 15)
+
+
+def test_start_and_termination_dates_in_the_question_give_the_length_and_the_amount() -> None:
+    facts = _facts(("ucret", "40000"), event=END)
+    inp = amount_inputs(FOUND_Q, facts)
+    assert inp.end == END and inp.tenure == Tenure(6, 6, 14) and not inp.tenure_whole_years
+
+    calc = _calc(FOUND_Q, facts)
+
+    assert calc is not None and calc.computed
+    assert calc.calculation.summary is not None and "TL" in calc.calculation.summary
+    assert "Çalışma süresi: 6 yıl 6 ay 14 gün" in calc.calculation.inputs
+    assert not calc.calculation.needs
+
+
+def test_the_ihbar_question_with_the_same_two_dates_is_computed_too() -> None:
+    q = FOUND_Q.replace("kıdem", "ihbar")
+    calc = _calc(q, _facts(("ucret", "40000"), event=END))
+
+    assert calc is not None and calc.computed
+    assert calc.calculation.summary is not None and "8 hafta" in calc.calculation.summary
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2020-03-01'de girdi, 2026-09-15'te çıktı",
+        "1 Mart 2020 ile 15 Eylül 2026 arasında çalıştı",
+        "01/03/2020 başlangıç, 15/09/2026 fesih",
+        "01.03.2020 - 15.09.2026",
+        "01.03.2020'den 15.09.2026'ya kadar",
+        "15.09.2026 tarihinde ayrıldı, işe girişi 01.03.2020",
+    ],
+)
+def test_two_dates_in_any_written_form_are_start_and_end(text: str) -> None:
+    assert parse_tenure(text, END) == (Tenure(6, 6, 14), False)
+    facts = _facts(("hizmet_suresi", text), ("ucret", "40000"), event=END)
+    assert amount_inputs("kıdem tazminatı ne kadar", facts).tenure == Tenure(6, 6, 14)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "15.09.2026 - 01.03.2020 ve 01.03.2027",  # three dates: which is the start?
+        "01.03.2027 - 15.09.2026",  # start after the termination
+        "15.09.2026 - 01.03.2027",  # start after the termination, the other order
+        "01.03.2020 - 15.08.2026",  # the latest date is not the termination date
+        "01.03.2020, 05.06.2023, 15.09.2026",  # three dates: which is the start?
+        "3 yıl, 01.03.2020 - 15.09.2026",  # a length word and dates: contradiction is not guessed
+    ],
+)
+def test_ambiguous_or_contradictory_dates_give_no_length(text: str) -> None:
+    assert parse_tenure(text, END) == (None, False)
+
+
+def test_unreadable_length_is_asked_not_computed() -> None:
+    q = "01.03.2027 tarihinde başlayan işçiyi 15.09.2026'da çıkardım, kıdem tazminatı ne kadar?"
+    calc = _calc(q, _facts(("ucret", "40000"), event=END))
+
+    assert calc is not None and not calc.computed
+    assert any("Çalışma süresi" in n for n in calc.calculation.needs)
+
+
+def test_the_found_question_gives_the_termination_date_and_the_amount_end_to_end() -> None:
+    out = IntakeOutput(topic="kidem_ihbar", title="Kıdem", event_date=END, facts=[])
+    built = build_facts(TOPIC, out, None, question=FOUND_Q, today=date(2026, 10, 28))
+    assert built.event_date == END
+    facts = built.model_copy(
+        update={
+            "facts": [
+                Fact(key=f.key, label=f.label, value="40000", status="known")
+                if f.key == "ucret"
+                else f
+                for f in built.facts
+            ]
+        }
+    )
+
+    inp = amount_inputs(FOUND_Q, facts)
+    calc = _calc(FOUND_Q, facts)
+
+    assert inp.end == END and inp.tenure == Tenure(6, 6, 14)
+    assert calc is not None and calc.computed
+    assert calc.calculation.summary is not None and "TL" in calc.calculation.summary
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "15.09.2026'da çıkardım, ihbarı 01.08.2026'da verdim, kıdem ne kadar?",
+        "01.08.2026'da ihbar bildirimi yaptım, 15.09.2026'da çıkardım, kıdemi?",
+        "15.09.2026'da çıkardım, uyarıyı 01.03.2020'de yaptım, kıdem ne kadar?",
+    ],
+)
+def test_an_unrelated_second_date_in_the_question_is_not_the_start(question: str) -> None:
+    assert parse_tenure(question, END, free_text=True) == (None, False)
+    calc = _calc(question, _facts(("ucret", "40000"), event=END))
+    assert calc is not None and not calc.computed
+    assert any("Çalışma süresi" in n for n in calc.calculation.needs)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "2019-05-10'dan beri çalışan işçiyi 2026-09-15'te çıkardım",
+        "01/03/2020'de işe girdi, 15/09/2026'da çıkarıldı",
+        "15.09.2026'da çıkardım, işçi 01.03.2020'den itibaren çalışıyordu",
+        "01.03.2020 - 15.09.2026 arası çalıştı",  # no cue, written before the end, no other event
+    ],
+)
+def test_a_start_with_a_cue_or_before_the_end_is_the_start(question: str) -> None:
+    tenure, whole = parse_tenure(question, END, free_text=True)
+    assert tenure is not None and not whole and tenure.years >= 6
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "01.03.2020 tarihinde işe başladı, 15.08.2026'da çıkarıldı",
+        "01.03.2020 - 15.08.2026",
+    ],
+)
+def test_two_dates_without_the_termination_date_among_them_give_no_length(text: str) -> None:
+    # `end` is the intake's termination date: a text whose dates do not include it contradicts it.
+    assert parse_tenure(text, END) == (None, False)
+    assert parse_tenure(text, END, free_text=True) == (None, False)
