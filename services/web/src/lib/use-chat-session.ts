@@ -12,6 +12,7 @@ import {
 } from "./chat-client";
 import { applyEvent, emptyLive, toTurn, type LiveTurn } from "./chat-state";
 import { sendMessage } from "./chat-stream";
+import { signedInCode } from "./signed-in-code";
 import type {
     ChatMode,
     Conversation,
@@ -146,7 +147,11 @@ export function useChatSession(initial: ConversationDetail | null, initialList: 
                         (durableDelivery
                             ? !current.error.retryable
                             : current.error.code === "answer_not_verified");
-                    setFailure({ ...current.error, retryable: !terminalError });
+                    setFailure({
+                        ...current.error,
+                        code: signedInCode(current.error.code) ?? current.error.code,
+                        retryable: !terminalError,
+                    });
                     if (terminalError) lastBody.current = null;
                 } else if (!current.finished)
                     setFailure({ code: "upstream_unavailable", params: {} });
@@ -157,7 +162,7 @@ export function useChatSession(initial: ConversationDetail | null, initialList: 
                 if (current.facts || current.clarification) setPartial(current);
                 setFailure(
                     error instanceof ApiFailure
-                        ? { code: error.code, params: error.params }
+                        ? { code: signedInCode(error.code), params: error.params }
                         : { code: "upstream_unavailable", params: {} },
                 );
             }
@@ -205,7 +210,11 @@ export function useChatSession(initial: ConversationDetail | null, initialList: 
             } catch (error) {
                 if (!latest()) return;
                 setConversations(snapshot);
-                setPinFailure(error instanceof ApiFailure ? (error.code ?? "generic") : "generic");
+                setPinFailure(
+                    error instanceof ApiFailure
+                        ? (signedInCode(error.code) ?? "generic")
+                        : "generic",
+                );
                 return;
             }
             if (!latest()) return;

@@ -57,3 +57,15 @@ test("login, question, clarification, conditional answer, detailed mode, source,
     await page.getByRole("dialog").getByRole("button", { name: "Gönder" }).click();
     await expect(page.getByText("Geri bildiriminiz alındı: hatalı.")).toBeVisible();
 });
+
+test("an example question fills the question box and is not sent", async ({ page }) => {
+    await signIn(page);
+    const question = "Kıdem tazminatına hak kazanma şartları nelerdir?";
+    await page.getByRole("button", { name: question }).click();
+    const box = page.getByRole("textbox", { name: "Sorunuz" });
+    await expect(box).toHaveValue(question);
+    await expect(box).toBeFocused();
+    // Nothing was sent: the empty state is still there and no answer is on its way.
+    await expect(page.getByRole("heading", { name: "Ne öğrenmek istiyorsunuz?" })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+});

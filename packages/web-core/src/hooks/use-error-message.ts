@@ -10,6 +10,20 @@ export function useErrorMessage() {
         switch (code) {
             case "unauthorized":
                 return t("unauthorized");
+            case "session_expired":
+                return t("session_expired");
+            case "unsupported_media_type":
+                return t("unsupported_media_type");
+            case "method_not_allowed":
+                return t("method_not_allowed");
+            case "statute_not_found":
+                return t("statute_not_found");
+            case "file_not_previewable":
+                return t("file_not_previewable");
+            case "http_error":
+                return t("http_error");
+            case "internal_error":
+                return t("internal_error");
             case "too_many_attempts": {
                 const seconds = Number(params.retry_after);
                 return t("too_many_attempts", {

@@ -3,7 +3,9 @@ import { safeNextPath } from "@hukuk/web-core/lib/next-path";
 import { getTranslations } from "next-intl/server";
 
 import { LegalLinks } from "@/components/legal-links";
+import { LoginHelp } from "@/components/login-help";
 import { Wordmark } from "@/components/wordmark";
+import { supportEmail } from "@/lib/support-email";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +22,10 @@ export default async function LoginPage({
             <div className="w-full max-w-sm">
                 <Wordmark className="mb-8" />
                 <h1 className="text-2xl font-medium tracking-tight text-ink">{t("login.title")}</h1>
-                <p className="mb-6 mt-2 text-sm text-ink-2">{t("login.hint")}</p>
+                <p className="mb-6 mt-2 text-sm text-ink-2">{t("login.tagline")}</p>
                 <LoginForm next={safeNextPath(typeof next === "string" ? next : undefined)} />
-                <LegalLinks className="mt-6" />
+                <LoginHelp supportEmail={supportEmail()} className="mt-6" />
+                <LegalLinks className="mt-2" />
             </div>
         </main>
     );

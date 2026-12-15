@@ -15,7 +15,7 @@ export default async function globalSetup(config: FullConfig) {
     const page = await context.newPage();
     await page.goto("/giris");
     await page.getByLabel("E-posta").fill(email);
-    await page.getByLabel("Parola").fill(password);
+    await page.getByLabel("Parola", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Giriş yap" }).click();
     await page.waitForURL((url) => url.pathname === "/", { timeout: 20_000 });
     await context.storageState({ path: STORAGE_STATE });

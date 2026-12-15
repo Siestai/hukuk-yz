@@ -6,7 +6,10 @@
   },
   "login": {
     "title": "Giriş yap",
-    "hint": "Hesabınızı yönetici açar."
+    "tagline": "İş ve sosyal güvenlik hukuku için kaynaklı yapay zekâ asistanı",
+    "noAccount": "Hesabınız yok mu? <link>Davet talebi bırakın</link>",
+    "forgotWithEmail": "Parolanızı unuttuysanız <mail>{email}</mail> adresine yazın.",
+    "forgotWithoutEmail": "Parolanızı unuttuysanız sizi davet eden kişiye ya da yöneticinize yazın."
   },
   "conversations": {
     "title": "Konuşmalar",
@@ -22,7 +25,21 @@
   "chat": {
     "empty": {
       "title": "Ne öğrenmek istiyorsunuz?",
-      "hint": "İş ve sosyal güvenlik hukuku sorunuzu yazın. Cevabı değiştirecek bilgileri tek tek sorarım."
+      "hint": "İş ve sosyal güvenlik hukuku sorunuzu yazın ya da bir örnek seçin.",
+      "examplesLabel": "Örnek sorular",
+      "examplesNote": "Bir örneğe dokunursanız soru kutuya yazılır; göndermeden önce değiştirebilirsiniz.",
+      "examples": {
+        "notice": "İhbar tazminatına hak kazanmanın koşulları nelerdir?",
+        "severance": "Kıdem tazminatına hak kazanma şartları nelerdir?",
+        "reinstatement": "İşe iade davası açabilmek için hangi koşullar aranır?",
+        "registration": "SGK işe giriş bildirgesi süresinde verilmezse ne olur?"
+      },
+      "howTo": {
+        "title": "Nasıl sorulur?",
+        "facts": "Olayı ve tarihleri yazın: işe giriş, işten çıkış, olayın günü.",
+        "missing": "Eksik kalan bilgiyi ben sorarım; bilmediklerinizi atlayabilirsiniz."
+      },
+      "limits": "Kaynaklı cevap verir; hukuki görüş değildir."
     },
     "composer": {
       "label": "Sorunuz",

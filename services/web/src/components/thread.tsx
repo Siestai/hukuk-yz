@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 
 import { showsCase, type LiveTurn } from "@/lib/chat-state";
 import type { ChatMode, CitationRef, Reply, Turn } from "@/lib/chat-types";
+import { signedInCode } from "@/lib/signed-in-code";
 import type { Failure } from "@/lib/use-chat-session";
 import { AnswerView, SourceGapNote } from "./answer-view";
 import { FactsCard } from "./facts-card";
@@ -110,7 +111,7 @@ export function Thread({
                                         <div className="grid gap-2 rounded-card bg-low-soft px-4 py-3 text-sm text-low">
                                             <p>
                                                 {errorMessage(
-                                                    turn.error.code,
+                                                    signedInCode(turn.error.code),
                                                     turn.error.params ?? {},
                                                 )}
                                             </p>
@@ -159,7 +160,7 @@ export function Thread({
                             {failure.code === "upstream_unavailable"
                                 ? t("stream.connectionLost")
                                 : null}{" "}
-                            {errorMessage(failure.code, failure.params)}
+                            {errorMessage(signedInCode(failure.code), failure.params)}
                         </p>
                         {failure.restart ? <p>{t("stream.restartExplanation")}</p> : null}
                         {failure.retryable !== false ? (

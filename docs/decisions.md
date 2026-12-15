@@ -635,3 +635,9 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Bilinen sınır, e-posta işgali** (15.12.2026, düzeltme turu): ilk başvuran e-postanın sahibi olur; aynı e-postayla sonraki başvuru sessizce yok sayılır (aynı 202) ve admin listesinde görünmez, yani başkasının e-postasıyla önceden başvuran gerçek sahibini listeden dışarıda bırakabilir. Çift doğrulama (e-posta onayı) bu görevin kapsamı dışında; açık yayından önce düşünülecek.
 - **Bekleme listesi IP sınırı** (15.12.2026): istemci adresi yoksa (`request.client is None`) sınır atlanmaz, sabit bir kovada sayılır. `WAITLIST_OPEN` açık, `ENV` `dev` değil ve `FORWARDED_ALLOW_IPS` boşsa `app` başlangıçta ayrı bir uyarı verir (reddetmez).
 
+### 2026-12-15 - Görev 35: giriş ekranı, boş sohbet ve hata mesajları, kapalı beta (Claude Code; Orhan onayına tabi)
+
+- **Parola sıfırlama akışı yok**; e-posta altyapısı gelince yapılır. O zamana kadar giriş ekranı her zaman bir satır gösterir: `SUPPORT_EMAIL` doluysa "Parolanızı unuttuysanız <adres> adresine yazın" (mailto), boşsa adres vermeden "sizi davet eden kişiye ya da yöneticinize yazın". Adres **ortam değişkeniyle** verilir (`web` servisi, çalışma anında okunur, `NEXT_PUBLIC_` değil; değişince yeniden build gerekmez), koda yazılmaz.
+- Giriş ekranındaki "Hesabınızı yönetici açar." kalktı: yerine tanıtım sayfasındaki bekleme listesi bölümüne "Davet talebi bırakın" bağlantısı. Liste kapalıyken de bağlantı oradaki "yakında" notuna gider.
+- Boş sohbette örnek sorular **yalnız kutuya yazılır, göndermez** (kota harcanmasın); günlük kota dolunca ya da cevap beklenirken kapalıdır.
+- Sohbet içinde 401 artık "E-posta veya parola hatalı." değil "Oturumunuzun süresi doldu" der. Sunucu hata kodları değişmedi.

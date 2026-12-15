@@ -78,6 +78,18 @@ describe("useChatSession", () => {
         expect(result.current.conversationId).toBeNull();
     });
 
+    it("turns an unauthorized error event into the session-expired code", async () => {
+        vi.mocked(sendMessage).mockImplementationOnce(
+            finishing([
+                { type: "error", code: "unauthorized", params: {} } as ChatEvent,
+                { type: "done" } as ChatEvent,
+            ]),
+        );
+        const { result } = renderHook(() => useChatSession(null, []));
+        await act(async () => result.current.send({ text: "Soru" }, "short"));
+        expect(result.current.failure?.code).toBe("session_expired");
+    });
+
     it("resends a failed clarification reply without adding another user turn", async () => {
         const reply = {
             clarification_answers: [{ question_id: "q1", value: "30+", unknown: false }],
@@ -193,6 +205,15 @@ describe("useChatSession", () => {
 
         expect(signals[0]?.aborted).toBe(true);
         expect(result.current.failure).toBeNull();
+    });
+
+    it("reports a 401 inside the chat as an ended session, not as a wrong password", async () => {
+        vi.mocked(sendMessage).mockImplementationOnce(() => {
+            throw new ApiFailure("unauthorized");
+        });
+        const { result } = renderHook(() => useChatSession(null, []));
+        await act(async () => result.current.send({ text: "soru" }, "short"));
+        expect(result.current.failure?.code).toBe("session_expired");
     });
 
     it("keeps the facts of a stream that broke off and retries without a second bubble", async () => {
@@ -444,6 +465,14 @@ describe("useChatSession pins", () => {
         await act(() => result.current.setPinned("d", true));
         expect(result.current.conversations).toEqual(list);
         expect(result.current.pinFailure).toBe("pin_limit");
+    });
+
+    it("reports a 401 on a pin as an ended session", async () => {
+        const list = [listed("a", false)];
+        vi.mocked(pinConversation).mockRejectedValue(new ApiFailure("unauthorized"));
+        const { result } = renderHook(() => useChatSession(null, list));
+        await act(() => result.current.setPinned("a", true));
+        expect(result.current.pinFailure).toBe("session_expired");
     });
 
     it("unpins with the delete call", async () => {

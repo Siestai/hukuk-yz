@@ -9,6 +9,7 @@ import { useMemo, useState, type FormEvent } from "react";
 
 import { postFeedback } from "@/lib/chat-client";
 import type { Answer, FeedbackIn } from "@/lib/chat-types";
+import { signedInCode } from "@/lib/signed-in-code";
 
 const KINDS = ["wrong_source", "wrong_conclusion", "missing", "unclear", "other"] as const;
 
@@ -54,7 +55,11 @@ export function FeedbackDialog({
             await postFeedback(api, turnId, body);
             onSent();
         } catch (failure) {
-            setError(errorMessage(failure instanceof ApiFailure ? failure.code : undefined));
+            setError(
+                errorMessage(
+                    signedInCode(failure instanceof ApiFailure ? failure.code : undefined),
+                ),
+            );
         }
         setPending(false);
     }

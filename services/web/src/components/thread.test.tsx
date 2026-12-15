@@ -118,7 +118,7 @@ it("shows honest source insufficiency without connection recovery", () => {
         />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-        "Kaynaklar doğrulanmış bir yanıt oluşturmak için yetersiz.",
+        "Kaynaklarla doğrulanmış bir yanıt oluşturulamadı. Soruyu daha ayrıntılı yazıp tekrar deneyin.",
     );
     expect(screen.queryByText(/Bağlantı koptu/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tekrar dene" })).not.toBeInTheDocument();
@@ -146,6 +146,45 @@ it.each(["internal_error", "chat_unavailable", "upstream_unavailable"])(
         ).not.toBeInTheDocument();
     },
 );
+
+it("says the session ran out when a stream error or a saved error turn is unauthorized", () => {
+    const turns = [
+        {
+            id: "failed",
+            role: "assistant",
+            created_at: "2026-10-01",
+            error: { code: "unauthorized", params: {}, retryable: false },
+        },
+    ] as Turn[];
+    const { rerender } = renderWithIntl(
+        <Thread
+            turns={[]}
+            live={null}
+            partial={null}
+            failure={{ code: "unauthorized", params: {}, retryable: false }}
+            mode="short"
+            onSend={vi.fn()}
+            onRetry={vi.fn()}
+            onOpenCitation={vi.fn()}
+        />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Oturumunuzun süresi doldu");
+    expect(screen.queryByText(/E-posta veya parola hatalı/)).not.toBeInTheDocument();
+    rerender(
+        <Thread
+            turns={turns}
+            live={null}
+            partial={null}
+            failure={null}
+            mode="short"
+            onSend={vi.fn()}
+            onRetry={vi.fn()}
+            onOpenCitation={vi.fn()}
+        />,
+    );
+    expect(screen.getByText(/Oturumunuzun süresi doldu/)).toBeInTheDocument();
+    expect(screen.queryByText(/E-posta veya parola hatalı/)).not.toBeInTheDocument();
+});
 
 it("shows a failed turn with what was missing and takes feedback on it", async () => {
     const turns = [
@@ -175,7 +214,9 @@ it("shows a failed turn with what was missing and takes feedback on it", async (
         />,
     );
     expect(
-        screen.getByText("Kaynaklar doğrulanmış bir yanıt oluşturmak için yetersiz."),
+        screen.getByText(
+            "Kaynaklarla doğrulanmış bir yanıt oluşturulamadı. Soruyu daha ayrıntılı yazıp tekrar deneyin.",
+        ),
     ).toBeInTheDocument();
     expect(screen.getByText(sourceGap.next_step)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Kopyala" })).not.toBeInTheDocument();

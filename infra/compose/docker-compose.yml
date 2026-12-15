@@ -115,6 +115,8 @@ services:
     environment:
       APP_API_URL: http://app:8000
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+      # Support address of the login page (task 35); read at run time, empty = a general sentence.
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
     restart: unless-stopped
     depends_on:
       app:

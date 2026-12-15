@@ -107,7 +107,9 @@ describe("reopening a reviewed decision", () => {
         await userEvent.type(screen.getByLabelText(reopen.note), "yanlış onay");
         await userEvent.click(screen.getByRole("button", { name: reopen.submit }));
         const dialog = screen.getByRole("dialog", { name: reopen.title });
-        expect(await within(dialog).findByRole("alert")).toHaveTextContent(messages.errors.generic);
+        expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+            messages.errors.internal_error,
+        );
         expect(screen.getAllByRole("alert")).toHaveLength(1);
         expect(screen.getByLabelText(reopen.note)).toHaveValue("yanlış onay");
         expect(refresh).not.toHaveBeenCalled();
