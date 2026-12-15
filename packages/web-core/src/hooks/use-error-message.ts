@@ -70,6 +70,10 @@ export function useErrorMessage() {
                 return t("answer_not_verified");
             case "chat_daily_limit":
                 return t("chat_daily_limit", { time: resetTime(params.resets_at) });
+            case "terms_not_accepted":
+                return t("terms_not_accepted");
+            case "terms_version_mismatch":
+                return t("terms_version_mismatch");
             case "pin_limit":
                 return t("pin_limit");
             case "chat_unavailable":

@@ -36,6 +36,18 @@ describe("authProxy", () => {
         }
     });
 
+    it("lets the public paths of an app through without a session, and only those", () => {
+        const open = (path: string) =>
+            authProxy(new NextRequest(`http://localhost:3000${path}`), ["/kvkk"]);
+        expect(open("/kvkk").status).toBe(200);
+        expect(open("/kvkk").headers.get("location")).toBeNull();
+        expect(target(open("/kvkk/x"))).toBe(`/giris?next=${encodeURIComponent("/kvkk/x")}`);
+        for (const path of ["/kvkkfoo", "/kvkk-x"]) {
+            expect(target(open(path))).toBe(`/giris?next=${encodeURIComponent(path)}`);
+        }
+        expect(target(open("/"))).toBe("/giris");
+    });
+
     it("sends a signed-in user from /giris to /", () => {
         const response = get("/giris", session);
         expect(response.status).toBe(307);

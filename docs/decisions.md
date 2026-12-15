@@ -612,3 +612,11 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Hata ve kalan hak:** 429 + `chat_daily_limit` kalır, `params` `limit` ve `resets_at`; `GET /chat/quota` kalan hakkı verir. Web kalan hakkı composer altında gösterir, 0'da composer'ı kapatır.
 - **Kapsam dışı:** özel kullanıcı sınırı, dashboard ayarı, ücretli plan.
 
+
+### 2026-12-15 - Görev 32: ilk giriş onayı ve kişisel veri uyarısı, kapalı beta (Claude Code; Orhan onayına tabi)
+
+- **Karar (kapalı beta, açılış planı madde 3):** ilk girişte tek seferlik ekran: sorumluluk reddi, Kullanım Şartları "okudum, kabul ediyorum" ve Aydınlatma Metni "okudum" kutuları. Kabul zamanı ve metin sürümü `app_user`'da durur (`terms_accepted_at`, `terms_version`).
+- **Metinler taslak, hukuki kontrol bekliyor:** `/kvkk` ve `/kullanim-sartlari` taslak bandıyla yayınlanır; eksik bilgiler (veri sorumlusu, e-posta, saklama süreleri) "(belirlenecek)" görünür. Hukuki kontrolü kimin yapacağı Orhan'ın kararıdır (repo dışı taslakta açık).
+- **Sürüm:** `TERMS_VERSION` (varsayılan `2026-12-taslak-1`). Kayıtlı sürüm farklıysa ya da yoksa onay yeniden gerekir; `user` rolü onaya kadar soru gönderemez (403 `terms_not_accepted`). `admin` ve `reviewer` API'de engellenmez.
+- **İkinci kabul zamanı yenilemez:** güncel sürüm zaten kabul edilmişse ilk kabul zamanı korunur.
+- **Kapsam dışı:** metinlerin içeriği, landing ve bekleme listesi, konuşma silme.

@@ -56,6 +56,10 @@ class ErrorCode(StrEnum):
     file_processed = "file_processed"  # deleting a file the knowledge base has been built from
     invalid_date = "invalid_date"  # params: field
     chat_daily_limit = "chat_daily_limit"
+    # a `user` account that has not accepted the current terms asks a question (task 32)
+    terms_not_accepted = "terms_not_accepted"
+    # accepting a terms version that is not the current one (the page is out of date)
+    terms_version_mismatch = "terms_version_mismatch"
     pin_limit = "pin_limit"  # pinning a fourth conversation
     chat_unavailable = "chat_unavailable"  # no chat backend is configured (CHAT_BACKEND)
     # the fixture backend knows only the hand-made questions of eval/fixtures
@@ -84,11 +88,22 @@ class LoginRequest(BaseModel):
     password: str = Field(max_length=1024)
 
 
+class AcceptTermsRequest(BaseModel):
+    version: str = Field(max_length=100)
+
+
 class UserOut(BaseModel):
     id: uuid.UUID
     email: str
     display_name: str
     role: Literal["admin", "reviewer", "user"]
+    terms_accepted_at: datetime | None
+    terms_version: str | None
+    # The `TERMS_VERSION` the client must send to `/auth/accept-terms`.
+    terms_current_version: str
+    # True when the stored version is not the current `TERMS_VERSION` (task 32); computed once,
+    # in `app.auth`.
+    terms_required: bool
 
 
 Band = Literal["high", "medium", "low"]

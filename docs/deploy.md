@@ -233,6 +233,10 @@ Değişiklikten sonra `app` yeniden başlatılır; arama indeksinin yeniden kuru
 `CHAT_DAILY_LIMIT` yalnız `user` rolünün günlük yeni soru sayısıdır (`admin` ve `reviewer` sınırsız);
 gün Türkiye saatiyle 00:00'da yenilenir (Görev 31). Canlı ortamda bu değişken açıkça
 (ör. 50) verilmişse varsayılan 20 onu değiştirmez.
+`TERMS_VERSION` (varsayılan `2026-12-taslak-1`) ilk giriş onayının metin sürümüdür (Görev 32): kullanıcının
+kabul ettiği sürüm bundan farklıysa ya da yoksa onay ekranı yeniden çıkar ve `user` rolü onaya kadar soru
+gönderemez. Metinler değişince bu değer birlikte değiştirilir. Migration `0025` `app_user`a iki boş sütun
+ekler: mevcut kullanıcıların hepsi bir sonraki girişte onay görür.
 `AGENT_SERVICE_KEY` app → agent, `KB_SERVICE_KEY` agent → app içindir;
 aynı değerleri ilgili iki servise secret olarak verin, repoya yazmayın; en az 16 karakter olmalı, `change` ile başlayan yer tutucular app ve agent açılışında reddedilir.
 Agent anahtarı en az 16 karakter ve gerçek rastgele değer olmalıdır.

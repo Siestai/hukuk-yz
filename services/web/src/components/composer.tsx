@@ -79,6 +79,7 @@ export function Composer({
                       ? t("quotaExhausted", { time: resetTime(quota?.resets_at) })
                       : t("quota", { remaining, limit })}
             </p>
+            <p className="mx-auto mt-1 max-w-read text-xs text-ink-2">{t("notice")}</p>
         </form>
     );
 }

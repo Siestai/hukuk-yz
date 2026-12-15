@@ -20,6 +20,17 @@ function setup(disabled = false, current: ChatQuota | null = null) {
 }
 
 describe("Composer", () => {
+    it("always shows the personal data notice, with and without a quota", () => {
+        const notice =
+            "Ad, T.C. kimlik no, sicil no gibi kişisel bilgi yazmayın. Cevaplar hukuki görüş değildir.";
+        const { unmount } = renderWithIntl(<Composer disabled={false} onSend={vi.fn()} />);
+        expect(screen.getByText(notice)).toBeVisible();
+        unmount();
+        renderWithIntl(<Composer disabled={false} onSend={vi.fn()} quota={quota(0)} />);
+        expect(screen.getByText(notice)).toBeVisible();
+        expect(screen.getByRole("status")).not.toHaveTextContent(notice);
+    });
+
     it("sends the trimmed text on Enter and clears the box", async () => {
         const { onSend, box } = setup();
         await userEvent.type(box, "  Kıdem tazminatı?  {Enter}");

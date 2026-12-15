@@ -1,6 +1,20 @@
 {
   "components": {
     "schemas": {
+      "AcceptTermsRequest": {
+        "properties": {
+          "version": {
+            "maxLength": 100,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "AcceptTermsRequest",
+        "type": "object"
+      },
       "AdminActSectionAsOf": {
         "description": "What a genelge section said on a date. Only fields that apply to the status are present:\n`version` for found / repealed, `gap` for gap, `reason` for unknown_section\n(`not_published`) and for a repealed section (`repealed`); the rest describe the section\nwhenever it was readable.",
         "properties": {
@@ -2476,6 +2490,8 @@
           "file_processed",
           "invalid_date",
           "chat_daily_limit",
+          "terms_not_accepted",
+          "terms_version_mismatch",
           "pin_limit",
           "chat_unavailable",
           "chat_no_fixture",
@@ -6601,13 +6617,48 @@
             ],
             "title": "Role",
             "type": "string"
+          },
+          "terms_accepted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Accepted At"
+          },
+          "terms_current_version": {
+            "title": "Terms Current Version",
+            "type": "string"
+          },
+          "terms_required": {
+            "title": "Terms Required",
+            "type": "boolean"
+          },
+          "terms_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Version"
           }
         },
         "required": [
           "id",
           "email",
           "display_name",
-          "role"
+          "role",
+          "terms_accepted_at",
+          "terms_version",
+          "terms_current_version",
+          "terms_required"
         ],
         "title": "UserOut",
         "type": "object"
@@ -6879,6 +6930,128 @@
         "summary": "Get Section",
         "tags": [
           "admin-acts"
+        ]
+      }
+    },
+    "/auth/accept-terms": {
+      "post": {
+        "description": "Record the first-login consent. Only the current version can be accepted (409 otherwise:\nthe page the user read is out of date). Accepting the current version again changes\nnothing: the first acceptance time stays.",
+        "operationId": "accept_terms_auth_accept_terms_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptTermsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Accept Terms",
+        "tags": [
+          "auth"
         ]
       }
     },

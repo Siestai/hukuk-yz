@@ -3,7 +3,7 @@
 import asyncio
 import hashlib
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -22,7 +22,7 @@ from app.auth import router as auth_router
 from app.db import make_engine
 from app.main import app
 from app.models.user import AppUser, LoginAttempt, UserRole, UserSession
-from app.settings import Settings
+from app.settings import Settings, get_settings
 
 PASSWORD = "correct horse battery"
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -114,7 +114,16 @@ async def test_login_sets_cookie_and_me_works_with_cookie_and_bearer(
     by_cookie = await client.get("/auth/me")
     assert by_cookie.status_code == 200
     assert by_cookie.json()["email"] == "orhan@x.test"
-    assert set(by_cookie.json()) == {"id", "email", "display_name", "role"}
+    assert set(by_cookie.json()) == {
+        "id",
+        "email",
+        "display_name",
+        "role",
+        "terms_accepted_at",
+        "terms_version",
+        "terms_current_version",
+        "terms_required",
+    }
 
     client.cookies.clear()
     by_bearer = await client.get("/auth/me", headers={"authorization": f"Bearer {body['token']}"})
@@ -561,3 +570,122 @@ async def test_the_forwarded_address_is_ignored_when_the_peer_is_not_trusted(
         database_url, "10.0.0.5", "203.0.113.9", ["198.51.100.1", "198.51.100.2", "198.51.100.3"]
     )
     assert statuses == [401, 401, 429]
+
+
+CURRENT_TERMS = Settings(database_url="postgresql+asyncpg://unused").terms_version
+
+
+@pytest.fixture
+def terms_version(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[str], None]]:
+    """Changes the current terms version of the app (read through the cached settings)."""
+
+    def set_version(version: str) -> None:
+        monkeypatch.setenv("TERMS_VERSION", version)
+        get_settings.cache_clear()
+
+    yield set_version
+    monkeypatch.undo()
+    get_settings.cache_clear()
+
+
+async def test_me_asks_for_the_terms_until_the_current_version_is_accepted(
+    client: httpx.AsyncClient, users_factory: SessionFactory
+) -> None:
+    await _add_user(users_factory, role=UserRole.user)
+    login = await client.post("/auth/login", json={"email": "orhan@x.test", "password": PASSWORD})
+    assert login.json()["user"]["terms_required"] is True
+    me = (await client.get("/auth/me")).json()
+    assert (me["terms_accepted_at"], me["terms_version"], me["terms_required"]) == (
+        None,
+        None,
+        True,
+    )
+
+    before = datetime.now(UTC)
+    accepted = await client.post("/auth/accept-terms", json={"version": CURRENT_TERMS})
+    assert accepted.status_code == 200
+    body = accepted.json()
+    assert (body["terms_version"], body["terms_required"]) == (CURRENT_TERMS, False)
+    assert datetime.fromisoformat(body["terms_accepted_at"]) >= before
+    assert (await client.get("/auth/me")).json() == body
+
+
+async def test_accepting_twice_keeps_the_first_acceptance_time(
+    client: httpx.AsyncClient, users_factory: SessionFactory
+) -> None:
+    await _add_user(users_factory, role=UserRole.user)
+    await _login(client)
+    first = (await client.post("/auth/accept-terms", json={"version": CURRENT_TERMS})).json()
+    again = await client.post("/auth/accept-terms", json={"version": CURRENT_TERMS})
+    assert again.status_code == 200
+    assert again.json() == first
+
+
+async def test_concurrent_accepts_keep_one_acceptance_time(
+    client: httpx.AsyncClient, users_factory: SessionFactory
+) -> None:
+    user_id = await _add_user(users_factory, role=UserRole.user)
+    await _login(client)
+    responses = await asyncio.gather(
+        *(client.post("/auth/accept-terms", json={"version": CURRENT_TERMS}) for _ in range(4))
+    )
+    assert {r.status_code for r in responses} == {200}
+    times = {r.json()["terms_accepted_at"] for r in responses}
+    assert len(times) == 1
+    async with users_factory() as session:
+        stored = (await session.get(AppUser, user_id)).terms_accepted_at  # type: ignore[union-attr]
+    assert stored is not None
+    assert datetime.fromisoformat(times.pop()) == stored
+
+
+async def test_accepting_another_version_is_a_409_and_stores_nothing(
+    client: httpx.AsyncClient, users_factory: SessionFactory
+) -> None:
+    await _add_user(users_factory, role=UserRole.user)
+    await _login(client)
+    response = await client.post("/auth/accept-terms", json={"version": "eski-surum"})
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "terms_version_mismatch"
+    me = (await client.get("/auth/me")).json()
+    assert (me["terms_accepted_at"], me["terms_version"], me["terms_required"]) == (
+        None,
+        None,
+        True,
+    )
+
+
+async def test_accept_terms_needs_a_session_and_a_version(
+    client: httpx.AsyncClient, users_factory: SessionFactory
+) -> None:
+    unauthenticated = await client.post("/auth/accept-terms", json={"version": CURRENT_TERMS})
+    assert unauthenticated.status_code == 401
+    await _add_user(users_factory, role=UserRole.user)
+    await _login(client)
+    assert (await client.post("/auth/accept-terms", json={})).status_code == 422
+
+
+async def test_a_new_terms_version_asks_every_role_again(
+    client: httpx.AsyncClient,
+    users_factory: SessionFactory,
+    terms_version: Callable[[str], None],
+) -> None:
+    await _add_user(users_factory, role=UserRole.admin)
+    await _login(client)
+    assert (await client.get("/auth/me")).json()["terms_required"] is True
+    await client.post("/auth/accept-terms", json={"version": CURRENT_TERMS})
+    assert (await client.get("/auth/me")).json()["terms_required"] is False
+
+    terms_version("2027-01-taslak-2")
+    me = (await client.get("/auth/me")).json()
+    assert (me["terms_version"], me["terms_current_version"], me["terms_required"]) == (
+        CURRENT_TERMS,
+        "2027-01-taslak-2",
+        True,
+    )
+    old = await client.post("/auth/accept-terms", json={"version": CURRENT_TERMS})
+    assert old.status_code == 409
+    renewed = await client.post("/auth/accept-terms", json={"version": "2027-01-taslak-2"})
+    assert (renewed.json()["terms_version"], renewed.json()["terms_required"]) == (
+        "2027-01-taslak-2",
+        False,
+    )

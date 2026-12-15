@@ -27,7 +27,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
-from app.auth import CurrentUser
+from app.auth import CurrentUser, require_accepted_terms
 from app.errors import ApiError
 from app.settings import Settings, get_settings
 from hukuk_models import ErrorCode
@@ -297,6 +297,7 @@ async def post_message(
     store: Store,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> StreamingResponse:
+    require_accepted_terms(user, settings)
     conv = store.get(conversation_id, user.id)
     if body.text is not None:
         scenario = store.find_scenario(body.text)

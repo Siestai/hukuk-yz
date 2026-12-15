@@ -29,7 +29,8 @@
       "placeholderExhausted": "Günlük soru sınırınız doldu",
       "send": "Gönder",
       "quota": "Bugün kalan soru: {remaining}/{limit}",
-      "quotaExhausted": "Günlük soru sınırınız doldu. Yarın {time}'da yenilenir."
+      "quotaExhausted": "Günlük soru sınırınız doldu. Yarın {time}'da yenilenir.",
+      "notice": "Ad, T.C. kimlik no, sicil no gibi kişisel bilgi yazmayın. Cevaplar hukuki görüş değildir."
     },
     "mode": {
       "label": "Cevap görünümü",
@@ -203,5 +204,28 @@
         "truncated": "tamamı okunamadı"
       }
     }
+  },
+  "legal": {
+    "draftBanner": "Taslak: hukuki kontrol bekliyor",
+    "updated": "Son güncelleme: {date}",
+    "back": "Glarus'a dön",
+    "termsLink": "Kullanım Şartları",
+    "privacyLink": "Aydınlatma Metni",
+    "termsPageTitle": "Kullanım Şartları",
+    "privacyPageTitle": "Aydınlatma Metni",
+    "navLabel": "Yasal metinler"
+  },
+  "consent": {
+    "title": "Başlamadan önce",
+    "intro": "Glarus'u kullanmak için aşağıdakileri okuyup onaylayın. Bu onay yalnızca bir kez istenir.",
+    "disclaimerTitle": "Sorumluluk reddi",
+    "disclaimer": "Glarus bir araştırma yardımcısıdır, hukuki görüş vermez. Cevaplar yapay zekâ yardımıyla, sistemde kayıtlı mevzuat ve yargı kararlarından üretilir; eksik, güncel olmayan ya da sizin olayınıza uymayan sonuç verebilir. Her cevaptaki kaynakları kendiniz kontrol edin; kesin sonuç ve işlem için uzmana danışın. Kapalı beta süresinde bazı kaynaklar henüz uzman onayından geçmemiştir ve \"teyitsiz\" olarak işaretlenir. Hesaplamalar girdiğiniz bilgilere göre yapılır, resmî hesap yerine geçmez.",
+    "readTexts": "Metinleri okuyun",
+    "checks": "Onaylar",
+    "termsCheck": "Kullanım Şartları'nı okudum, kabul ediyorum.",
+    "privacyCheck": "Aydınlatma Metni'ni okudum.",
+    "submit": "Devam et",
+    "submitHint": "Devam etmek için iki kutuyu işaretleyin",
+    "submitting": "Kaydediliyor..."
   }
 }

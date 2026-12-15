@@ -1,4 +1,5 @@
 import { authProxy } from "@hukuk/web-core/lib/auth-proxy";
+import type { NextRequest } from "next/server";
 
 // Pages only: static assets never reach this function. The API proxy has its own route handler.
 export const config = {
@@ -13,4 +14,7 @@ export const config = {
     ],
 };
 
-export const proxy = authProxy;
+// The legal texts are readable without a session (the login page links to them).
+const PUBLIC_PATHS = ["/kvkk", "/kullanim-sartlari"];
+
+export const proxy = (request: NextRequest) => authProxy(request, PUBLIC_PATHS);

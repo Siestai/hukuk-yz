@@ -41,7 +41,9 @@
     "clarification_not_pending": "Bu soru artık cevap beklemiyor. Yeni bir soru sorun.",
     "answer_not_verified": "Kaynaklar doğrulanmış bir yanıt oluşturmak için yetersiz.",
     "chat_daily_limit": "Günlük soru sınırınız doldu. Yarın {time}'da yenilenir.",
-    "pin_limit": "En fazla 3 konuşma sabitlenebilir."
+    "pin_limit": "En fazla 3 konuşma sabitlenebilir.",
+    "terms_not_accepted": "Devam etmek için önce Kullanım Şartları'nı kabul etmeniz gerekir. Sayfayı yenileyin.",
+    "terms_version_mismatch": "Metinler güncellendi; sayfa yenilendi. Güncel metni okuyup tekrar onaylayın."
   },
   "errorPage": {
     "title": "Bir sorun oluştu",
