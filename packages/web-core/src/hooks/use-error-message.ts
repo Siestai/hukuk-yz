@@ -1,8 +1,11 @@
 import { useTranslations } from "next-intl";
 
+import { useResetTime } from "./use-reset-time";
+
 /** Turns an API error code (or the BFF's `upstream_unavailable`) into its translated message. */
 export function useErrorMessage() {
     const t = useTranslations("errors");
+    const resetTime = useResetTime();
     return (code: string | undefined, params: Record<string, unknown> = {}): string => {
         switch (code) {
             case "unauthorized":
@@ -66,7 +69,7 @@ export function useErrorMessage() {
             case "answer_not_verified":
                 return t("answer_not_verified");
             case "chat_daily_limit":
-                return t("chat_daily_limit");
+                return t("chat_daily_limit", { time: resetTime(params.resets_at) });
             case "pin_limit":
                 return t("pin_limit");
             case "chat_unavailable":

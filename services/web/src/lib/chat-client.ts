@@ -16,6 +16,10 @@ export async function listConversations(api: Api) {
     return (await unwrap(api.GET("/chat/conversations"))).items;
 }
 
+export function getQuota(api: Api) {
+    return unwrap(api.GET("/chat/quota"));
+}
+
 export function postFeedback(api: Api, turnId: string, body: FeedbackIn) {
     return unwrap(
         api.POST("/chat/turns/{turn_id}/feedback", {

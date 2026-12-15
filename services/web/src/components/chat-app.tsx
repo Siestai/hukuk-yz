@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 
 import type { ChatMode, CitationRef, Conversation, ConversationDetail } from "@/lib/chat-types";
 import { useChatSession } from "@/lib/use-chat-session";
+import { useQuota } from "@/lib/use-quota";
 import { useWide } from "@/lib/use-wide";
 import { CitationViewer } from "./citation-viewer";
 import { Composer } from "./composer";
@@ -37,6 +38,7 @@ export function ChatApp({
     const router = useRouter();
     const wide = useWide();
     const session = useChatSession(detail, conversations);
+    const quota = useQuota(session.busy);
     const [mode, setMode] = useState<ChatMode>("short");
     const [opened, setOpened] = useState<{ citation: CitationRef; asOf: string } | null>(null);
     const [drawer, setDrawer] = useState(false);
@@ -137,6 +139,7 @@ export function ChatApp({
                 {asking ? null : (
                     <Composer
                         disabled={session.busy}
+                        quota={quota}
                         onSend={(text) => session.send({ text }, mode)}
                     />
                 )}

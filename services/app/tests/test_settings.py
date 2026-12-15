@@ -136,3 +136,9 @@ def test_a_pool_of_no_connection_is_refused(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("DB_POOL_SIZE", "0")
     with pytest.raises(ValidationError, match="db_pool_size"):
         Settings()
+
+
+def test_the_daily_question_limit_defaults_to_20(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CHAT_DAILY_LIMIT", raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused")
+    assert Settings().chat_daily_limit == 20

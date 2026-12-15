@@ -274,32 +274,7 @@ async def test_missing_or_invalid_agent_result_is_an_honest_error(
     assert [t["role"] for t in detail["turns"]] == ["user"]
 
 
-async def test_daily_quota_excludes_previous_utc_day(
-    stack: Any,
-    users_factory: Factory,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from datetime import timedelta
-
-    client, user, other, settings, app = stack
-    settings.chat_daily_limit = 1
-    id = (await client.post("/chat/conversations")).json()["id"]
-    yesterday = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
-        seconds=1
-    )
-    old = Turn(id=uuid.uuid4(), role="user", text="Yesterday", created_at=yesterday)
-    async with users_factory() as db:
-        db.add(
-            ChatTurn(
-                id=old.id,
-                conversation_id=uuid.UUID(id),
-                role="user",
-                payload=old.model_dump(mode="json"),
-                mode="short",
-                created_at=yesterday,
-            )
-        )
-        await db.commit()
+def _offline_agent(monkeypatch: pytest.MonkeyPatch) -> None:
     real_client = httpx.AsyncClient
     monkeypatch.setattr(
         httpx,
@@ -308,12 +283,132 @@ async def test_daily_quota_excludes_previous_utc_day(
             transport=httpx.MockTransport(lambda request: httpx.Response(503))
         ),
     )
-    assert (
-        await client.post(f"/chat/conversations/{id}/messages", json={"text": "Today"})
-    ).status_code == 200
-    assert (
-        await client.post(f"/chat/conversations/{id}/messages", json={"text": "Again"})
-    ).status_code == 429
+
+
+async def _add_user_turn(
+    users_factory: Factory, conversation_id: str, created_at: datetime, **payload: Any
+) -> None:
+    turn = Turn(id=uuid.uuid4(), role="user", created_at=created_at, **payload)
+    async with users_factory() as db:
+        db.add(
+            ChatTurn(
+                id=turn.id,
+                conversation_id=uuid.UUID(conversation_id),
+                role="user",
+                payload=turn.model_dump(mode="json"),
+                mode="short",
+                created_at=created_at,
+            )
+        )
+        await db.commit()
+
+
+async def test_daily_quota_day_is_the_turkey_day(
+    stack: Any, users_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, user, other, settings, app = stack
+    id = (await client.post("/chat/conversations")).json()["id"]
+    # Türkiye is UTC+3: its midnight is 21:00 UTC.
+    await _add_user_turn(users_factory, id, datetime(2026, 12, 15, 20, 30, tzinfo=UTC), text="A")
+    await _add_user_turn(users_factory, id, datetime(2026, 12, 15, 21, 30, tzinfo=UTC), text="B")
+    for now, used, resets_at in [
+        (datetime(2026, 12, 15, 20, 45, tzinfo=UTC), 1, "2026-12-15T21:00:00Z"),
+        (datetime(2026, 12, 15, 21, 30, tzinfo=UTC), 1, "2026-12-16T21:00:00Z"),
+        (datetime(2026, 12, 15, 22, 30, tzinfo=UTC), 1, "2026-12-16T21:00:00Z"),
+    ]:
+        monkeypatch.setattr("app.chat_api._now", lambda now=now: now)
+        body = (await client.get("/chat/quota")).json()
+        assert (body["used"], body["resets_at"]) == (used, resets_at)
+
+
+async def test_daily_quota_counts_new_questions_only(
+    stack: Any, users_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, user, other, settings, app = stack
+    settings.chat_daily_limit = 3
+    now = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
+    monkeypatch.setattr("app.chat_api._now", lambda: now)
+    id = (await client.post("/chat/conversations")).json()["id"]
+    await _add_user_turn(users_factory, id, now, text="Question")
+    await _add_user_turn(users_factory, id, now, skipped=True)
+    await _add_user_turn(
+        users_factory,
+        id,
+        now,
+        clarification_answers=[{"question_id": "q", "value": "2026-10-03"}],
+    )
+    assert (await client.get("/chat/quota")).json() == {
+        "limit": 3,
+        "used": 1,
+        "remaining": 2,
+        "resets_at": "2026-12-15T21:00:00Z",
+    }
+
+
+async def test_user_role_stops_at_the_limit_with_params(
+    stack: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, user, other, settings, app = stack
+    settings.chat_daily_limit = 20
+    monkeypatch.setattr("app.chat_api._now", lambda: datetime(2026, 12, 15, 10, 0, tzinfo=UTC))
+    _offline_agent(monkeypatch)
+    id = (await client.post("/chat/conversations")).json()["id"]
+    for n in range(20):
+        sent = await client.post(f"/chat/conversations/{id}/messages", json={"text": f"Q{n}"})
+        assert sent.status_code == 200
+    rejected = await client.post(f"/chat/conversations/{id}/messages", json={"text": "Q20"})
+    assert rejected.status_code == 429
+    assert rejected.json() == {
+        "error": {
+            "code": "chat_daily_limit",
+            "params": {"limit": 20, "resets_at": "2026-12-15T21:00:00Z"},
+        }
+    }
+    assert (await client.get("/chat/quota")).json() == {
+        "limit": 20,
+        "used": 20,
+        "remaining": 0,
+        "resets_at": "2026-12-15T21:00:00Z",
+    }
+
+
+@pytest.mark.parametrize("role", [UserRole.admin, UserRole.reviewer])
+async def test_admin_and_reviewer_are_not_limited(
+    stack: Any, users_factory: Factory, monkeypatch: pytest.MonkeyPatch, role: UserRole
+) -> None:
+    client, user, other, settings, app = stack
+    settings.chat_daily_limit = 20
+    async with users_factory() as db:
+        staff = AppUser(
+            email=f"{role.value}@example.test",
+            display_name=role.value,
+            role=role,
+            password_hash="x",
+        )
+        db.add(staff)
+        await db.commit()
+    app.dependency_overrides[current_user] = lambda: staff
+    _offline_agent(monkeypatch)
+    id = (await client.post("/chat/conversations")).json()["id"]
+    for n in range(25):
+        sent = await client.post(f"/chat/conversations/{id}/messages", json={"text": f"Q{n}"})
+        assert sent.status_code == 200
+    quota = (await client.get("/chat/quota")).json()
+    assert (quota["limit"], quota["used"], quota["remaining"]) == (None, 25, None)
+
+
+async def test_quota_endpoint_for_the_user_role(
+    stack: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, user, other, settings, app = stack
+    settings.chat_daily_limit = 20
+    _offline_agent(monkeypatch)
+    id = (await client.post("/chat/conversations")).json()["id"]
+    before = (await client.get("/chat/quota")).json()
+    assert (before["limit"], before["used"], before["remaining"]) == (20, 0, 20)
+    await client.post(f"/chat/conversations/{id}/messages", json={"text": "Question"})
+    after = (await client.get("/chat/quota")).json()
+    assert (after["limit"], after["used"], after["remaining"]) == (20, 1, 19)
 
 
 @pytest.mark.parametrize(

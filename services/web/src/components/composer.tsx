@@ -1,24 +1,33 @@
 "use client";
 
 import { Button, Textarea } from "@hukuk/ui";
+import { useResetTime } from "@hukuk/web-core/hooks/use-reset-time";
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+
+import type { ChatQuota } from "@/lib/chat-types";
 
 /** The question box at the bottom. Enter sends, Shift+Enter starts a new line. */
 export function Composer({
     disabled,
     onSend,
+    quota = null,
 }: {
     disabled: boolean;
     onSend: (text: string) => void;
+    /** The day's allowance; null (not read yet, or an unlimited role) shows nothing and blocks nothing. */
+    quota?: ChatQuota | null;
 }) {
     const t = useTranslations("chat.composer");
+    const resetTime = useResetTime();
+    const exhausted = quota?.remaining === 0;
+    const blocked = disabled || exhausted;
     const [text, setText] = useState("");
 
     function send(event?: FormEvent) {
         event?.preventDefault();
         const trimmed = text.trim();
-        if (!trimmed || disabled) return;
+        if (!trimmed || blocked) return;
         setText("");
         onSend(trimmed);
     }
@@ -43,6 +52,7 @@ export function Composer({
                     aria-label={t("label")}
                     placeholder={t("placeholder")}
                     rows={1}
+                    disabled={exhausted}
                     maxLength={4000}
                     className="max-h-44 min-h-11 flex-1 resize-none border-0 bg-transparent px-0 py-2.5 text-base focus-visible:outline-none"
                 />
@@ -50,11 +60,18 @@ export function Composer({
                     type="submit"
                     size="lg"
                     className="min-h-12 text-base font-semibold"
-                    disabled={disabled || !text.trim()}
+                    disabled={blocked || !text.trim()}
                 >
                     {t("send")}
                 </Button>
             </div>
+            {quota?.limit != null && quota.remaining != null ? (
+                <p role="status" className="mx-auto mt-2 max-w-read text-sm text-ink-2">
+                    {exhausted
+                        ? t("quotaExhausted", { time: resetTime(quota.resets_at) })
+                        : t("quota", { remaining: quota.remaining, limit: quota.limit })}
+                </p>
+            ) : null}
         </form>
     );
 }

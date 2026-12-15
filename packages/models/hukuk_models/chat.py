@@ -671,6 +671,16 @@ class ConversationDetail(Conversation):
     terminal_error: ErrorEvent | None = None
 
 
+class ChatQuota(ChatModel):
+    """The day's question allowance; `limit` and `remaining` are None for an unlimited role."""
+
+    limit: int | None
+    used: int
+    remaining: int | None
+    # The next midnight in Türkiye, as UTC.
+    resets_at: datetime
+
+
 class ConversationList(ChatModel):
     items: list[Conversation]
 

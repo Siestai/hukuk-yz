@@ -5,8 +5,9 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 import anyio
 import httpx
@@ -25,6 +26,7 @@ from hukuk_models import ErrorCode
 from hukuk_models.chat import (
     PIN_LIMIT,
     ChatEvent,
+    ChatQuota,
     Conversation,
     ConversationDetail,
     ConversationList,
@@ -107,6 +109,46 @@ async def create_conversation(user: CurrentUser, db: Db, settings: Config) -> Co
     db.add(row)
     await db.commit()
     return record(row, user)
+
+
+TURKEY = ZoneInfo("Europe/Istanbul")
+
+
+def _quota_day(now: datetime) -> tuple[datetime, datetime]:
+    """The Türkiye calendar day of `now` as UTC bounds: midnight to the next midnight."""
+    local = now.astimezone(TURKEY).replace(hour=0, minute=0, second=0, microsecond=0)
+    return local.astimezone(UTC), (local + timedelta(days=1)).astimezone(UTC)
+
+
+async def chat_quota(db: AsyncSession, user: AppUser, settings: Settings) -> ChatQuota:
+    """The one place that counts the day's new questions (a clarification answer or a skip is
+    not one). Only the `user` role is limited; `admin` and `reviewer` are neither counted
+    against a limit nor refused."""
+    start, end = _quota_day(_now())
+    used = (
+        await db.scalar(
+            select(func.count())
+            .select_from(ChatTurn)
+            .join(ChatConversation)
+            .where(
+                ChatConversation.user_id == user.id,
+                ChatTurn.role == "user",
+                ChatTurn.payload["text"].astext.is_not(None),
+                ChatTurn.created_at >= start,
+                ChatTurn.created_at < end,
+            )
+        )
+        or 0
+    )
+    if user.role != UserRole.user:
+        return ChatQuota(limit=None, used=used, remaining=None, resets_at=end)
+    limit = settings.chat_daily_limit
+    return ChatQuota(limit=limit, used=used, remaining=max(limit - used, 0), resets_at=end)
+
+
+@router.get("/quota")
+async def get_quota(user: CurrentUser, db: Db, settings: Config) -> ChatQuota:
+    return await chat_quota(db, user, settings)
 
 
 @router.get("/conversations")
@@ -407,21 +449,14 @@ async def post_message(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 19))"),
             {"key": str(conv.user_id)},
         )
-        if body.text is not None:
-            count = await db.scalar(
-                select(func.count())
-                .select_from(ChatTurn)
-                .join(ChatConversation)
-                .where(
-                    ChatConversation.user_id == conv.user_id,
-                    ChatTurn.role == "user",
-                    ChatTurn.payload["text"].astext.is_not(None),
-                    ChatTurn.created_at
-                    >= datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0),
+        if body.text is not None and user.role == UserRole.user:
+            quota = await chat_quota(db, user, settings)
+            if quota.remaining == 0:
+                raise ApiError(
+                    429,
+                    ErrorCode.chat_daily_limit,
+                    quota.model_dump(mode="json", include={"limit", "resets_at"}),
                 )
-            )
-            if (count or 0) >= settings.chat_daily_limit:
-                raise ApiError(429, ErrorCode.chat_daily_limit)
         body = body.model_copy(update={"request_id": body.request_id or uuid.uuid4()})
         conv.delivery = {"body": body.model_dump(mode="json"), "status": "pending"}
         turn = Turn(
