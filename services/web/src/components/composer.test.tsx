@@ -66,9 +66,10 @@ describe("Composer", () => {
     it.each([
         ["an unlimited role", quota(null, null)],
         ["a quota that is not read yet", null],
-    ])("shows nothing for %s", (_name, current) => {
+    ])("keeps an empty live region for %s", (_name, current) => {
         setup(false, current);
-        expect(screen.queryByRole("status")).not.toBeInTheDocument();
+        expect(screen.getByRole("status")).toBeEmptyDOMElement();
+        expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", "Sorunuzu yazın");
     });
 
     it("blocks the box at zero and says when it renews, in Türkiye time", async () => {
@@ -77,6 +78,7 @@ describe("Composer", () => {
             "Günlük soru sınırınız doldu. Yarın 00:00'da yenilenir.",
         );
         expect(box).toBeDisabled();
+        expect(box).toHaveAttribute("placeholder", "Günlük soru sınırınız doldu");
         expect(screen.getByRole("button", { name: "Gönder" })).toBeDisabled();
         await userEvent.type(box, "soru{Enter}");
         expect(onSend).not.toHaveBeenCalled();

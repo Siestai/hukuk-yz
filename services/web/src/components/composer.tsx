@@ -20,7 +20,10 @@ export function Composer({
 }) {
     const t = useTranslations("chat.composer");
     const resetTime = useResetTime();
-    const exhausted = quota?.remaining === 0;
+    const limit = quota?.limit ?? null;
+    const remaining = quota?.remaining ?? null;
+    const limited = limit !== null && remaining !== null;
+    const exhausted = remaining === 0;
     const blocked = disabled || exhausted;
     const [text, setText] = useState("");
 
@@ -50,7 +53,7 @@ export function Composer({
                     onChange={(event) => setText(event.target.value)}
                     onKeyDown={onKeyDown}
                     aria-label={t("label")}
-                    placeholder={t("placeholder")}
+                    placeholder={exhausted ? t("placeholderExhausted") : t("placeholder")}
                     rows={1}
                     disabled={exhausted}
                     maxLength={4000}
@@ -65,13 +68,17 @@ export function Composer({
                     {t("send")}
                 </Button>
             </div>
-            {quota?.limit != null && quota.remaining != null ? (
-                <p role="status" className="mx-auto mt-2 max-w-read text-sm text-ink-2">
-                    {exhausted
-                        ? t("quotaExhausted", { time: resetTime(quota.resets_at) })
-                        : t("quota", { remaining: quota.remaining, limit: quota.limit })}
-                </p>
-            ) : null}
+            {/* Always in the DOM: a live region added later is not announced by many screen readers. */}
+            <p
+                role="status"
+                className={`mx-auto max-w-read text-sm text-ink-2 ${limited ? "mt-2" : ""}`}
+            >
+                {!limited
+                    ? null
+                    : exhausted
+                      ? t("quotaExhausted", { time: resetTime(quota?.resets_at) })
+                      : t("quota", { remaining, limit })}
+            </p>
         </form>
     );
 }
