@@ -237,6 +237,13 @@ gün Türkiye saatiyle 00:00'da yenilenir (Görev 31). Canlı ortamda bu değiş
 kabul ettiği sürüm bundan farklıysa ya da yoksa onay ekranı yeniden çıkar ve `user` rolü onaya kadar soru
 gönderemez. Metinler değişince bu değer birlikte değiştirilir. Migration `0025` `app_user`a iki boş sütun
 ekler: mevcut kullanıcıların hepsi bir sonraki girişte onay görür.
+`WAITLIST_OPEN` (varsayılan `false`) tanıtım sayfasındaki (`/tanitim`) bekleme listesi formunu açar (Görev 34):
+kapalıyken sayfa "yakında" notu gösterir ve `POST /waitlist` 403 `waitlist_closed` döner. Aydınlatma metni
+onaylanmadan açılmaz. Açmak için `WAITLIST_IP_SECRET` (en az 16 rastgele karakter, repoya yazılmaz) da verilir:
+IP adresi düz saklanmaz, bu anahtarla HMAC'lenir (saatlik IP sınırı için); `WAITLIST_OPEN=true` ve anahtarsız
+açılış `app`'in başlangıcında reddedilir. IP başına saatlik yeni kayıt sınırı `WAITLIST_MAX_PER_IP_HOUR` (5).
+İstemci adresi `FORWARDED_ALLOW_IPS` ve web'in `TRUSTED_PROXY_HOPS` ayarlarından gelir (giriş sınırıyla aynı).
+Migration `0026` `waitlist_entry` tablosunu ve iki enum'u ekler.
 `AGENT_SERVICE_KEY` app → agent, `KB_SERVICE_KEY` agent → app içindir;
 aynı değerleri ilgili iki servise secret olarak verin, repoya yazmayın; en az 16 karakter olmalı, `change` ile başlayan yer tutucular app ve agent açılışında reddedilir.
 Agent anahtarı en az 16 karakter ve gerçek rastgele değer olmalıdır.

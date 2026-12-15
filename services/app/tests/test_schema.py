@@ -294,6 +294,32 @@ def test_the_login_attempt_migration_downgrades_to_0006(
     assert "login_attempt" in _tables(database_url)
 
 
+def test_the_waitlist_migration_downgrades_to_0025_and_drops_its_enums(
+    alembic_config: Config, database_url: str
+) -> None:
+    command.upgrade(alembic_config, "head")
+    assert "waitlist_entry" in _tables(database_url)
+    command.downgrade(alembic_config, "0025")
+    assert "waitlist_entry" not in _tables(database_url)
+    command.upgrade(alembic_config, "head")
+    assert "waitlist_entry" in _tables(database_url)
+
+
+async def test_waitlist_entry_rejects_a_duplicate_email_and_an_unknown_label(
+    conn: AsyncConnection,
+) -> None:
+    insert = (
+        "INSERT INTO waitlist_entry (full_name, email, profession, city, consent_version, "
+        "consented_at) VALUES ('A B', :email, :profession, 'Ankara', 'v1', now())"
+    )
+    await conn.execute(text(insert), {"email": "a@x.test", "profession": "avukat"})
+    with pytest.raises(IntegrityError):
+        await conn.execute(text(insert), {"email": "a@x.test", "profession": "avukat"})
+    await conn.rollback()
+    with pytest.raises(DBAPIError):
+        await conn.execute(text(insert), {"email": "b@x.test", "profession": "doktor"})
+
+
 async def test_login_attempt_is_indexed_for_the_limit_lookups_and_the_prune(
     conn: AsyncConnection,
 ) -> None:

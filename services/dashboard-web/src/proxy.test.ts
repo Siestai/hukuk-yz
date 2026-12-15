@@ -21,6 +21,13 @@ describe("proxy", () => {
         expect(response.headers.get("location")).toBe("https://dash.example.test/giris");
     });
 
+    it("has no landing page: a signed-out visitor of /tanitim goes to /giris with ?next=", () => {
+        const response = call("/tanitim");
+        expect(response.headers.get("location")).toBe(
+            "https://dash.example.test/giris?next=%2Ftanitim",
+        );
+    });
+
     it("lets a signed-in user through to a page", () => {
         const response = call("/dosyalar", "hukuk_session=x");
         expect(response.headers.get("location")).toBeNull();

@@ -80,6 +80,13 @@ Her kaynak türü kaydının üst kimliği.
 
 `review.reviewer_id` → `app_user.id` FK'si Görev 09'da (Alembic 0006) `NOT VALID` eklendi: yeni review satırları gerçek bir kullanıcıya bağlanmak zorunda; Görev 05'te CLI ile yazılmış eski satırlar (kullanıcısız UUID) doğrulanmaz. `VALIDATE CONSTRAINT` bu satırlarda başarısız olur. Oturum süresi sabittir (`SESSION_TTL_HOURS`, varsayılan 12), kullanımla uzamaz.
 
+### `waitlist_entry` (Görev 34, Alembic 0026)
+| tablo | alanlar |
+|---|---|
+| `waitlist_entry` | id, full_name, email (benzersiz, küçük harfe normalize), profession (`waitlist_profession`: `mali_musavir` / `ik_uzmani` / `avukat` / `diger`), city, consent_version (kabul edilen aydınlatma sürümü, `TERMS_VERSION`), consented_at, created_at, ip_hash? (IP'nin `WAITLIST_IP_SECRET` ile HMAC-SHA256'sı; düz IP saklanmaz), status (`waitlist_status`: `new` / `invited` / `declined`, varsayılan `new`) |
+
+Davetli kapalı betanın bekleme listesi; kayıt değildir. İndeksler `(ip_hash, created_at)` (IP başına saatlik sınır: son bir saatteki satırlar sayılır, sayım ve ekleme hash başına `pg_advisory_xact_lock` altında) ve `(created_at)` (yönetici listesi). Aynı e-posta ikinci kez gelirse satır eklenmez (`ON CONFLICT DO NOTHING`), yanıt aynıdır. `ip_hash` API'den dönmez.
+
 ### `login_attempt` (Görev 10a)
 | tablo | alanlar |
 |---|---|

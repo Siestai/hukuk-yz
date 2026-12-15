@@ -16,6 +16,16 @@ export function useErrorMessage() {
                     minutes: Math.max(1, Math.ceil(Number.isFinite(seconds) ? seconds / 60 : 1)),
                 });
             }
+            case "waitlist_rate_limited": {
+                const seconds = Number(params.retry_after);
+                return t("waitlist_rate_limited", {
+                    minutes: Math.max(1, Math.ceil(Number.isFinite(seconds) ? seconds / 60 : 1)),
+                });
+            }
+            case "waitlist_closed":
+                return t("waitlist_closed");
+            case "waitlist_version_mismatch":
+                return t("waitlist_version_mismatch");
             case "validation_error":
                 return t("validation_error");
             case "review_conflict":

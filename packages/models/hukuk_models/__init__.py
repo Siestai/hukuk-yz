@@ -61,6 +61,10 @@ class ErrorCode(StrEnum):
     # accepting a terms version that is not the current one (the page is out of date)
     terms_version_mismatch = "terms_version_mismatch"
     pin_limit = "pin_limit"  # pinning a fourth conversation
+    waitlist_closed = "waitlist_closed"  # the waitlist form is off (WAITLIST_OPEN)
+    waitlist_rate_limited = "waitlist_rate_limited"  # params: retry_after (seconds)
+    # the privacy-notice version of the form is not the current one (the page is out of date)
+    waitlist_version_mismatch = "waitlist_version_mismatch"
     chat_unavailable = "chat_unavailable"  # no chat backend is configured (CHAT_BACKEND)
     # the fixture backend knows only the hand-made questions of eval/fixtures
     chat_no_fixture = "chat_no_fixture"

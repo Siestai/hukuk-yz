@@ -2,8 +2,12 @@ import { expect, test } from "@playwright/test";
 
 import { credentials, signIn } from "./helpers";
 
-test("a request without a session lands on the login page", async ({ page }) => {
+test("a request without a session lands on the landing page, any other page on the login page", async ({
+    page,
+}) => {
     await page.goto("/");
+    await expect(page).toHaveURL(/\/tanitim$/);
+    await page.goto("/konusmalar/00000000-0000-0000-0000-000000000000");
     await expect(page).toHaveURL(/\/giris/);
     await expect(page.getByRole("heading", { name: "Giriş yap" })).toBeVisible();
 });
@@ -28,5 +32,7 @@ test("a wrong password shows the Turkish error, the right one signs in and out a
     await page.getByRole("button", { name: "Çıkış yap" }).filter({ visible: true }).click();
     await expect(page).toHaveURL(/\/giris/);
     await page.goto("/");
+    await expect(page).toHaveURL(/\/tanitim$/);
+    await page.goto("/konusmalar/00000000-0000-0000-0000-000000000000");
     await expect(page).toHaveURL(/\/giris/);
 });

@@ -58,6 +58,10 @@ services:
       CHAT_DAILY_LIMIT: ${CHAT_DAILY_LIMIT:-20}
       # Version of the terms shown at the first login (task 32); a new value asks everyone again.
       TERMS_VERSION: ${TERMS_VERSION:-2026-12-taslak-1}
+      # Waitlist form of the landing page (task 34): off by default. WAITLIST_IP_SECRET is the key
+      # of the IP hash and is required when WAITLIST_OPEN is true.
+      WAITLIST_OPEN: ${WAITLIST_OPEN:-false}
+      WAITLIST_IP_SECRET: ${WAITLIST_IP_SECRET:-}
       # Journal scan (task 20; `python -m app.journal.scan`): seconds between requests to the site.
       JOURNAL_SCAN_DELAY_SECONDS: ${JOURNAL_SCAN_DELAY_SECONDS:-2}
     volumes:

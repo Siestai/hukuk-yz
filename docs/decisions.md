@@ -624,3 +624,12 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Logo geçici:** asıl logo kararı sonra (Orhan); G işareti o zamana kadar. Karar gelince işaret `BrandMark`, `Wordmark`, `Logo` ve `icon.svg`'de değişir.
 - **Dashboard** arama motorlarına kapalı (`noindex`).
 - **Önbellek (düzeltme turu):** üretilen marka görselleri (`apple-icon`, `brand-icon/[size]`, `opengraph-image`, `favicon.ico`) aynı politikayı kullanır: `Cache-Control: public, max-age=86400`. URL'lerde içerik hash'i yok, bu yüzden `immutable` değil, 1 gün. G harfi ağırlığı her yerde 600.
+
+### 2026-12-15 - Görev 34: tanıtım sayfası ve bekleme listesi, kapalı beta (Claude Code; Orhan onayına tabi)
+
+- **Karar (açılış planı madde 5):** beta davetli ve kapalıdır, açık kayıt yok. Giriş yapmamış ziyaretçi `/` açınca tanıtım sayfasını (`/tanitim`) görür; sayfa Glarus'u anlatır ve bekleme listesi formu sunar. Form bir **kayıt değildir**: hesabı biz açarız, liste kimi davet edeceğimizi bilmek içindir.
+- **Form varsayılan KAPALI** (`WAITLIST_OPEN=false`): kapalıyken sayfada "Bekleme listesi yakında açılıyor" notu görünür, `POST /waitlist` 403 `waitlist_closed` döner. Aydınlatma metni onaylanınca açılır; açmak için `WAITLIST_IP_SECRET` gerekir.
+- **Kişisel veri:** ad, e-posta, meslek, şehir ve IP'nin HMAC özeti saklanır; düz IP saklanmaz. Aydınlatma metninde bekleme listesi için ayrı amaç ve saklama süresi bulunmuyor: **hukuki metne eklenmeli** (metne bu görevde dokunulmadı).
+- **Sayfa içeriği:** kanıtsız rakam, müşteri sayısı, kişi ve ortak adı yok (657 m.28 notu). Örnek cevap kartı "Örnek görünüm" etiketlidir ve gerçek çıktı değildir.
+- **Kapsam dışı:** e-posta gönderimi, davet akışı, toplu hesap açma.
+

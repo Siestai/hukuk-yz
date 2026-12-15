@@ -13,8 +13,8 @@ const MAX_FILE_BODY_BYTES = 64 * 1024 * 1024;
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 const forward = createApiProxy({
-    allowedPrefixes: ["auth/", "review/", "files/"],
-    allowedPaths: ["files"],
+    allowedPrefixes: ["auth/", "review/", "files/", "admin/waitlist/"],
+    allowedPaths: ["files", "admin/waitlist"],
     frameHeaders: apiFrameHeaders,
     limits: (method, path) =>
         method === "POST" && UPLOAD_PATH.test(path)

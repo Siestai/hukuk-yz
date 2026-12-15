@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, SecretStr, ValidationInfo, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.db import DEFAULT_MAX_OVERFLOW, DEFAULT_POOL_SIZE
@@ -78,6 +78,13 @@ class Settings(BaseSettings):
     # accepted another version (or none) must accept again; change it with the texts.
     terms_version: str = "2026-12-taslak-1"
     agent_timeout_seconds: float = 180.0
+    # The waitlist form of the landing page (task 34). Off until the privacy notice is approved:
+    # `POST /waitlist` answers 403 `waitlist_closed` and the page shows a "soon" note. Opening it
+    # needs `WAITLIST_IP_SECRET`, the key of the IP hash (the IP itself is never stored).
+    waitlist_open: bool = False
+    waitlist_ip_secret: SecretStr | None = None
+    # New entries one IP hash may make per rolling hour.
+    waitlist_max_per_ip_hour: int = Field(default=5, ge=1)
     chat_fixtures_dir: Path | None = None
     # Pause between the stream events of the fixture backend, so that a UI shows its live steps.
     chat_fixture_step_delay_seconds: float = 0.0
@@ -94,7 +101,7 @@ class Settings(BaseSettings):
             )
         return tuple(cleaned)
 
-    @field_validator("agent_service_key", "kb_service_key")
+    @field_validator("agent_service_key", "kb_service_key", "waitlist_ip_secret")
     @classmethod
     def _real_key(cls, key: SecretStr | None, info: ValidationInfo) -> SecretStr | None:
         if key is None:
@@ -106,6 +113,12 @@ class Settings(BaseSettings):
                 f"{MIN_SERVICE_KEY_LENGTH} characters, not a placeholder"
             )
         return key
+
+    @model_validator(mode="after")
+    def _waitlist_needs_its_secret(self) -> "Settings":
+        if self.waitlist_open and self.waitlist_ip_secret is None:
+            raise ValueError("WAITLIST_OPEN needs WAITLIST_IP_SECRET: the key of the IP hash")
+        return self
 
     @field_validator("archive_root", "file_store_root", "chat_fixtures_dir")
     @classmethod

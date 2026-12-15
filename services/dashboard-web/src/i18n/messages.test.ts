@@ -14,6 +14,7 @@ import {
     SCAN_STATUSES as JOURNAL_STATUSES,
     SCAN_TRIGGERS,
 } from "../lib/journal-scans";
+import { WAITLIST_STATUSES } from "../lib/waitlist";
 import {
     BANDS,
     COURTS,
@@ -110,6 +111,8 @@ const DYNAMIC_GROUPS: Record<string, readonly string[]> = {
     "enums.journalStatus": JOURNAL_STATUSES,
     "enums.journalTrigger": SCAN_TRIGGERS,
     "enums.origin": ORIGINS,
+    "waitlist.professions": schemaEnum("WaitlistEntryOut", "profession"),
+    "waitlist.statuses": WAITLIST_STATUSES,
     "journalScans.reasons": REASON_KEYS,
     "journalScans.detail.issues": ISSUE_COUNTS,
     "enums.scanWarning": SCAN_WARNINGS,

@@ -27,7 +27,8 @@
     "statutes": "Mevzuat",
     "files": "Dosyalar",
     "pendingFiles": "onay bekleyen dosya",
-    "scans": "Taramalar"
+    "scans": "Taramalar",
+    "waitlist": "Bekleme listesi"
   },
   "review": {
     "queue": {
@@ -1139,6 +1140,49 @@
       "unexpected_post": "Karar listesi beklenen biçimde değil",
       "interrupted": "Tarama kesintiye uğradı",
       "archive_empty": "Arşivde hiç karar yok; tüm sayıları indirmemek için tarama durdu"
+    }
+  },
+  "waitlist": {
+    "title": "Bekleme listesi",
+    "subtitle": "Tanıtım sayfasından gelen başvurular. Durumu siz belirlersiniz; davet ve hesap açma ayrı yapılır.",
+    "table": {
+      "label": "Bekleme listesi",
+      "name": "Ad soyad",
+      "email": "E-posta",
+      "profession": "Meslek",
+      "city": "Şehir",
+      "date": "Başvuru tarihi",
+      "status": "Durum"
+    },
+    "professions": {
+      "mali_musavir": "Mali müşavir",
+      "ik_uzmani": "İK uzmanı",
+      "avukat": "Avukat",
+      "diger": "Diğer"
+    },
+    "statuses": {
+      "new": "Yeni",
+      "invited": "Davet edildi",
+      "declined": "Reddedildi"
+    },
+    "statusControl": {
+      "label": "{name} için durum"
+    },
+    "empty": {
+      "none": "Henüz başvuru yok.",
+      "pastEnd": "Bu sayfada başvuru kalmadı.",
+      "first": "İlk sayfa"
+    },
+    "pagination": {
+      "label": "Sayfalar",
+      "previous": "Önceki",
+      "next": "Sonraki",
+      "pageOf": "Sayfa {page} / {count}"
+    },
+    "noAccess": {
+      "title": "Bu sayfaya erişiminiz yok",
+      "text": "Bekleme listesini yalnızca yöneticiler görebilir.",
+      "home": "Kuyruğa dön"
     }
   }
 }

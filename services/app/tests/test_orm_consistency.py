@@ -9,6 +9,7 @@ from sqlalchemy import CheckConstraint
 from app.models.chunk import SEARCHABLE, SEARCHABLE_INDEX_WHERE
 from app.models.common import ENUM_TYPES, VALID_RANGE, Base
 from app.models.user import USER_ROLE_TYPE, UserRole
+from app.models.waitlist import WAITLIST_ENUM_TYPES
 
 VERSIONS = Path(__file__).parents[1] / "alembic" / "versions"
 MIGRATION = VERSIONS / "0002_kb_schema_v0_1.py"
@@ -26,6 +27,7 @@ DOMAIN_MIGRATION = VERSIONS / "0022_decision_domain.py"
 SEARCHABLE_MIGRATION = VERSIONS / "0023_chunk_searchable.py"
 DOCUMENTS_MIGRATION = VERSIONS / "0024_documents_legal_status.py"
 TERMS_MIGRATION = VERSIONS / "0025_user_terms_acceptance.py"
+WAITLIST_MIGRATION = VERSIONS / "0026_waitlist_entry.py"
 # Tables created by later migrations (0004: decision_verification; 0005: users and sessions;
 # 0007: login_attempt).
 LATER_TABLES = {
@@ -38,6 +40,7 @@ LATER_TABLES = {
     "login_attempt",
     "file_deletion",
     "journal_scan",
+    "waitlist_entry",
 }
 
 
@@ -371,3 +374,32 @@ def test_journal_scan_table_checks_and_indexes_match_migration() -> None:
     assert all(f'"{c.name}"' in source for c in table.columns)
     assert all(str(c.name) in source for c in table.constraints if isinstance(c, CheckConstraint))
     assert all(str(i.name) in source for i in table.indexes)
+
+
+def test_waitlist_entry_table_enums_and_indexes_match_migration() -> None:
+    migration = _load_migration(WAITLIST_MIGRATION)
+    source = WAITLIST_MIGRATION.read_text()
+    assert (migration.revision, migration.down_revision) == ("0026", "0025")
+    orm = {name: tuple(m.value for m in cls) for name, cls in WAITLIST_ENUM_TYPES.items()}
+    assert orm == migration.ENUMS
+    table = Base.metadata.tables["waitlist_entry"]
+    assert all(f'"{c.name}"' in source for c in table.columns)
+    assert {c.name for c in table.columns if not c.nullable} == {
+        "id",
+        "full_name",
+        "email",
+        "profession",
+        "city",
+        "consent_version",
+        "consented_at",
+        "created_at",
+        "status",
+    }
+    assert table.columns["ip_hash"].nullable
+    assert str(table.columns["status"].server_default.arg) == "'new'"  # type: ignore[union-attr]
+    assert {tuple(c.name for c in i.columns) for i in table.indexes} == {
+        ("ip_hash", "created_at"),
+        ("created_at",),
+    }
+    assert table.columns["email"].unique
+    assert '"uq_waitlist_entry_email"' in source

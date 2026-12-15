@@ -142,3 +142,25 @@ def test_the_daily_question_limit_defaults_to_20(monkeypatch: pytest.MonkeyPatch
     monkeypatch.delenv("CHAT_DAILY_LIMIT", raising=False)
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused")
     assert Settings().chat_daily_limit == 20
+
+
+def test_the_waitlist_is_closed_by_default_and_opening_it_needs_its_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("WAITLIST_OPEN", "WAITLIST_IP_SECRET", "WAITLIST_MAX_PER_IP_HOUR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused")
+    settings = Settings()
+    assert settings.waitlist_open is False
+    assert settings.waitlist_ip_secret is None
+    assert settings.waitlist_max_per_ip_hour == 5
+    monkeypatch.setenv("WAITLIST_OPEN", "true")
+    with pytest.raises(ValidationError, match="WAITLIST_IP_SECRET"):
+        Settings()
+    monkeypatch.setenv("WAITLIST_IP_SECRET", "change-me")
+    with pytest.raises(ValidationError, match="real secret"):
+        Settings()
+    monkeypatch.setenv("WAITLIST_IP_SECRET", "a-real-secret-0123456789")
+    settings = Settings()
+    assert settings.waitlist_open is True
+    assert "a-real-secret" not in repr(settings)
