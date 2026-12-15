@@ -8,6 +8,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from sqlalchemy import text
 
+from app.accounts import public_router as invite_router
+from app.accounts import router as admin_users_router
 from app.admin_acts import router as admin_acts_router
 from app.auth import router as auth_router
 from app.chat import open_store
@@ -104,6 +106,8 @@ def create_app(*, chat_backend: str | None = None) -> FastAPI:
         search_router,
         waitlist_router,
         admin_waitlist_router,
+        admin_users_router,
+        invite_router,
     ):
         application.include_router(router)
     backend = chat_backend if chat_backend is not None else ChatRouteSettings().chat_backend

@@ -36,6 +36,12 @@ export function useErrorMessage() {
                     minutes: Math.max(1, Math.ceil(Number.isFinite(seconds) ? seconds / 60 : 1)),
                 });
             }
+            case "invite_invalid":
+                return t("invite_invalid");
+            case "invite_not_applicable":
+                return t("invite_not_applicable");
+            case "cannot_deactivate_self":
+                return t("cannot_deactivate_self");
             case "waitlist_closed":
                 return t("waitlist_closed");
             case "waitlist_version_mismatch":

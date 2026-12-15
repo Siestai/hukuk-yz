@@ -1,4 +1,6 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+import { loginAs } from "./helpers";
 
 // Upload without a form, the approval screen, the version link and the delete flow (task 13b).
 // Needs the worker next to the app and FILE_STORE_ROOT set for both, and no LLM key (the rules
@@ -71,22 +73,6 @@ async function uploadAndOpen(page: Page, name: string, content: string) {
 }
 
 const panel = (page: Page) => page.getByRole("region", { name: "Onay bekliyor" });
-
-async function login(
-    browser: Browser,
-    baseURL: string | undefined,
-    email: string,
-    password: string,
-) {
-    const context = await browser.newContext({ baseURL, locale: "tr-TR", storageState: undefined });
-    const page = await context.newPage();
-    await page.goto("/giris");
-    await page.getByLabel("E-posta").fill(email);
-    await page.getByLabel("Parola", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Giriş yap" }).click();
-    await page.waitForURL((url) => url.pathname === "/", { timeout: 20_000 });
-    return { context, page };
-}
 
 test.describe("file approval @files", () => {
     test.describe.configure({ mode: "serial" });
@@ -211,7 +197,7 @@ test.describe("file approval @files", () => {
         await expect(page.getByRole("button", { name: "Sil" })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Onayı kaldır" })).toHaveCount(0);
 
-        const admin = await login(
+        const admin = await loginAs(
             browser,
             baseURL,
             process.env.E2E_ADMIN_EMAIL ?? "",

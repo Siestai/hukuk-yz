@@ -48,6 +48,15 @@ describe("authProxy", () => {
         expect(target(open("/"))).toBe("/giris");
     });
 
+    it("treats a public path ending in / as a prefix, and only below the slash", () => {
+        const open = (path: string) =>
+            authProxy(new NextRequest(`http://localhost:3000${path}`), ["/davet/"]);
+        expect(open("/davet/abc").headers.get("location")).toBeNull();
+        for (const path of ["/davet", "/davetx", "/x/davet/abc"]) {
+            expect(target(open(path))).toBe(`/giris?next=${encodeURIComponent(path)}`);
+        }
+    });
+
     it("sends a signed-in user from /giris to /", () => {
         const response = get("/giris", session);
         expect(response.status).toBe(307);

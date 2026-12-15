@@ -248,6 +248,12 @@ Migration `0026` `waitlist_entry` tablosunu ve iki enum'u ekler.
 satırının adresidir. Çalışma anında okunur (`NEXT_PUBLIC_` değil): değeri değiştirmek yeniden build değil, `web`'i
 yeniden başlatmak ister. Boşsa (ya da geçerli bir adres değilse) satır adres vermeden "sizi davet eden kişiye ya da
 yöneticinize yazın" der. Parola sıfırlama akışı yoktur; e-posta altyapısı gelene kadar parolayı yönetici elle sıfırlar.
+`WEB_BASE_URL` (`app` servisi; Görev 36; ör. `https://glarus.siestai.com`, sonunda `/` ve yol olmadan) dashboard'dan
+açılan davet bağlantılarının başına konan sohbet adresidir: bağlantı `<WEB_BASE_URL>/davet/<token>` olur. Boşsa API
+yalnız `/davet/<token>` yolunu döner ve dashboard yöneticiye "WEB_BASE_URL ayarlı değil" uyarısı gösterir (bağlantının
+başına adresi elle eklemek gerekir). `INVITE_TTL_DAYS` (varsayılan `7`) bir davet bağlantısının geçerlilik süresidir.
+Migration `0027` `user_invite` tablosunu ekler (ham token saklanmaz, yalnız SHA-256 özeti); geri alınırsa bağlantılar
+kaybolur, hesaplar kalır. İlk yönetici hâlâ CLI ile açılır (`python -m app.users create --role admin`).
 `AGENT_SERVICE_KEY` app → agent, `KB_SERVICE_KEY` agent → app içindir;
 aynı değerleri ilgili iki servise secret olarak verin, repoya yazmayın; en az 16 karakter olmalı, `change` ile başlayan yer tutucular app ve agent açılışında reddedilir.
 Agent anahtarı en az 16 karakter ve gerçek rastgele değer olmalıdır.

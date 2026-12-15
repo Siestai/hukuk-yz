@@ -16,13 +16,14 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.accounts import deactivate_user, revoke_sessions
 from app.auth import hash_password, normalize_email
 from app.db import make_engine, make_session_factory
-from app.models.user import AppUser, LoginAttempt, UserRole, UserSession
+from app.models.user import AppUser, LoginAttempt, UserRole
 from app.settings import get_settings
 
 LOGIN_ATTEMPT_RETENTION = timedelta(days=30)
@@ -63,28 +64,19 @@ async def _create(session: AsyncSession, *, args: argparse.Namespace, password_h
     print(f"Oluşturuldu: {normalize_email(args.email)} ({args.role})")
 
 
-async def _revoke_sessions(session: AsyncSession, user: AppUser) -> None:
-    await session.execute(
-        update(UserSession)
-        .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
-        .values(revoked_at=datetime.now(UTC))
-    )
-
-
 async def _set_password(
     session: AsyncSession, *, args: argparse.Namespace, password_hash: str
 ) -> None:
     user = await _find(session, args.email)
     user.password_hash = password_hash
-    await _revoke_sessions(session, user)
+    await revoke_sessions(session, user)
     await session.commit()
     print(f"Parola güncellendi: {normalize_email(args.email)}")
 
 
 async def _deactivate(session: AsyncSession, *, args: argparse.Namespace) -> None:
     user = await _find(session, args.email)
-    user.is_active = False
-    await _revoke_sessions(session, user)
+    await deactivate_user(session, user)
     await session.commit()
     print(f"Pasifleştirildi: {user.email}")
 

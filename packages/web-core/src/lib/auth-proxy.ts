@@ -10,6 +10,13 @@ function redirect(request: NextRequest, location: string, csp: string): NextResp
     return response;
 }
 
+/** A `publicPaths` entry ending in `/` is a prefix (`/davet/` opens `/davet/<token>`), any other is exact. */
+function isPublic(pathname: string, publicPaths: readonly string[]): boolean {
+    return publicPaths.some((path) =>
+        path.endsWith("/") ? pathname.startsWith(path) : pathname === path,
+    );
+}
+
 /**
  * The page proxy of both apps (each app's proxy.ts owns the `config` matcher, which Next reads
  * statically). Cookie presence only: the real check is the API's (the app layout sends a stale
@@ -34,7 +41,7 @@ export function authProxy(
     if (
         pathname !== "/giris" &&
         pathname !== "/oturum-sonu" &&
-        !publicPaths.includes(pathname) &&
+        !isPublic(pathname, publicPaths) &&
         !signedIn
     ) {
         const next =

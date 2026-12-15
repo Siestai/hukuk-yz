@@ -17,10 +17,11 @@ export const config = {
     ],
 };
 
-// The landing page and the legal texts are readable without a session (the login page links to the
+// The landing page, the legal texts and the invitation page are readable without a session (the login page links to the
 // texts). A visitor without a session who opens `/` is sent to the landing page.
 const LANDING = "/tanitim";
-const PUBLIC_PATHS = [LANDING, "/kvkk", "/kullanim-sartlari"];
+// An entry ending in `/` is a prefix: `/davet/<token>` is the invitation link (task 36).
+const PUBLIC_PATHS = [LANDING, "/kvkk", "/kullanim-sartlari", "/davet/"];
 
 export const proxy = (request: NextRequest) =>
     authProxy(request, PUBLIC_PATHS, { signedOutHome: LANDING });

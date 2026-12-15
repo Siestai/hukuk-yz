@@ -65,6 +65,11 @@ class ErrorCode(StrEnum):
     waitlist_rate_limited = "waitlist_rate_limited"  # params: retry_after (seconds)
     # the privacy-notice version of the form is not the current one (the page is out of date)
     waitlist_version_mismatch = "waitlist_version_mismatch"
+    # an invitation link that does not work: unknown, expired, used or revoked (never told apart)
+    invite_invalid = "invite_invalid"
+    # a new link for an account that has its password already, or is switched off (task 36)
+    invite_not_applicable = "invite_not_applicable"
+    cannot_deactivate_self = "cannot_deactivate_self"
     chat_unavailable = "chat_unavailable"  # no chat backend is configured (CHAT_BACKEND)
     # the fixture backend knows only the hand-made questions of eval/fixtures
     chat_no_fixture = "chat_no_fixture"

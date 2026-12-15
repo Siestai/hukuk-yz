@@ -49,6 +49,11 @@ LAST_SEEN_INTERVAL = timedelta(minutes=5)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+# The stored password of an invited account that has not chosen one yet: not an argon2 hash, so
+# no password verifies against it (task 36). `login` checks it explicitly and spends the same
+# time as for an unknown e-mail.
+UNUSABLE_PASSWORD_HASH = "!invited"
+
 _hasher = PasswordHasher()
 # Verified against when the e-mail is unknown, so that the response time does not tell.
 _DUMMY_HASH = _hasher.hash("dummy password for timing")
@@ -69,7 +74,7 @@ def hash_password(password: str) -> str:
     return _hasher.hash(password)
 
 
-def _token_hash(token: str) -> str:
+def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
@@ -87,7 +92,7 @@ def require_accepted_terms(user: AppUser, settings: Settings) -> None:
         raise ApiError(403, ErrorCode.terms_not_accepted)
 
 
-def _user_out(user: AppUser, settings: Settings) -> UserOut:
+def user_out(user: AppUser, settings: Settings) -> UserOut:
     return UserOut(
         id=user.id,
         email=user.email,
@@ -145,7 +150,7 @@ async def current_session(
             select(AppUser, UserSession)
             .join(UserSession, UserSession.user_id == AppUser.id)
             .where(
-                UserSession.token_hash == _token_hash(token),
+                UserSession.token_hash == token_hash(token),
                 UserSession.revoked_at.is_(None),
                 UserSession.expires_at > now,
                 AppUser.is_active.is_(True),
@@ -222,6 +227,33 @@ async def login_retry_after(
     return max(waits) if waits else None
 
 
+async def start_session(
+    db: AsyncSession, user: AppUser, response: Response, settings: Settings, now: datetime
+) -> str:
+    """Open a session for `user`, commit, set the cookie and return the token (login and the
+    acceptance of an invitation)."""
+    user.last_login_at = now
+    token = secrets.token_urlsafe(32)
+    db.add(
+        UserSession(
+            user_id=user.id,
+            token_hash=token_hash(token),
+            expires_at=now + timedelta(hours=settings.session_ttl_hours),
+        )
+    )
+    await db.commit()
+    response.set_cookie(
+        COOKIE_NAME,
+        token,
+        max_age=settings.session_ttl_hours * 3600,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+    )
+    return token
+
+
 @router.post("/login")
 async def login(body: LoginRequest, request: Request, response: Response, db: Db) -> LoginResponse:
     settings = get_settings()
@@ -242,14 +274,17 @@ async def login(body: LoginRequest, request: Request, response: Response, db: Db
             {"Retry-After": str(retry_after)},
         )
     user = (await db.execute(select(AppUser).where(AppUser.email == email))).scalar_one_or_none()
+    has_password = user is not None and user.password_hash != UNUSABLE_PASSWORD_HASH
     try:
         await asyncio.to_thread(
-            _hasher.verify, user.password_hash if user else _DUMMY_HASH, body.password
+            _hasher.verify,
+            user.password_hash if user and has_password else _DUMMY_HASH,
+            body.password,
         )
         password_ok = True
     except (VerificationError, InvalidHashError):
         password_ok = False
-    succeeded = user is not None and password_ok and user.is_active
+    succeeded = user is not None and has_password and password_ok and user.is_active
     db.add(LoginAttempt(email=email, ip=ip, succeeded=succeeded, attempted_at=now))
     if user is None or not succeeded:
         await db.commit()
@@ -257,26 +292,8 @@ async def login(body: LoginRequest, request: Request, response: Response, db: Db
 
     if _hasher.check_needs_rehash(user.password_hash):
         user.password_hash = await asyncio.to_thread(_hasher.hash, body.password)
-    user.last_login_at = now
-    token = secrets.token_urlsafe(32)
-    db.add(
-        UserSession(
-            user_id=user.id,
-            token_hash=_token_hash(token),
-            expires_at=now + timedelta(hours=settings.session_ttl_hours),
-        )
-    )
-    await db.commit()
-    response.set_cookie(
-        COOKIE_NAME,
-        token,
-        max_age=settings.session_ttl_hours * 3600,
-        path="/",
-        httponly=True,
-        samesite="lax",
-        secure=settings.cookie_secure,
-    )
-    return LoginResponse(user=_user_out(user, settings), token=token)
+    token = await start_session(db, user, response, settings, now)
+    return LoginResponse(user=user_out(user, settings), token=token)
 
 
 @router.post("/logout", status_code=204)
@@ -294,7 +311,7 @@ async def logout(response: Response, auth: CurrentSession, db: Db) -> None:
 
 @router.get("/me")
 async def me(user: CurrentUser, settings: Annotated[Settings, Depends(get_settings)]) -> UserOut:
-    return _user_out(user, settings)
+    return user_out(user, settings)
 
 
 @router.post("/accept-terms")
@@ -322,7 +339,7 @@ async def accept_terms(
     )
     await db.commit()
     await db.refresh(user)
-    return _user_out(user, settings)
+    return user_out(user, settings)
 
 
 async def kb_reader(

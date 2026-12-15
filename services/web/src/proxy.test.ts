@@ -34,6 +34,15 @@ describe("proxy", () => {
         }
     });
 
+    it("opens the invitation link page without a session, and only below /davet/", () => {
+        expect(location(call("/davet/abc123"))).toBeNull();
+        for (const path of ["/davet", "/davetx"]) {
+            expect(location(call(path))).toBe(
+                `https://chat.example.test/giris?next=${encodeURIComponent(path)}`,
+            );
+        }
+    });
+
     it("still sends every other page without a session to /giris", () => {
         expect(location(call("/konusmalar/abc"))).toBe(
             "https://chat.example.test/giris?next=%2Fkonusmalar%2Fabc",

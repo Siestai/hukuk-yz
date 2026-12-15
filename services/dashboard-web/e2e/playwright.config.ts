@@ -70,6 +70,7 @@ export default defineConfig({
                 "statuses.spec.ts",
                 "files.spec.ts",
                 "files-approve.spec.ts",
+                "users.spec.ts",
             ],
             grepInvert: /@mobile/,
             dependencies: ["chromium", "chromium-mobile", "chromium-mobile-scans"],
