@@ -63,9 +63,16 @@ def test_a_record_of_another_shape_passes_untouched() -> None:
 @pytest.fixture
 def restore_logging() -> Iterator[None]:
     root = logging.getLogger()
-    saved = (root.handlers[:], root.level)
+    access = logging.getLogger("uvicorn.access")
+    saved = (root.handlers[:], root.level, access.level, access.disabled)
+    # An earlier test may have started uvicorn (`log_level="warning"`), which leaves the
+    # access logger at WARNING; start from the state a fresh process has.
+    access.setLevel(logging.NOTSET)
+    access.disabled = False
     yield
     root.handlers, root.level = saved[0], saved[1]
+    access.setLevel(saved[2])
+    access.disabled = saved[3]
 
 
 def test_configured_logging_redacts_the_real_access_logger(
