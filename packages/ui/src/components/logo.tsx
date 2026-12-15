@@ -2,22 +2,28 @@ import type * as React from "react";
 
 type LogoProps = Omit<React.ComponentProps<"svg">, "aria-label"> & { label: string };
 
-/** Scale-of-justice mark, painted with `currentColor`. `label` is the translated accessible name. */
+/**
+ * Glarus mark: a rounded square with a G and an orange dot (the full stop that ends a
+ * sentence), the same mark as the chat app's wordmark (`services/web/src/components/wordmark.tsx`).
+ * Drawn like the chat's dark-column variant (light square, dark G) from the app's tokens
+ * (`ink-inv`, `navy`, `primary-bright`). `label` is the
+ * translated accessible name.
+ */
 function Logo({ label, ...props }: LogoProps) {
     return (
-        <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            role="img"
-            aria-label={label}
-            {...props}
-        >
-            <path d="M12 3v17M7 20h10M5 7h14" />
-            <path d="M5 7l-3 7a3 3 0 0 0 6 0L5 7zM19 7l-3 7a3 3 0 0 0 6 0l-3-7z" />
+        <svg viewBox="0 0 44 44" role="img" aria-label={label} {...props}>
+            <rect width="44" height="44" rx="10" className="fill-ink-inv" />
+            <text
+                x="21"
+                y="33"
+                textAnchor="middle"
+                fontSize="32"
+                fontWeight="600"
+                className="fill-navy"
+            >
+                G
+            </text>
+            <circle cx="35" cy="32" r="3" className="fill-primary-bright" />
         </svg>
     );
 }

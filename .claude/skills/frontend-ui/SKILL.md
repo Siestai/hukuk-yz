@@ -21,7 +21,7 @@ The frontend is a thin client of the `app` API. Bring these rules in from the fi
 - Color, typography, spacing, radius and shadow come **only** from design tokens: CSS variables, mapped into the Tailwind theme.
 - No hard-coded values in components: no hex/rgb/hsl/oklch/`color-mix` colors, no inline `style` attribute, no arbitrary Tailwind values such as `bg-[#123456]` or `p-[13px]`. Tailwind's default palette and radius scale are reset in `styles.css`, so only token utilities exist.
 - Shared components and tokens live in `packages/ui`. If shadcn/ui is used, it reads the same tokens.
-- Tokens and the working brand name (Libria) are in `docs/design/dashboard-v0.md`; they live in `packages/ui/src/styles.css`. Changing the palette or the brand must be a token edit, not a component edit.
+- Tokens and the brand name (Glarus; was the working name Libria until 2026-11-22) are in `docs/design/dashboard-v0.md`; they live in `packages/ui/src/styles.css`. Changing the palette or the brand must be a token edit, not a component edit.
 
 ## i18n (decided 2026-10-03)
 

@@ -50,7 +50,7 @@ for (const [name, viewport, phone] of [
             await page.goto("/giris");
             await expect(page.getByRole("heading", { name: "Giriş yap" })).toBeVisible();
             // Below `lg` the left panel is gone and the brand sits above the form.
-            await expect(page.getByRole("img", { name: "Libria logosu" })).toBeVisible();
+            await expect(page.getByRole("img", { name: "Glarus logosu" })).toBeVisible();
             await expectNoHorizontalScroll(page);
             await context.close();
         });

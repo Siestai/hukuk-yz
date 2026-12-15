@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 
 /** Whether the reviewer has closed the welcome card; kept in the browser only, never sent to the server. */
+// The key keeps the old working name (Libria) on purpose: renaming it would show the card again
+// to every reviewer who closed it. It is never shown to the user.
 export const WELCOME_STORAGE_KEY = "libria.queue-welcome";
 const DISMISSED = "dismissed";
 
