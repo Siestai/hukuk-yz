@@ -1,8 +1,10 @@
 import { cn } from "@hukuk/ui";
 
 /**
- * The mark of the empty state and of the working state: a thin ring, a turquoise dot and a gold
- * horizon (the entrance of a harbour). While `busy` the ring turns; reduced motion stops it.
+ * The mark of the empty state and of the working state: a thin grey ring (ink-3), an orange horizon
+ * line (accent) and an orange dot (primary), all Gece tokens that read on the dark and the light
+ * theme (the navy token is the page color on the dark one, so it cannot draw the ring). While
+ * `busy` the ring turns (reduced motion stops it); otherwise the dot breathes.
  */
 export function HarbourMark({ busy = false, className }: { busy?: boolean; className?: string }) {
     return (
@@ -17,7 +19,7 @@ export function HarbourMark({ busy = false, className }: { busy?: boolean; class
                 r="20"
                 strokeWidth="1.5"
                 className={cn(
-                    "fill-none stroke-navy origin-center transform-fill-box",
+                    "fill-none stroke-ink-3 origin-center transform-fill-box",
                     busy && "animate-spin-slow",
                 )}
             />

@@ -23,6 +23,12 @@ The frontend is a thin client of the `app` API. Bring these rules in from the fi
 - Shared components and tokens live in `packages/ui`. If shadcn/ui is used, it reads the same tokens.
 - Tokens and the brand name (Glarus; was the working name Libria until 2026-11-22) are in `docs/design/dashboard-v0.md`; they live in `packages/ui/src/styles.css`. Changing the palette or the brand must be a token edit, not a component edit.
 
+## Brand files and metadata (task 33, 2026-12-15)
+
+- Brand name is Glarus; the logo is **not decided yet**, the G mark is temporary. One mark everywhere (`Wordmark`, `Logo`, `icon.svg`, `BrandMark`): `ink-inv` square, `navy` letter, orange dot.
+- Metadata: each app's `src/lib/brand-metadata.ts` (texts from `brand.*` messages; chat `metadataBase` is the constant `https://glarus.siestai.com`). Icons and manifest: `app/icon.svg`, `apple-icon.tsx`, `favicon.ico/route.ts`, `brand-icon/[size]/route.tsx`, `manifest.ts`; chat also `opengraph-image.tsx`. They are drawn by `packages/web-core/src/components/brand-image.tsx` (`ImageResponse`), no binary files. New brand files must be added to the `proxy.ts` matcher exceptions, or they redirect to `/giris`.
+- **Color exception:** `ImageResponse` and the manifest cannot read CSS variables, so their colors are `BRAND_COLORS` in `packages/web-core/src/lib/brand-colors.ts` (a test ties them to the dark tokens). No hex anywhere else, as before.
+
 ## i18n (decided 2026-10-03)
 
 - i18n from day one. Default and only language for now: **Turkish (`tr`)**. Adding a language means adding a messages file, not touching components.

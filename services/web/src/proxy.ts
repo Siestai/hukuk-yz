@@ -1,11 +1,12 @@
 import { authProxy } from "@hukuk/web-core/lib/auth-proxy";
 import type { NextRequest } from "next/server";
 
-// Pages only: static assets never reach this function. The API proxy has its own route handler.
+// Pages only: static assets and the brand files (share image, icons, manifest) never reach this
+// function, so a browser or a link preview gets them without a session. The API proxy has its own route handler.
 export const config = {
     matcher: [
         {
-            source: "/((?!api/|healthz$|_next/static|_next/image|favicon.ico).*)",
+            source: "/((?!api/|healthz$|_next/static|_next/image|favicon.ico|icon.svg|opengraph-image|apple-icon|brand-icon/|manifest.webmanifest).*)",
             missing: [
                 { type: "header", key: "next-router-prefetch" },
                 { type: "header", key: "purpose", value: "prefetch" },

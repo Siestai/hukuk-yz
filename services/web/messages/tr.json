@@ -1,7 +1,8 @@
 {
   "brand": {
     "name": "Glarus",
-    "by": "by siestai"
+    "by": "by siestai",
+    "description": "İş ve sosyal güvenlik mevzuatı için kaynaklı yanıt veren yapay zekâ asistanı. Kapalı beta."
   },
   "login": {
     "title": "Giriş yap",
