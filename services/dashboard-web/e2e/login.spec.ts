@@ -19,7 +19,7 @@ test("a wrong password shows the Turkish error, the right one signs in", async (
     // minutes lock it), so repeated e2e runs must not lock the account the suite needs. The API
     // answers an unknown address and a wrong password the same way.
     await page.getByLabel("E-posta").fill(`yanlis-${Date.now()}@example.test`);
-    await page.getByLabel("Parola").fill("yanlis-parola-123");
+    await page.getByLabel("Parola", { exact: true }).fill("yanlis-parola-123");
     await page.getByRole("button", { name: "Giriş yap" }).click();
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
         "E-posta veya parola hatalı.",
@@ -27,7 +27,7 @@ test("a wrong password shows the Turkish error, the right one signs in", async (
     await expect(page).toHaveURL(/\/giris/);
 
     await page.getByLabel("E-posta").fill(email);
-    await page.getByLabel("Parola").fill(password);
+    await page.getByLabel("Parola", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Giriş yap" }).click();
     await expect(page).toHaveURL((url) => url.pathname === "/");
     await expect(
@@ -47,7 +47,7 @@ test("signing out returns to the login page and closes the session", async ({ pa
     const { email, password } = credentials();
     await page.goto("/giris");
     await page.getByLabel("E-posta").fill(email);
-    await page.getByLabel("Parola").fill(password);
+    await page.getByLabel("Parola", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Giriş yap" }).click();
     await expect(
         page.getByRole("heading", { name: "Karar inceleme kuyruğu", level: 1 }),

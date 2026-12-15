@@ -653,7 +653,7 @@ describe("ReviewActions", () => {
         });
 
         it("other codes get the generic message from the error hook", async () => {
-            POST.mockResolvedValue({ error: { error: { code: "internal_error", params: {} } } });
+            POST.mockResolvedValue({ error: { error: { code: "something_new", params: {} } } });
             setup();
             await userEvent.click(screen.getByRole("button", { name: /^Onayla/ }));
             expect(await screen.findByRole("alert")).toHaveTextContent("Beklenmeyen bir hata");

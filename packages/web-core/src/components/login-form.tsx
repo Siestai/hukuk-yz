@@ -22,6 +22,7 @@ export function LoginForm({ next }: { next: string }) {
     const emailRef = useRef<HTMLInputElement>(null);
     const passwordRef = useRef<HTMLInputElement>(null);
     const [pending, setPending] = useState(false);
+    const [reveal, setReveal] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [invalid, setInvalid] = useState<Invalid>({ email: false, password: false });
 
@@ -40,6 +41,7 @@ export function LoginForm({ next }: { next: string }) {
             fail(t("required"), { email: !email, password: !password });
             return;
         }
+        setReveal(false);
         setPending(true);
         setError(null);
         setInvalid({ email: false, password: false });
@@ -84,23 +86,36 @@ export function LoginForm({ next }: { next: string }) {
                     type="email"
                     autoComplete="username"
                     ref={emailRef}
+                    className="h-11 md:text-base"
                     aria-invalid={invalid.email}
                     aria-describedby={error ? ERROR_ID : undefined}
                 />
             </div>
             <div className="grid gap-2">
                 <Label htmlFor="password">{t("password")}</Label>
-                <Input
-                    id="password"
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    ref={passwordRef}
-                    aria-invalid={invalid.password}
-                    aria-describedby={error ? ERROR_ID : undefined}
-                />
+                <div className="relative">
+                    <Input
+                        id="password"
+                        name="password"
+                        type={reveal ? "text" : "password"}
+                        autoComplete="current-password"
+                        ref={passwordRef}
+                        aria-invalid={invalid.password}
+                        aria-describedby={error ? ERROR_ID : undefined}
+                        className="h-11 pr-20 md:text-base"
+                    />
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        aria-label={reveal ? t("hidePassword") : t("showPassword")}
+                        onClick={() => setReveal((shown) => !shown)}
+                        className="absolute inset-y-0 right-0 h-11 min-w-11 px-3"
+                    >
+                        {reveal ? t("hide") : t("show")}
+                    </Button>
+                </div>
             </div>
-            <Button type="submit" size="lg" disabled={pending}>
+            <Button type="submit" size="lg" className="h-11" disabled={pending}>
                 {pending ? t("submitting") : t("submit")}
             </Button>
         </form>

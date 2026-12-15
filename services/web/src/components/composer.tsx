@@ -3,20 +3,26 @@
 import { Button, Textarea } from "@hukuk/ui";
 import { useResetTime } from "@hukuk/web-core/hooks/use-reset-time";
 import { useTranslations } from "next-intl";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import type { ChatQuota } from "@/lib/chat-types";
+
+/** Text to put into the box (an example question); a new `id` puts it again, even the same text. */
+export type Draft = { text: string; id: number };
 
 /** The question box at the bottom. Enter sends, Shift+Enter starts a new line. */
 export function Composer({
     disabled,
     onSend,
     quota = null,
+    draft = null,
 }: {
     disabled: boolean;
     onSend: (text: string) => void;
     /** The day's allowance; null (not read yet, or an unlimited role) shows nothing and blocks nothing. */
     quota?: ChatQuota | null;
+    /** Fills the box and moves the focus into it; it is never sent for the user. */
+    draft?: Draft | null;
 }) {
     const t = useTranslations("chat.composer");
     const resetTime = useResetTime();
@@ -26,6 +32,19 @@ export function Composer({
     const exhausted = remaining === 0;
     const blocked = disabled || exhausted;
     const [text, setText] = useState("");
+    const box = useRef<HTMLTextAreaElement>(null);
+    const [shown, setShown] = useState(draft?.id ?? 0);
+    if (draft && draft.id !== shown) {
+        setShown(draft.id);
+        setText(draft.text);
+    }
+    const draftId = draft?.id;
+    useEffect(() => {
+        const field = box.current;
+        if (draftId === undefined || !field) return;
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+    }, [draftId]);
 
     function send(event?: FormEvent) {
         event?.preventDefault();
@@ -49,6 +68,7 @@ export function Composer({
         >
             <div className="mx-auto flex max-w-read items-end gap-2 rounded-card border border-input bg-surface p-2 pl-4 focus-within:border-primary focus-within:ring-3 focus-within:ring-primary-soft">
                 <Textarea
+                    ref={box}
                     value={text}
                     onChange={(event) => setText(event.target.value)}
                     onKeyDown={onKeyDown}

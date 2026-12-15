@@ -11,10 +11,10 @@ import { useChatSession } from "@/lib/use-chat-session";
 import { useQuota } from "@/lib/use-quota";
 import { useWide } from "@/lib/use-wide";
 import { CitationViewer } from "./citation-viewer";
-import { Composer } from "./composer";
+import { Composer, type Draft } from "./composer";
 import { ConversationList } from "./conversation-list";
 import { ModeTabs } from "./mode-tabs";
-import { HarbourMark } from "./harbour-mark";
+import { EmptyState } from "./empty-state";
 import { hasOpenQuestions, Thread } from "./thread";
 import { Wordmark } from "./wordmark";
 
@@ -42,6 +42,7 @@ export function ChatApp({
     const [mode, setMode] = useState<ChatMode>("short");
     const [opened, setOpened] = useState<{ citation: CitationRef; asOf: string } | null>(null);
     const [drawer, setDrawer] = useState(false);
+    const [draft, setDraft] = useState<Draft | null>(null);
     const menu = useRef<HTMLButtonElement>(null);
 
     const { turns, live } = session;
@@ -114,13 +115,10 @@ export function ChatApp({
                 <div className="flex-1 overflow-y-auto overscroll-contain">
                     <div className="mx-auto grid max-w-read grid-cols-1 gap-4 px-safe-4 pt-6 pb-8 md:px-safe-6 md:pb-12">
                         {turns.length === 0 && !live ? (
-                            <div className="grid justify-items-center gap-4 pt-6 text-center">
-                                <HarbourMark />
-                                <h2 className="text-2xl font-medium tracking-tight text-ink md:text-4xl">
-                                    {t("empty.title")}
-                                </h2>
-                                <p className="max-w-prose text-sm text-ink-2">{t("empty.hint")}</p>
-                            </div>
+                            <EmptyState
+                                disabled={session.busy || quota?.remaining === 0}
+                                onPick={(text) => setDraft((d) => ({ text, id: (d?.id ?? 0) + 1 }))}
+                            />
                         ) : null}
                         <Thread
                             turns={turns}
@@ -140,6 +138,7 @@ export function ChatApp({
                     <Composer
                         disabled={session.busy}
                         quota={quota}
+                        draft={draft}
                         onSend={(text) => session.send({ text }, mode)}
                     />
                 )}

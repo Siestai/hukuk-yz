@@ -94,4 +94,37 @@ describe("Composer", () => {
         await userEvent.type(box, "soru{Enter}");
         expect(onSend).not.toHaveBeenCalled();
     });
+
+    describe("draft", () => {
+        it("fills the box and focuses it, without sending", () => {
+            const onSend = vi.fn();
+            const { rerender } = renderWithIntl(<Composer disabled={false} onSend={onSend} />);
+            const box = screen.getByRole("textbox", { name: "Sorunuz" });
+            rerender(
+                <Composer
+                    disabled={false}
+                    onSend={onSend}
+                    draft={{ text: "Örnek soru?", id: 1 }}
+                />,
+            );
+            expect(box).toHaveValue("Örnek soru?");
+            expect(box).toHaveFocus();
+            expect(onSend).not.toHaveBeenCalled();
+            expect(screen.getByRole("button", { name: "Gönder" })).toBeEnabled();
+        });
+
+        it("replaces what was typed and puts the same text again under a new id", async () => {
+            const { rerender } = renderWithIntl(<Composer disabled={false} onSend={vi.fn()} />);
+            const box = screen.getByRole("textbox", { name: "Sorunuz" });
+            rerender(
+                <Composer disabled={false} onSend={vi.fn()} draft={{ text: "Örnek?", id: 1 }} />,
+            );
+            await userEvent.type(box, " ek");
+            expect(box).toHaveValue("Örnek? ek");
+            rerender(
+                <Composer disabled={false} onSend={vi.fn()} draft={{ text: "Örnek?", id: 2 }} />,
+            );
+            expect(box).toHaveValue("Örnek?");
+        });
+    });
 });

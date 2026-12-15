@@ -17,7 +17,7 @@ export function credentials(): { email: string; password: string } {
 export async function logIn(page: Page, email: string, password: string): Promise<void> {
     await page.goto("/giris");
     await page.getByLabel("E-posta").fill(email);
-    await page.getByLabel("Parola").fill(password);
+    await page.getByLabel("Parola", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Giriş yap" }).click();
     // The chat, or the consent screen the chat redirects to: wait for either to be drawn.
     await page

@@ -195,6 +195,15 @@ describe("useChatSession", () => {
         expect(result.current.failure).toBeNull();
     });
 
+    it("reports a 401 inside the chat as an ended session, not as a wrong password", async () => {
+        vi.mocked(sendMessage).mockImplementationOnce(() => {
+            throw new ApiFailure("unauthorized");
+        });
+        const { result } = renderHook(() => useChatSession(null, []));
+        await act(async () => result.current.send({ text: "soru" }, "short"));
+        expect(result.current.failure?.code).toBe("session_expired");
+    });
+
     it("keeps the facts of a stream that broke off and retries without a second bubble", async () => {
         vi.mocked(sendMessage)
             .mockImplementationOnce(async function* () {
@@ -444,6 +453,14 @@ describe("useChatSession pins", () => {
         await act(() => result.current.setPinned("d", true));
         expect(result.current.conversations).toEqual(list);
         expect(result.current.pinFailure).toBe("pin_limit");
+    });
+
+    it("reports a 401 on a pin as an ended session", async () => {
+        const list = [listed("a", false)];
+        vi.mocked(pinConversation).mockRejectedValue(new ApiFailure("unauthorized"));
+        const { result } = renderHook(() => useChatSession(null, list));
+        await act(() => result.current.setPinned("a", true));
+        expect(result.current.pinFailure).toBe("session_expired");
     });
 
     it("unpins with the delete call", async () => {

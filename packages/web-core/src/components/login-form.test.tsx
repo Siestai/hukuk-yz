@@ -70,8 +70,14 @@ describe("LoginForm", () => {
         ],
         [
             "an unknown code",
-            answer(500, { error: { code: "internal_error", params: {} } }),
+            answer(500, { error: { code: "something_new", params: {} } }),
             messages.errors.generic,
+            false,
+        ],
+        [
+            "internal_error",
+            answer(500, { error: { code: "internal_error", params: {} } }),
+            messages.errors.internal_error,
             false,
         ],
         ["a body that is not an error", answer(502), messages.errors.generic, false],
@@ -150,5 +156,43 @@ describe("LoginForm", () => {
         expect(button).toBeDisabled();
         finish(answer(200, { user: {} }));
         await waitFor(() => expect(replace).toHaveBeenCalled());
+    });
+
+    it("shows and hides the password with a button whose name says what it does next", async () => {
+        const user = userEvent.setup();
+        await submit("", "");
+        const input = screen.getByLabelText(messages.loginForm.password);
+        expect(input).toHaveAttribute("type", "password");
+        await user.click(screen.getByRole("button", { name: messages.loginForm.showPassword }));
+        expect(input).toHaveAttribute("type", "text");
+        await user.click(screen.getByRole("button", { name: messages.loginForm.hidePassword }));
+        expect(input).toHaveAttribute("type", "password");
+    });
+
+    it("goes back to a hidden password when the form is submitted", async () => {
+        post.mockResolvedValue(answer(401, { error: { code: "unauthorized", params: {} } }));
+        const user = userEvent.setup();
+        await submit();
+        await screen.findByText(messages.errors.unauthorized);
+        const input = screen.getByLabelText(messages.loginForm.password);
+        await user.click(screen.getByRole("button", { name: messages.loginForm.showPassword }));
+        expect(input).toHaveAttribute("type", "text");
+        post.mockClear();
+        await user.click(screen.getByRole("button", { name: messages.loginForm.submit }));
+        await waitFor(() => expect(post).toHaveBeenCalled());
+        expect(input).toHaveAttribute("type", "password");
+    });
+
+    it("keeps the fields and the button at least 44 px high on every screen", async () => {
+        await submit("", "");
+        for (const label of [messages.loginForm.email, messages.loginForm.password]) {
+            expect(screen.getByLabelText(label).className).toContain("h-11");
+        }
+        expect(screen.getByRole("button", { name: messages.loginForm.submit }).className).toContain(
+            "h-11",
+        );
+        expect(
+            screen.getByRole("button", { name: messages.loginForm.showPassword }).className,
+        ).toContain("h-11");
     });
 });

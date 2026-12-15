@@ -118,7 +118,7 @@ it("shows honest source insufficiency without connection recovery", () => {
         />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-        "Kaynaklar doğrulanmış bir yanıt oluşturmak için yetersiz.",
+        "Kaynakları doğrulanmış bir yanıt oluşturulamadı. Soruyu daha ayrıntılı yazıp tekrar deneyin.",
     );
     expect(screen.queryByText(/Bağlantı koptu/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tekrar dene" })).not.toBeInTheDocument();
@@ -175,7 +175,9 @@ it("shows a failed turn with what was missing and takes feedback on it", async (
         />,
     );
     expect(
-        screen.getByText("Kaynaklar doğrulanmış bir yanıt oluşturmak için yetersiz."),
+        screen.getByText(
+            "Kaynakları doğrulanmış bir yanıt oluşturulamadı. Soruyu daha ayrıntılı yazıp tekrar deneyin.",
+        ),
     ).toBeInTheDocument();
     expect(screen.getByText(sourceGap.next_step)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Kopyala" })).not.toBeInTheDocument();

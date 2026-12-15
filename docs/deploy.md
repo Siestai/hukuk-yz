@@ -43,21 +43,21 @@ compose dosyasının yanına, `infra/compose/.env` olarak yazar (kök `.env` de�
 `env_file` ile okur; `env_file` isteğe bağlıdır (`required: false`, compose v2.24+), dosya yoksa
 hata vermez. Sır değerleri repoya yazılmaz.
 
-| Değişken | Üretim değeri |
-|---|---|
-| `ENV` | `production` (`dev` dışı: `FORWARDED_ALLOW_IPS` boşsa başlangıçta uyarı verir) |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | güçlü, benzersiz parola; `DATABASE_URL`'i compose bunlardan kurar |
-| `COOKIE_SECURE` | `true` (varsayılan; **false yapma**) |
-| `SESSION_TTL_HOURS` | `12` |
-| `LOGIN_MAX_FAILS_PER_EMAIL`, `LOGIN_MAX_FAILS_PER_IP`, `LOGIN_WINDOW_MINUTES` | `5`, `20`, `15` (varsayılan) |
-| `FORWARDED_ALLOW_IPS` | **`dashboard-web` VE `web`'in compose ağındaki adresleri ya da ağın CIDR'ı** (bekleme listesi formunu `web` çağırır) (`docker network inspect <proje>_default`); `*` değil. Boş kalırsa `app` istemci IP'sini hep `dashboard-web` adresi görür ve IP başına giriş sınırı ve bekleme listesinin IP sınırı herkes için tek sayaç olur |
-| `TRUSTED_PROXY_HOPS` | `2`: önde Cloudflare proxy ve Traefik var (aşağıdaki DNS bölümüne bak). DNS kaydı "DNS only" yapılırsa `1` |
-| `FILE_STORE_ROOT` | Dosya deposunun konteyner içindeki yolu. Compose `app` ve `worker` için `/filestore` koyar (`filestore` adlı Docker volume, ikisine okuma-yazma bağlı); elle ayarlanmaz. Boşsa `/files` yükleme uç noktaları 503 verir, worker taramaz, karar PDF'i yalnız `ARCHIVE_ROOT`'tan gelir |
+| Değişken                                                                                                   | Üretim değeri                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ENV`                                                                                                      | `production` (`dev` dışı: `FORWARDED_ALLOW_IPS` boşsa başlangıçta uyarı verir)                                                                                                                                                                                                                                                                                                       |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`                                                        | güçlü, benzersiz parola; `DATABASE_URL`'i compose bunlardan kurar                                                                                                                                                                                                                                                                                                                    |
+| `COOKIE_SECURE`                                                                                            | `true` (varsayılan; **false yapma**)                                                                                                                                                                                                                                                                                                                                                 |
+| `SESSION_TTL_HOURS`                                                                                        | `12`                                                                                                                                                                                                                                                                                                                                                                                 |
+| `LOGIN_MAX_FAILS_PER_EMAIL`, `LOGIN_MAX_FAILS_PER_IP`, `LOGIN_WINDOW_MINUTES`                              | `5`, `20`, `15` (varsayılan)                                                                                                                                                                                                                                                                                                                                                         |
+| `FORWARDED_ALLOW_IPS`                                                                                      | **`dashboard-web` VE `web`'in compose ağındaki adresleri ya da ağın CIDR'ı** (bekleme listesi formunu `web` çağırır) (`docker network inspect <proje>_default`); `*` değil. Boş kalırsa `app` istemci IP'sini hep `dashboard-web` adresi görür ve IP başına giriş sınırı ve bekleme listesinin IP sınırı herkes için tek sayaç olur                                                  |
+| `TRUSTED_PROXY_HOPS`                                                                                       | `2`: önde Cloudflare proxy ve Traefik var (aşağıdaki DNS bölümüne bak). DNS kaydı "DNS only" yapılırsa `1`                                                                                                                                                                                                                                                                           |
+| `FILE_STORE_ROOT`                                                                                          | Dosya deposunun konteyner içindeki yolu. Compose `app` ve `worker` için `/filestore` koyar (`filestore` adlı Docker volume, ikisine okuma-yazma bağlı); elle ayarlanmaz. Boşsa `/files` yükleme uç noktaları 503 verir, worker taramaz, karar PDF'i yalnız `ARCHIVE_ROOT`'tan gelir                                                                                                  |
 | `FILE_DETECT_LLM_PROVIDER`, `FILE_DETECT_LLM_MODEL`, `FILE_DETECT_LLM_API_KEY`, `FILE_DETECT_LLM_BASE_URL` | Yüklemede tespitin LLM yedeği (Görev 13a). Varsayılan `none`: yalnız kurallar çalışır. `anthropic` + anahtar verilirse kuralların boş bıraktığı alanlar için belgenin ilk 2 sayfası (6.000 karakter) ve dosya adı Anthropic Messages API'sine gider (dosyanın kendisi gitmez). Sağlayıcı, bölge (`..._BASE_URL`) ve anahtar Orhan'ın kararıdır (`architecture.md`); worker'a verilir |
-| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `10`, `20` (varsayılan). `app`'in bağlantı havuzu: gruplu `/kb/search` aynı anda 5 bağlantı tutar (her kaynak türü için bir oturum, Görev 27c); 10 + 20 ile 6 gruplu arama beklemeden koşar (SQLAlchemy varsayılanı 5 + 10 ile 3). Toplam, Postgres `max_connections`'ın (varsayılan 100) altında kalmalı |
-| `KB_TEST_SOURCE_BANDS` | Kapalı test / beta: `high,medium`. Açık yayın: **boş** (yalnız onaylı kaynak). Aşağıda "Test kaynakları (K1)" |
-| `ARCHIVE_HOST_DIR` | **İsteğe bağlı, eski.** Karar PDF'lerinin sunucudaki **mutlak** klasörü (aşağıda); compose bunu `app`'e salt okunur `/archive` olarak bağlar. Arşiv "Arşivin içeri alınması" adımıyla dosya deposuna alındıktan sonra gerekmez; `storage_key`'i boş kayıtlar için geçiş süresince kalır |
-| `DASHBOARD_HOST_PORT`, `POSTGRES_HOST_PORT` | tanımlanmaz (yalnız yerel override dosyasında kullanılır; Traefik konteyner portuna ağdan ulaşır) |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`                                                                          | `10`, `20` (varsayılan). `app`'in bağlantı havuzu: gruplu `/kb/search` aynı anda 5 bağlantı tutar (her kaynak türü için bir oturum, Görev 27c); 10 + 20 ile 6 gruplu arama beklemeden koşar (SQLAlchemy varsayılanı 5 + 10 ile 3). Toplam, Postgres `max_connections`'ın (varsayılan 100) altında kalmalı                                                                            |
+| `KB_TEST_SOURCE_BANDS`                                                                                     | Kapalı test / beta: `high,medium`. Açık yayın: **boş** (yalnız onaylı kaynak). Aşağıda "Test kaynakları (K1)"                                                                                                                                                                                                                                                                        |
+| `ARCHIVE_HOST_DIR`                                                                                         | **İsteğe bağlı, eski.** Karar PDF'lerinin sunucudaki **mutlak** klasörü (aşağıda); compose bunu `app`'e salt okunur `/archive` olarak bağlar. Arşiv "Arşivin içeri alınması" adımıyla dosya deposuna alındıktan sonra gerekmez; `storage_key`'i boş kayıtlar için geçiş süresince kalır                                                                                              |
+| `DASHBOARD_HOST_PORT`, `POSTGRES_HOST_PORT`                                                                | tanımlanmaz (yalnız yerel override dosyasında kullanılır; Traefik konteyner portuna ağdan ulaşır)                                                                                                                                                                                                                                                                                    |
 
 `APP_API_URL` ayarlanmaz: compose `dashboard-web` için `http://app:8000` koyar. `ARCHIVE_ROOT`
 da compose'dadır (`/archive`; **isteğe bağlı, eski**: yalnız dosya deposunda karşılığı olmayan karar
@@ -72,8 +72,7 @@ kayıtları için okunur, kaldırılması ayrı küçük iş).
   bağlanarak çalışır: `python -m app.loaders.decisions /demo/decisions.jsonl --files /demo/files.jsonl`
   (12 sentetik karar, [infra/demo/README.md](../infra/demo/README.md)).
 - Gerçek veriye geçiş: demo kayıtları gerçek kayıtlarla karışmasın diye önce veritabanı sıfırlanır
-  (yereldeki `make db-reset` gibi: postgres volume silinir, `migrate` yeniden çalışır; kullanıcılar da silinir, 2. adım tekrarlanır), sonra
-  3. ve 4. adımlar. Demo süresince yapılan onay/retler atılır; bunlar sentetik kayıtlar üzerinedir.
+  (yereldeki `make db-reset` gibi: postgres volume silinir, `migrate` yeniden çalışır; kullanıcılar da silinir, 2. adım tekrarlanır), sonra 3. ve 4. adımlar. Demo süresince yapılan onay/retler atılır; bunlar sentetik kayıtlar üzerinedir.
 
 1. **Uygulamayı ayağa kaldır** (Dokploy'da Deploy). `migrate` servisi `alembic upgrade head`'i
    `app`'ten önce çalıştırır; sonradan elle: `docker compose ... run --rm app alembic upgrade head`.
@@ -83,65 +82,66 @@ kayıtları için okunur, kaldırılması ayrı küçük iş).
    Diğer komutlar: `set-password`, `deactivate`, `list` (`python -m app.users -h`).
 3. **Karar arşivini yükle.** Ayrıştırma (`hukuk-ingest scan` ve `decisions parse`) veriye sahip
    makinede çalışır ([local-dev.md](local-dev.md), `make load-archive`); sunucuya yalnız şunlar gider:
-   - `decisions.jsonl` ve `files.jsonl` (geçici bir klasöre), ve
-   - karar dosyaları, aşağıdaki gibi.
+    - `decisions.jsonl` ve `files.jsonl` (geçici bir klasöre), ve
+    - karar dosyaları, aşağıdaki gibi.
 
-   Yükleme `app` konteynerinde, o klasör `/work` olarak bağlanarak çalışır:
-   `python -m app.loaders.decisions /work/decisions.jsonl --files /work/files.jsonl`
-   (tekrar çalıştırılabilir; olan kaydı atlar). Dosya yolları (`ingest_file.path`) `ARCHIVE_ROOT`'a
-   göredir: `Yargi_Kararlari_Arsivi/...`.
+    Yükleme `app` konteynerinde, o klasör `/work` olarak bağlanarak çalışır:
+    `python -m app.loaders.decisions /work/decisions.jsonl --files /work/files.jsonl`
+    (tekrar çalıştırılabilir; olan kaydı atlar). Dosya yolları (`ingest_file.path`) `ARCHIVE_ROOT`'a
+    göredir: `Yargi_Kararlari_Arsivi/...`.
+
 4. **Arşiv dosyalarını salt okunur bağla** (eski yol; 5. adımdan sonra gerekmez). Yalnız `Yargi_Kararlari_Arsivi/` klasörünü sunucuda bir
    dizine kopyala (örn. `rsync -a`; dizin yalnız okuyabilen bir hesaba ait olsun), `ARCHIVE_HOST_DIR`'i
    o dizinin **üst** klasörüne (içinde `Yargi_Kararlari_Arsivi/` bulunan) mutlak yol olarak ver.
    Dosyalar Çalışma ve Toplum'un sayfalarıdır (telif): yalnız giriş yapmış reviewer'lara, iç
    inceleme için sunulur; yayınlama ve çoğaltma yok. `app` her dosyayı sunmadan SHA-256'sını
    kontrol eder; eşleşmeyen dosya sunulmaz.
-5. **Arşivin içeri alınması** (Görev 12c; tek seferlik, tekrar çalıştırılabilir). Karar kayıtları
-   3. adımla yüklendikten **sonra** yapılır. Drive'ın tam kopyası (`Mevzuat/`, `Yargi_Kararlari_Arsivi/`
+5. **Arşivin içeri alınması** (Görev 12c; tek seferlik, tekrar çalıştırılabilir). Karar kayıtları 3. adımla yüklendikten **sonra** yapılır. Drive'ın tam kopyası (`Mevzuat/`, `Yargi_Kararlari_Arsivi/`
    ve kökteki hesap tabloları) sunucuda bir dizine kopyalanır (örn. `rsync -a data/drive/ SUNUCU:/srv/arsiv-aktarim/`;
    Mac'ten gelen klasör adlarının NFC ya da NFD olması fark etmez). CLI, `filestore` volume'ünü
    bağlayan tek seferlik bir `app` konteynerinde çalışır (Dokploy terminalinde compose
    klasöründe; `/import` salt okunur bağlanır):
 
-   ```bash
-   docker compose run --rm -v /srv/arsiv-aktarim:/import:ro -v /srv/rapor:/rapor app \
-     python -m app.files.import_dir /import --uploaded-by-system --report /rapor/ozet.json
-   ```
+    ```bash
+    docker compose run --rm -v /srv/arsiv-aktarim:/import:ro -v /srv/rapor:/rapor app \
+      python -m app.files.import_dir /import --uploaded-by-system --report /rapor/ozet.json
+    ```
 
-   `/import` altındaki dosyalar `app` konteyner kullanıcısı tarafından okunabilir olmalıdır
-   (okunamayan dosya hata olarak listelenir). `--report` yolu o kullanıcı için yazılabilir bir
-   bağ olmalıdır (`/rapor` için `/srv/rapor` yazılabilir olsun); aksi halde özet yazılamaz.
+    `/import` altındaki dosyalar `app` konteyner kullanıcısı tarafından okunabilir olmalıdır
+    (okunamayan dosya hata olarak listelenir). `--report` yolu o kullanıcı için yazılabilir bir
+    bağ olmalıdır (`/rapor` için `/srv/rapor` yazılabilir olsun); aksi halde özet yazılamaz.
 
-   Her dosya dosya deposuna konur. SHA-256'sı 3. adımda yüklenen bir karar kaydınınkiyle aynıysa
-   o kayda yalnız `storage_key` ve `original_name` yazılır (yeni kayıt açılmaz); diğerleri yeni
-   kayıt olur (`doc_type` Drive klasör adından, yükleyen boş = sistem, tarama kuyruğunda; `worker`
-   tarar). `Eskiler/` altındaki dosya, aynı adlı güncel dosyanın önceki sürümü olarak bağlanır
-   (ad kuralı: uzantısız, harf/aksan/büyük-küçük harf farkı yok sayılan ad aynı olmalı); eşleşmeyenler
-   özette listelenir. Özet (eklenen, eşleşen, atlanan, bağlanan, hatalı, eşleşmeyen `Eskiler/`
-   dosyaları) ekrana basılır (Eskiler bağlama hatası da `errors`'a girer, çalışma sürer); bir dosyanın hatası çalışmayı durdurmaz. Çıkış kodu 1 hata olduğunu
-   söyler. Komutu ikinci kez çalıştırınca eklenen 0 olmalıdır. Aktarım `FILE_MAX_BYTES` sınırına
-   tabi değildir (yönetici sunucuda çalıştırır). İsteğe bağlı `--report YOL` özeti JSON olarak yazar (yol
-   konteynerin içindedir; saklamak için ek bir `-v` ile bağla). Aktarımdan sonra dosyası depoya
-   alınmamış karar satırı kalıp kalmadığına bak (özetteki `skipped` bunları göstermez):
+    Her dosya dosya deposuna konur. SHA-256'sı 3. adımda yüklenen bir karar kaydınınkiyle aynıysa
+    o kayda yalnız `storage_key` ve `original_name` yazılır (yeni kayıt açılmaz); diğerleri yeni
+    kayıt olur (`doc_type` Drive klasör adından, yükleyen boş = sistem, tarama kuyruğunda; `worker`
+    tarar). `Eskiler/` altındaki dosya, aynı adlı güncel dosyanın önceki sürümü olarak bağlanır
+    (ad kuralı: uzantısız, harf/aksan/büyük-küçük harf farkı yok sayılan ad aynı olmalı); eşleşmeyenler
+    özette listelenir. Özet (eklenen, eşleşen, atlanan, bağlanan, hatalı, eşleşmeyen `Eskiler/`
+    dosyaları) ekrana basılır (Eskiler bağlama hatası da `errors`'a girer, çalışma sürer); bir dosyanın hatası çalışmayı durdurmaz. Çıkış kodu 1 hata olduğunu
+    söyler. Komutu ikinci kez çalıştırınca eklenen 0 olmalıdır. Aktarım `FILE_MAX_BYTES` sınırına
+    tabi değildir (yönetici sunucuda çalıştırır). İsteğe bağlı `--report YOL` özeti JSON olarak yazar (yol
+    konteynerin içindedir; saklamak için ek bir `-v` ile bağla). Aktarımdan sonra dosyası depoya
+    alınmamış karar satırı kalıp kalmadığına bak (özetteki `skipped` bunları göstermez):
 
-   ```sql
-   SELECT count(*) FROM ingest_file WHERE storage_key IS NULL;
-   ```
+    ```sql
+    SELECT count(*) FROM ingest_file WHERE storage_key IS NULL;
+    ```
 
-   Sıfırdan büyük sayı, aynı SHA-256'lı ikinci satırlar (dergi yeniden basımı) olabilir; bunların
-   PDF'i içerik adresli depodan açılır. Sayıyı `SELECT path FROM ingest_file WHERE storage_key IS
-   NULL` ile incele; deponun dışında kalan dosya varsa o satırlar için `ARCHIVE_HOST_DIR` gerekir.
-   **Belge türü düzeltmesi (Görev 12d, bir kez):** 3. adımda yüklenen karar satırlarının `doc_type`'ı
-   NULL'dır; içe aktarma da (yeni sürümle) eşleşen NULL satırları türler, ama eski satırlar için
-   dağıtımdan sonra `app` konteynerinde önce `python -m app.files.backfill_doc_type --dry-run`,
-   sonra `python -m app.files.backfill_doc_type` çalıştırılır (migration 0011 `gorus` türünü
-   ekler, veriye dokunmaz; `ALTER TYPE ... ADD VALUE` migration'ın transaction'ı içinde çalışır,
-   bu Postgres >= 12 ister). 0011 öncesi kodla içe aktarılan Görüş dosyaları `diger` almıştı:
-   düzeltme ikinci bir geçişle bunlardan yalnız sistem içe aktarması satırlarını (`uploaded_by`
-   NULL, `scan_result.import_path` dolu) `gorus` yapar; kullanıcının seçtiği türe dokunmaz.
-   Çıktıdaki JSON'da tür başına güncellenen (`updated`), `diger`'den `gorus`'a çevrilen
-   (`retyped`) ve NULL kalan (yolu boş) satır sayısı görünür; `--dry-run` ikisini de sayar;
-   ikinci koşu 0 günceller ve 0 çevirir.
+    Sıfırdan büyük sayı, aynı SHA-256'lı ikinci satırlar (dergi yeniden basımı) olabilir; bunların
+    PDF'i içerik adresli depodan açılır. Sayıyı `SELECT path FROM ingest_file WHERE storage_key IS
+NULL` ile incele; deponun dışında kalan dosya varsa o satırlar için `ARCHIVE_HOST_DIR` gerekir.
+    **Belge türü düzeltmesi (Görev 12d, bir kez):** 3. adımda yüklenen karar satırlarının `doc_type`'ı
+    NULL'dır; içe aktarma da (yeni sürümle) eşleşen NULL satırları türler, ama eski satırlar için
+    dağıtımdan sonra `app` konteynerinde önce `python -m app.files.backfill_doc_type --dry-run`,
+    sonra `python -m app.files.backfill_doc_type` çalıştırılır (migration 0011 `gorus` türünü
+    ekler, veriye dokunmaz; `ALTER TYPE ... ADD VALUE` migration'ın transaction'ı içinde çalışır,
+    bu Postgres >= 12 ister). 0011 öncesi kodla içe aktarılan Görüş dosyaları `diger` almıştı:
+    düzeltme ikinci bir geçişle bunlardan yalnız sistem içe aktarması satırlarını (`uploaded_by`
+    NULL, `scan_result.import_path` dolu) `gorus` yapar; kullanıcının seçtiği türe dokunmaz.
+    Çıktıdaki JSON'da tür başına güncellenen (`updated`), `diger`'den `gorus`'a çevrilen
+    (`retyped`) ve NULL kalan (yolu boş) satır sayısı görünür; `--dry-run` ikisini de sayar;
+    ikinci koşu 0 günceller ve 0 çevirir.
+
 6. **Aktarım sonrası Drive salt arşivdir.** İki yönlü senkron yoktur; yeni dosyalar dashboard'daki
    Dosyalar ekranından yüklenir. `ARCHIVE_HOST_DIR` bağı, yukarıdaki kontrolde
    `storage_key`'i boş satır kalmadıysa ya da kalanların içeriği depoda varsa gerekmez (PDF
@@ -244,6 +244,10 @@ IP adresi düz saklanmaz, bu anahtarla HMAC'lenir (saatlik IP sınırı için); 
 açılış `app`'in başlangıcında reddedilir. IP başına saatlik yeni kayıt sınırı `WAITLIST_MAX_PER_IP_HOUR` (5).
 İstemci adresi `FORWARDED_ALLOW_IPS` ve web'in `TRUSTED_PROXY_HOPS` ayarlarından gelir (giriş sınırıyla aynı).
 Migration `0026` `waitlist_entry` tablosunu ve iki enum'u ekler.
+`SUPPORT_EMAIL` (isteğe bağlı, `web` servisi; Görev 35) giriş ekranındaki "Parolanızı unuttuysanız ... adresine yazın"
+satırının adresidir. Çalışma anında okunur (`NEXT_PUBLIC_` değil): değeri değiştirmek yeniden build değil, `web`'i
+yeniden başlatmak ister. Boşsa (ya da geçerli bir adres değilse) satır adres vermeden "sizi davet eden kişiye ya da
+yöneticinize yazın" der. Parola sıfırlama akışı yoktur; e-posta altyapısı gelene kadar parolayı yönetici elle sıfırlar.
 `AGENT_SERVICE_KEY` app → agent, `KB_SERVICE_KEY` agent → app içindir;
 aynı değerleri ilgili iki servise secret olarak verin, repoya yazmayın; en az 16 karakter olmalı, `change` ile başlayan yer tutucular app ve agent açılışında reddedilir.
 Agent anahtarı en az 16 karakter ve gerçek rastgele değer olmalıdır.

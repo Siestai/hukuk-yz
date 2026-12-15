@@ -52,6 +52,14 @@ function sentTurn(body: MessageRequest): Turn {
 }
 
 /**
+ * Inside the chat the user is signed in, so a 401 means the session ran out, not that a password is
+ * wrong (which is what `unauthorized` says on the login page).
+ */
+function signedInCode(code: string | undefined): string | undefined {
+    return code === "unauthorized" ? "session_expired" : code;
+}
+
+/**
  * The state of one conversation on screen: its turns, the assistant turn that is streaming, and
  * what went wrong. The first question creates the conversation and puts its address in the URL.
  */
@@ -157,7 +165,7 @@ export function useChatSession(initial: ConversationDetail | null, initialList: 
                 if (current.facts || current.clarification) setPartial(current);
                 setFailure(
                     error instanceof ApiFailure
-                        ? { code: error.code, params: error.params }
+                        ? { code: signedInCode(error.code), params: error.params }
                         : { code: "upstream_unavailable", params: {} },
                 );
             }
@@ -205,7 +213,11 @@ export function useChatSession(initial: ConversationDetail | null, initialList: 
             } catch (error) {
                 if (!latest()) return;
                 setConversations(snapshot);
-                setPinFailure(error instanceof ApiFailure ? (error.code ?? "generic") : "generic");
+                setPinFailure(
+                    error instanceof ApiFailure
+                        ? (signedInCode(error.code) ?? "generic")
+                        : "generic",
+                );
                 return;
             }
             if (!latest()) return;
