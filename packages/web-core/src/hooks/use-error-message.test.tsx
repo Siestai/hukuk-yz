@@ -16,6 +16,7 @@ const CLIENT_CODES = [
     "invalid_response",
     "payload_too_large",
     "session_expired",
+    "bulk_no_progress",
 ];
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -46,6 +47,14 @@ describe("useErrorMessage", () => {
             expect(text).not.toContain("{");
         },
     );
+
+    it("has a Turkish message for the generic code itself, without status numbers or English", () => {
+        const text = message("generic");
+        expect(text).toBe(messages.errors.generic);
+        expect(text.length).toBeGreaterThan(10);
+        expect(text).not.toMatch(/\b\d{3}\b|network|error|failed|\berrors\./i);
+        expect(text).toContain("yöneticinize");
+    });
 
     it("falls back to the generic message for an unknown or missing code", () => {
         expect(message("something_new")).toBe(messages.errors.generic);

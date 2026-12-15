@@ -16,7 +16,7 @@
     "validation_error": "Girilen bilgiler geçersiz. Alanları kontrol edin.",
     "upstream_unavailable": "Sunucuya ulaşılamıyor. Biraz sonra tekrar deneyin.",
     "invalid_response": "Sunucudan beklenmeyen bir yanıt geldi. Dosyanın yüklenip yüklenmediğini listeden kontrol edin.",
-    "generic": "Beklenmeyen bir hata oluştu. Sayfayı yenileyip tekrar deneyin; sürerse destekle iletişime geçin.",
+    "generic": "Beklenmeyen bir hata oluştu. Sayfayı yenileyip tekrar deneyin; sürerse yöneticinize başvurun.",
     "payload_too_large": "Gönderilen veri çok büyük.",
     "review_conflict": "Bu kaydı az önce başka biri işledi.",
     "decision_conflict": "Bu değerlerle bir karar zaten yayınlanmış.",
@@ -43,7 +43,7 @@
     "chat_unavailable": "Sohbet şu an kullanılamıyor. Biraz sonra tekrar deneyin.",
     "chat_no_fixture": "Bu soru deneme sürümünde hazır değil. Hazır sorulardan birini sorun.",
     "clarification_not_pending": "Bu soru artık cevap beklemiyor. Yeni bir soru sorun.",
-    "answer_not_verified": "Kaynakları doğrulanmış bir yanıt oluşturulamadı. Soruyu daha ayrıntılı yazıp tekrar deneyin.",
+    "answer_not_verified": "Kaynaklarla doğrulanmış bir yanıt oluşturulamadı. Soruyu daha ayrıntılı yazıp tekrar deneyin.",
     "chat_daily_limit": "Günlük soru sınırınız doldu. Yarın {time}'da yenilenir.",
     "pin_limit": "En fazla 3 konuşma sabitlenebilir. Önce birinin sabitlemesini kaldırın.",
     "terms_not_accepted": "Devam etmek için önce Kullanım Şartları'nı kabul etmeniz gerekir. Sayfayı yenileyin.",
@@ -57,7 +57,7 @@
     "statute_not_found": "Bu numaralı kanun bulunamadı. Numarayı kontrol edip tekrar deneyin.",
     "file_not_previewable": "Bu dosya önizlenemiyor. Dosyayı indirip açın.",
     "http_error": "İstek işlenemedi. Sayfayı yenileyip tekrar deneyin.",
-    "internal_error": "Sunucuda bir sorun oluştu. Biraz sonra tekrar deneyin; sürerse destekle iletişime geçin."
+    "internal_error": "Sunucuda bir sorun oluştu. Biraz sonra tekrar deneyin; sürerse yöneticinize başvurun."
   },
   "errorPage": {
     "title": "Bir sorun oluştu",

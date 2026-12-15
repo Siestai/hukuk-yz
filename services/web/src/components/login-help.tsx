@@ -37,7 +37,7 @@ export function LoginHelp({
                     ? t.rich("forgotWithEmail", {
                           email: supportEmail,
                           mail: (chunks) => (
-                              <a href={`mailto:${supportEmail}`} className={LINK}>
+                              <a href={`mailto:${encodeURI(supportEmail)}`} className={LINK}>
                                   {chunks}
                               </a>
                           ),

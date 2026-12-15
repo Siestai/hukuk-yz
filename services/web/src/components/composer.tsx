@@ -36,7 +36,8 @@ export function Composer({
     const [shown, setShown] = useState(draft?.id ?? 0);
     if (draft && draft.id !== shown) {
         setShown(draft.id);
-        setText(draft.text);
+        // An example never replaces what the user has typed.
+        if (!text.trim()) setText(draft.text);
     }
     const draftId = draft?.id;
     useEffect(() => {

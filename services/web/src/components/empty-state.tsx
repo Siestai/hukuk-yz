@@ -38,7 +38,7 @@ export function EmptyState({
                                 variant="outline"
                                 disabled={disabled}
                                 onClick={() => onPick(t(`examples.${key}`))}
-                                className="h-auto min-h-11 justify-start whitespace-normal py-2 text-left text-base md:text-sm"
+                                className="h-auto min-h-11 justify-start whitespace-normal py-3 text-left leading-snug text-base md:text-sm"
                             >
                                 {t(`examples.${key}`)}
                             </Button>

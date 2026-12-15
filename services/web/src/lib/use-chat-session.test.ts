@@ -78,6 +78,18 @@ describe("useChatSession", () => {
         expect(result.current.conversationId).toBeNull();
     });
 
+    it("turns an unauthorized error event into the session-expired code", async () => {
+        vi.mocked(sendMessage).mockImplementationOnce(
+            finishing([
+                { type: "error", code: "unauthorized", params: {} } as ChatEvent,
+                { type: "done" } as ChatEvent,
+            ]),
+        );
+        const { result } = renderHook(() => useChatSession(null, []));
+        await act(async () => result.current.send({ text: "Soru" }, "short"));
+        expect(result.current.failure?.code).toBe("session_expired");
+    });
+
     it("resends a failed clarification reply without adding another user turn", async () => {
         const reply = {
             clarification_answers: [{ question_id: "q1", value: "30+", unknown: false }],

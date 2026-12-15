@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { answerPlainText } from "@/lib/answer-text";
 import { postFeedback } from "@/lib/chat-client";
 import type { Answer } from "@/lib/chat-types";
+import { signedInCode } from "@/lib/signed-in-code";
 import { FeedbackDialog } from "./feedback-dialog";
 
 /**
@@ -41,7 +42,11 @@ export function FeedbackBar({ turnId, answer }: { turnId: string; answer: Answer
             await postFeedback(api, turnId, { rating: "up", comment: "", correction: "" });
             setSent("up");
         } catch (failure) {
-            setError(errorMessage(failure instanceof ApiFailure ? failure.code : undefined));
+            setError(
+                errorMessage(
+                    signedInCode(failure instanceof ApiFailure ? failure.code : undefined),
+                ),
+            );
         } finally {
             setPending(false);
         }

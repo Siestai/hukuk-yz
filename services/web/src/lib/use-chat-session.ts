@@ -12,6 +12,7 @@ import {
 } from "./chat-client";
 import { applyEvent, emptyLive, toTurn, type LiveTurn } from "./chat-state";
 import { sendMessage } from "./chat-stream";
+import { signedInCode } from "./signed-in-code";
 import type {
     ChatMode,
     Conversation,
@@ -49,14 +50,6 @@ function sentTurn(body: MessageRequest): Turn {
         // The server's default; a user turn carries no type of its own.
         question_type: "olay",
     };
-}
-
-/**
- * Inside the chat the user is signed in, so a 401 means the session ran out, not that a password is
- * wrong (which is what `unauthorized` says on the login page).
- */
-function signedInCode(code: string | undefined): string | undefined {
-    return code === "unauthorized" ? "session_expired" : code;
 }
 
 /**
@@ -154,7 +147,11 @@ export function useChatSession(initial: ConversationDetail | null, initialList: 
                         (durableDelivery
                             ? !current.error.retryable
                             : current.error.code === "answer_not_verified");
-                    setFailure({ ...current.error, retryable: !terminalError });
+                    setFailure({
+                        ...current.error,
+                        code: signedInCode(current.error.code) ?? current.error.code,
+                        retryable: !terminalError,
+                    });
                     if (terminalError) lastBody.current = null;
                 } else if (!current.finished)
                     setFailure({ code: "upstream_unavailable", params: {} });

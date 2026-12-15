@@ -43,6 +43,15 @@ describe("FeedbackBar", () => {
         expect(screen.getByRole("button", { name: "Faydalı" })).toBeEnabled();
     });
 
+    it("says the session ran out when the feedback post answers 401", async () => {
+        vi.mocked(postFeedback).mockRejectedValueOnce(new ApiFailure("unauthorized"));
+        renderWithIntl(<FeedbackBar turnId="t1" answer={conditionalAnswer} />);
+        await userEvent.click(screen.getByRole("button", { name: "Faydalı" }));
+        const alert = screen.getByRole("alert");
+        await waitFor(() => expect(alert).toHaveTextContent("Oturumunuzun süresi doldu"));
+        expect(alert).not.toHaveTextContent("E-posta veya parola hatalı");
+    });
+
     it("copies the answer, then goes back to Kopyala", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {

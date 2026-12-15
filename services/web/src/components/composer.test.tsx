@@ -113,14 +113,23 @@ describe("Composer", () => {
             expect(screen.getByRole("button", { name: "Gönder" })).toBeEnabled();
         });
 
-        it("replaces what was typed and puts the same text again under a new id", async () => {
+        it("keeps what was typed when an example is picked", async () => {
+            const { rerender } = renderWithIntl(<Composer disabled={false} onSend={vi.fn()} />);
+            const box = screen.getByRole("textbox", { name: "Sorunuz" });
+            await userEvent.type(box, "Yazdığım soru");
+            rerender(
+                <Composer disabled={false} onSend={vi.fn()} draft={{ text: "Örnek?", id: 1 }} />,
+            );
+            expect(box).toHaveValue("Yazdığım soru");
+        });
+
+        it("puts the same text again under a new id once the box is empty", async () => {
             const { rerender } = renderWithIntl(<Composer disabled={false} onSend={vi.fn()} />);
             const box = screen.getByRole("textbox", { name: "Sorunuz" });
             rerender(
                 <Composer disabled={false} onSend={vi.fn()} draft={{ text: "Örnek?", id: 1 }} />,
             );
-            await userEvent.type(box, " ek");
-            expect(box).toHaveValue("Örnek? ek");
+            await userEvent.clear(box);
             rerender(
                 <Composer disabled={false} onSend={vi.fn()} draft={{ text: "Örnek?", id: 2 }} />,
             );

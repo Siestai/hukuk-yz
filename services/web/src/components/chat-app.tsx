@@ -43,6 +43,8 @@ export function ChatApp({
     const [opened, setOpened] = useState<{ citation: CitationRef; asOf: string } | null>(null);
     const [drawer, setDrawer] = useState(false);
     const [draft, setDraft] = useState<Draft | null>(null);
+    // Never reused, so the box sees every example click (and none of an earlier conversation) as new.
+    const draftCount = useRef(0);
     const menu = useRef<HTMLButtonElement>(null);
 
     const { turns, live } = session;
@@ -57,6 +59,7 @@ export function ChatApp({
     function startNew() {
         session.reset();
         setOpened(null);
+        setDraft(null);
         router.push("/");
     }
 
@@ -109,7 +112,14 @@ export function ChatApp({
                         {title}
                     </h1>
                     {answer ? (
-                        <ModeTabs mode={mode} onChange={setMode} className="w-full lg:w-80" />
+                        <ModeTabs
+                            mode={mode}
+                            onChange={(next) => {
+                                setMode(next);
+                                setDraft(null);
+                            }}
+                            className="w-full lg:w-80"
+                        />
                     ) : null}
                 </div>
                 <div className="flex-1 overflow-y-auto overscroll-contain">
@@ -117,7 +127,7 @@ export function ChatApp({
                         {turns.length === 0 && !live ? (
                             <EmptyState
                                 disabled={session.busy || quota?.remaining === 0}
-                                onPick={(text) => setDraft((d) => ({ text, id: (d?.id ?? 0) + 1 }))}
+                                onPick={(text) => setDraft({ text, id: ++draftCount.current })}
                             />
                         ) : null}
                         <Thread
