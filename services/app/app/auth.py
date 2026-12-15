@@ -38,7 +38,7 @@ from app.db import make_session_factory
 from app.errors import ApiError
 from app.models.user import AppUser, LoginAttempt, UserRole, UserSession
 from app.settings import Settings, get_settings
-from hukuk_models import ErrorCode, LoginRequest, UserOut
+from hukuk_models import AcceptTermsRequest, ErrorCode, LoginRequest, UserOut
 
 COOKIE_NAME = "hukuk_session"
 MIN_PASSWORD_LENGTH = 12
@@ -73,9 +73,30 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _user_out(user: AppUser) -> UserOut:
+def terms_required(user: AppUser, settings: Settings) -> bool:
+    """The one place that says whether `user` must accept the terms (task 32): the stored
+    version is not the current one, or there is none."""
+    return user.terms_version != settings.terms_version
+
+
+def require_accepted_terms(user: AppUser, settings: Settings) -> None:
+    """A `user` account asks nothing before it has accepted the current terms (403); `admin` and
+    `reviewer` are not blocked, so the dashboard keeps working (the web still shows them the
+    consent screen)."""
+    if user.role == UserRole.user and terms_required(user, settings):
+        raise ApiError(403, ErrorCode.terms_not_accepted)
+
+
+def _user_out(user: AppUser, settings: Settings) -> UserOut:
     return UserOut(
-        id=user.id, email=user.email, display_name=user.display_name, role=user.role.value
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        role=user.role.value,
+        terms_accepted_at=user.terms_accepted_at,
+        terms_version=user.terms_version,
+        terms_current_version=settings.terms_version,
+        terms_required=terms_required(user, settings),
     )
 
 
@@ -255,7 +276,7 @@ async def login(body: LoginRequest, request: Request, response: Response, db: Db
         samesite="lax",
         secure=settings.cookie_secure,
     )
-    return LoginResponse(user=_user_out(user), token=token)
+    return LoginResponse(user=_user_out(user, settings), token=token)
 
 
 @router.post("/logout", status_code=204)
@@ -272,8 +293,27 @@ async def logout(response: Response, auth: CurrentSession, db: Db) -> None:
 
 
 @router.get("/me")
-async def me(user: CurrentUser) -> UserOut:
-    return _user_out(user)
+async def me(user: CurrentUser, settings: Annotated[Settings, Depends(get_settings)]) -> UserOut:
+    return _user_out(user, settings)
+
+
+@router.post("/accept-terms")
+async def accept_terms(
+    body: AcceptTermsRequest,
+    user: CurrentUser,
+    db: Db,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> UserOut:
+    """Record the first-login consent. Only the current version can be accepted (409 otherwise:
+    the page the user read is out of date). Accepting the current version again changes
+    nothing: the first acceptance time stays."""
+    if body.version != settings.terms_version:
+        raise ApiError(409, ErrorCode.terms_version_mismatch)
+    if terms_required(user, settings):
+        user.terms_accepted_at = datetime.now(UTC)
+        user.terms_version = settings.terms_version
+        await db.commit()
+    return _user_out(user, settings)
 
 
 async def kb_reader(

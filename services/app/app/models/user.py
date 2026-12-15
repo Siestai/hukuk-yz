@@ -31,6 +31,9 @@ class AppUser(UuidPkMixin, Base):
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
     created_at: Mapped[datetime] = mapped_column(server_default=text("now()"))
     last_login_at: Mapped[datetime | None]
+    # The first-login consent (task 32): when the user accepted which version of the terms.
+    terms_accepted_at: Mapped[datetime | None]
+    terms_version: Mapped[str | None]
 
 
 class UserSession(UuidPkMixin, Base):

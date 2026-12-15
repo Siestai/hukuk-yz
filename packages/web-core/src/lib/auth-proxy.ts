@@ -13,16 +13,21 @@ function redirect(request: NextRequest, location: string, csp: string): NextResp
 /**
  * The page proxy of both apps (each app's proxy.ts owns the `config` matcher, which Next reads
  * statically). Cookie presence only: the real check is the API's (the app layout sends a stale
- * session to /giris).
+ * session to /giris). `publicPaths` are pages anyone may open, signed in or not.
  */
-export function authProxy(request: NextRequest): NextResponse {
+export function authProxy(request: NextRequest, publicPaths: readonly string[] = []): NextResponse {
     const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
     const csp = contentSecurityPolicy(nonce);
     const { pathname, search } = request.nextUrl;
     const signedIn = request.cookies.has(SESSION_COOKIE);
 
     if (pathname === "/giris" && signedIn) return redirect(request, "/", csp);
-    if (pathname !== "/giris" && pathname !== "/oturum-sonu" && !signedIn) {
+    if (
+        pathname !== "/giris" &&
+        pathname !== "/oturum-sonu" &&
+        !publicPaths.includes(pathname) &&
+        !signedIn
+    ) {
         const next =
             pathname === "/" && !search ? "" : `?next=${encodeURIComponent(pathname + search)}`;
         return redirect(request, `/giris${next}`, csp);

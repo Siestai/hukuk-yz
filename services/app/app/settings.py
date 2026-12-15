@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     agent_service_key: SecretStr | None = None
     kb_service_key: SecretStr | None = None
     chat_daily_limit: int = 20
+    # Version of the terms and the privacy notice shown at the first login (task 32). A user who
+    # accepted another version (or none) must accept again; change it with the texts.
+    terms_version: str = "2026-12-taslak-1"
     agent_timeout_seconds: float = 180.0
     chat_fixtures_dir: Path | None = None
     # Pause between the stream events of the fixture backend, so that a UI shows its live steps.

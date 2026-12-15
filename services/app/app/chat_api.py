@@ -16,7 +16,7 @@ from sqlalchemy import and_, case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.auth import CurrentUser, Db, require_role
+from app.auth import CurrentUser, Db, require_accepted_terms, require_role
 from app.chat import EVENT_STREAM, EventStreamResponse, _now, _sse
 from app.errors import ApiError
 from app.models.chat import ChatConversation, ChatFeedback, ChatTurn
@@ -392,6 +392,7 @@ async def post_message(
     db: PinnedDb,
     settings: Config,
 ) -> EventStreamResponse:
+    require_accepted_terms(user, settings)
     conv = await owned(db, conversation_id, user, write=True)
     if settings.chat_backend != "agent" or settings.agent_service_key is None:
         raise ApiError(503, ErrorCode.chat_unavailable)

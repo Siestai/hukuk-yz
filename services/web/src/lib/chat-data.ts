@@ -3,11 +3,15 @@ import "server-only";
 import { getMe } from "@hukuk/web-core/api/me";
 import { createServerApi } from "@hukuk/web-core/api/server";
 import { settle } from "@hukuk/web-core/api/settle";
+import { redirect } from "next/navigation";
 
-/** The conversations of the signed-in user, and (when `conversationId` is given) that conversation. */
+/**
+ * The conversations of the signed-in user, and (when `conversationId` is given) that conversation.
+ * A user who has not accepted the current terms is sent to the consent screen first.
+ */
 export async function loadChat(conversationId?: string) {
     const api = await createServerApi();
-    await getMe();
+    if ((await getMe()).terms_required) redirect("/onay");
     const [list, detail] = await Promise.all([
         settle(api.GET("/chat/conversations"), "GET /chat/conversations"),
         conversationId

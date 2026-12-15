@@ -56,10 +56,20 @@ async def stack(
     app.state.engine = make_engine(database_url)
     async with users_factory() as db:
         user = AppUser(
-            email="owner@example.test", display_name="Owner", role=UserRole.user, password_hash="x"
+            email="owner@example.test",
+            display_name="Owner",
+            role=UserRole.user,
+            password_hash="x",
+            terms_accepted_at=datetime.now(UTC),
+            terms_version=settings.terms_version,
         )
         other = AppUser(
-            email="other@example.test", display_name="Other", role=UserRole.user, password_hash="x"
+            email="other@example.test",
+            display_name="Other",
+            role=UserRole.user,
+            password_hash="x",
+            terms_accepted_at=datetime.now(UTC),
+            terms_version=settings.terms_version,
         )
         db.add_all([user, other])
         await db.commit()
@@ -397,6 +407,50 @@ async def test_admin_and_reviewer_are_not_limited(
     assert (quota["limit"], quota["used"], quota["remaining"]) == (None, 25, None)
 
 
+@pytest.mark.parametrize("accepted", [None, "2026-11-eski-surum"])
+async def test_a_user_without_the_current_terms_cannot_ask_but_can_read(
+    stack: Any, monkeypatch: pytest.MonkeyPatch, accepted: str | None
+) -> None:
+    client, user, other, settings, app = stack
+    _offline_agent(monkeypatch)
+    id = (await client.post("/chat/conversations")).json()["id"]
+    user.terms_version = accepted
+    for body in ({"text": "Question"}, {"skip": True}):
+        sent = await client.post(f"/chat/conversations/{id}/messages", json=body)
+        assert sent.status_code == 403
+        assert sent.json()["error"]["code"] == "terms_not_accepted"
+    assert (await client.get("/chat/conversations")).status_code == 200
+    assert (await client.get(f"/chat/conversations/{id}")).status_code == 200
+    quota = (await client.get("/chat/quota")).json()
+    assert (quota["limit"], quota["used"]) == (2, 0)
+
+    user.terms_version = settings.terms_version
+    sent = await client.post(f"/chat/conversations/{id}/messages", json={"text": "Question"})
+    assert sent.status_code == 200
+
+
+@pytest.mark.parametrize("role", [UserRole.admin, UserRole.reviewer])
+async def test_admin_and_reviewer_ask_without_accepting_the_terms(
+    stack: Any, users_factory: Factory, monkeypatch: pytest.MonkeyPatch, role: UserRole
+) -> None:
+    client, user, other, settings, app = stack
+    async with users_factory() as db:
+        staff = AppUser(
+            email=f"{role.value}-terms@example.test",
+            display_name=role.value,
+            role=role,
+            password_hash="x",
+        )
+        db.add(staff)
+        await db.commit()
+    assert staff.terms_version is None
+    app.dependency_overrides[current_user] = lambda: staff
+    _offline_agent(monkeypatch)
+    id = (await client.post("/chat/conversations")).json()["id"]
+    sent = await client.post(f"/chat/conversations/{id}/messages", json={"text": "Question"})
+    assert sent.status_code == 200
+
+
 async def test_quota_endpoint_for_the_user_role(
     stack: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -527,7 +581,12 @@ async def test_real_auth_small_pool_parallel_kb_and_tcp_disconnect(
     token = "tcp-real-session"
     async with kb_factory() as db:
         user = AppUser(
-            email="tcp@example.test", display_name="TCP", role=UserRole.user, password_hash="x"
+            email="tcp@example.test",
+            display_name="TCP",
+            role=UserRole.user,
+            password_hash="x",
+            terms_accepted_at=datetime.now(UTC),
+            terms_version=settings.terms_version,
         )
         db.add(user)
         await db.flush()

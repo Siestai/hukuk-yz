@@ -25,6 +25,7 @@ CHUNK_MIGRATION = VERSIONS / "0014_chunk_search_index.py"
 DOMAIN_MIGRATION = VERSIONS / "0022_decision_domain.py"
 SEARCHABLE_MIGRATION = VERSIONS / "0023_chunk_searchable.py"
 DOCUMENTS_MIGRATION = VERSIONS / "0024_documents_legal_status.py"
+TERMS_MIGRATION = VERSIONS / "0025_user_terms_acceptance.py"
 # Tables created by later migrations (0004: decision_verification; 0005: users and sessions;
 # 0007: login_attempt).
 LATER_TABLES = {
@@ -320,6 +321,18 @@ def test_source_legal_status_is_in_orm_and_migration() -> None:
     assert not column.nullable
     assert str(column.server_default.arg) == f"'{migration.DEFAULT_STATUS}'"  # type: ignore[union-attr]
     assert "legal_status legal_status NOT NULL" in source and "DEFAULT '{DEFAULT_STATUS}'" in source
+
+
+def test_user_terms_columns_are_in_orm_and_migration() -> None:
+    migration = _load_migration(TERMS_MIGRATION)
+    source = TERMS_MIGRATION.read_text()
+    assert (migration.revision, migration.down_revision) == ("0025", "0024")
+    table = Base.metadata.tables["app_user"]
+    assert set(migration.NEW_COLUMNS) <= {c.name for c in table.columns}
+    assert all(f'"{name}"' in source for name in migration.NEW_COLUMNS)
+    for name in migration.NEW_COLUMNS:
+        assert table.columns[name].nullable, name
+        assert table.columns[name].server_default is None, name
 
 
 def test_chat_tables_columns_and_checks_match_migration() -> None:

@@ -3,6 +3,7 @@ is unset; CI sets it."""
 
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ from app.chat import ChatStore, load_scenarios, open_store
 from app.db import make_engine
 from app.main import create_app
 from app.models.user import AppUser, UserRole
-from app.settings import Settings
+from app.settings import Settings, get_settings
 from hukuk_models.chat import Answer, AnswerEvent, ChatEvent, DoneEvent, ErrorEvent
 
 app = create_app(chat_backend="fixture")
@@ -44,12 +45,18 @@ def parse_sse(body: str) -> list[ChatEvent]:
 
 
 async def login(
-    client: httpx.AsyncClient, factory: Factory, email: str, role: UserRole
+    client: httpx.AsyncClient, factory: Factory, email: str, role: UserRole, terms: bool = True
 ) -> dict[str, str]:
+    """A user who has accepted the current terms, unless `terms` is False."""
     async with factory() as session:
         session.add(
             AppUser(
-                email=email, display_name=email, role=role, password_hash=hash_password(PASSWORD)
+                email=email,
+                display_name=email,
+                role=role,
+                password_hash=hash_password(PASSWORD),
+                terms_accepted_at=datetime.now(UTC) if terms else None,
+                terms_version=get_settings().terms_version if terms else None,
             )
         )
         await session.commit()
@@ -218,6 +225,24 @@ async def test_roles(
         headers = await login(client, users_factory, f"{role.value}@x.test", role)
         assert (await client.get("/chat/conversations", headers=headers)).status_code == 200
     assert (await client.get("/chat/conversations")).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("role", "status"), [(UserRole.user, 403), (UserRole.reviewer, 200), (UserRole.admin, 200)]
+)
+async def test_only_the_user_role_needs_the_terms_to_ask(
+    client: httpx.AsyncClient, users_factory: Factory, role: UserRole, status: int
+) -> None:
+    headers = await login(client, users_factory, f"{role.value}@x.test", role, terms=False)
+    created = await client.post("/chat/conversations", headers=headers)
+    text = scenario("SB-001")["questions"][0]
+    sent = await client.post(
+        f"/chat/conversations/{created.json()['id']}/messages", json={"text": text}, headers=headers
+    )
+    assert sent.status_code == status
+    if status == 403:
+        assert sent.json()["error"]["code"] == "terms_not_accepted"
+        assert (await client.get("/chat/conversations", headers=headers)).status_code == 200
 
 
 async def test_backend_none_is_unavailable(

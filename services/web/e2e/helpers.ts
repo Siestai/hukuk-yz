@@ -13,12 +13,30 @@ export function credentials(): { email: string; password: string } {
     return { email, password };
 }
 
-export async function signIn(page: Page): Promise<void> {
-    const { email, password } = credentials();
+/** Logs in as `email`; the page after it is the chat or, for a user who has not accepted the terms, /onay. */
+export async function logIn(page: Page, email: string, password: string): Promise<void> {
     await page.goto("/giris");
     await page.getByLabel("E-posta").fill(email);
     await page.getByLabel("Parola").fill(password);
     await page.getByRole("button", { name: "Giriş yap" }).click();
+    // The chat, or the consent screen the chat redirects to: wait for either to be drawn.
+    await page
+        .getByRole("heading", { name: /Ne öğrenmek istiyorsunuz\?|Başlamadan önce/ })
+        .waitFor();
+}
+
+/** Ticks both boxes of the first-login consent screen and goes on. */
+export async function acceptTerms(page: Page): Promise<void> {
+    await page.getByRole("checkbox", { name: /Kullanım Şartları'nı okudum/ }).check();
+    await page.getByRole("checkbox", { name: /Aydınlatma Metni'ni okudum/ }).check();
+    await page.getByRole("button", { name: "Devam et" }).click();
+}
+
+/** Signs in as the e2e user; the consent screen (first login of a user, or a new terms version) is passed. */
+export async function signIn(page: Page): Promise<void> {
+    const { email, password } = credentials();
+    await logIn(page, email, password);
+    if (new URL(page.url()).pathname === "/onay") await acceptTerms(page);
     await expect(page.getByRole("heading", { name: "Ne öğrenmek istiyorsunuz?" })).toBeVisible();
 }
 
