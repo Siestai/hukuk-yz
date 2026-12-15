@@ -179,7 +179,7 @@ async def test_the_hash_depends_on_the_server_secret(database_url: str) -> None:
     other = make_settings(database_url)
     other.waitlist_ip_secret = SecretStr("another-secret-0123456789ab")
     assert ip_hash(CLIENT_IP, one) != ip_hash(CLIENT_IP, other)
-    assert ip_hash(None, one) is None
+    assert ip_hash(None, one) != ip_hash(None, other)
 
 
 async def test_the_same_email_answers_the_same_and_adds_no_row(
