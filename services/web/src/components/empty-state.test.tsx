@@ -18,6 +18,13 @@ describe("EmptyState", () => {
         }
     });
 
+    it("lets a two-line example grow past the touch height instead of clipping it", () => {
+        renderWithIntl(<EmptyState disabled={false} onPick={vi.fn()} />);
+        const button = screen.getByRole("button", { name: examples[0] });
+        expect(button).toHaveClass("min-h-11", "pointer-coarse:h-auto");
+        expect(button).not.toHaveClass("pointer-coarse:h-11");
+    });
+
     it("hands the question to onPick when an example is clicked", async () => {
         const onPick = vi.fn();
         renderWithIntl(<EmptyState disabled={false} onPick={onPick} />);
