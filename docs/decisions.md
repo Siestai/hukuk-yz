@@ -604,3 +604,11 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Kapı:** `CaseCalc.amounts` doluysa cevaptaki her TL tutarı motorun tutarlarından, kullanıcının girdisinden (soru, olgu) ya da okunan kaynak metninden biri olmak zorundadır; değilse `calculation_mismatch` ile bir kez düzeltilir, son taslakta tutar geçen cümle düşer. Ücret bilinmiyorsa hiçbir TL tutarı yazılamaz; bildirim süresi (hafta) motorundur. İz (trace) yalnız `computed`, `amount_kinds`, `not_computed` kodunu yazar (KVKK md. 31).
 - **Sözleşme:** alan eklenmedi; `Calculation` doğrulayıcısı `summary`'yi de sonuç sayar (OpenAPI ve web değişmedi: mevcut hesap kutusu `summary`, girdi, varsayım ve koşulları gösterir).
 - **Uzman teyidi bekleyen varsayımlar:** ay = 30 gün (günlük ücret), kıdemde artan ay 1/12 ve artan gün 1/365 (Excel'in ve kitap örneklerinin yöntemi; yıl = 365 gün), tam 1,5 yıl = 4 hafta, "3 yıl" tam üç yıl sayılır (cevapta varsayım olarak yazılır), düzenli yardımların aylık tutar olarak giydirilmiş ücrete eklenmesi, damga vergisi oranı binde 7,59 (fıkra atfı), tavan künyeleri.
+
+### 2026-12-15 - Görev 31: günlük soru kotası, kapalı beta (Claude Code; Orhan onayına tabi)
+
+- **Karar (kapalı beta, açılış planı madde 2):** kullanıcı başı günlük kota, varsayılan **20** (`CHAT_DAILY_LIMIT`). Yalnız `user` rolü sınırlıdır; `admin` ve `reviewer` sınırsız.
+- **Gün sınırı:** Türkiye saati gece yarısı (`Europe/Istanbul`). Görev 18'in "UTC gününde" kuralı bununla değişti; sayım hâlâ yalnız yeni soru metinlerini sayar (netleştirme cevabı, `skip` saymaz).
+- **Hata ve kalan hak:** 429 + `chat_daily_limit` kalır, `params` `limit` ve `resets_at`; `GET /chat/quota` kalan hakkı verir. Web kalan hakkı composer altında gösterir, 0'da composer'ı kapatır.
+- **Kapsam dışı:** özel kullanıcı sınırı, dashboard ayarı, ücretli plan.
+

@@ -3,6 +3,7 @@ import type { components } from "@hukuk/web-core/api/schema";
 type Schemas = components["schemas"];
 
 export type Answer = Schemas["Answer"];
+export type ChatQuota = Schemas["ChatQuota"];
 export type CaseFacts = Schemas["CaseFacts"];
 export type Calculation = Schemas["Calculation"];
 export type Fact = Schemas["Fact"];

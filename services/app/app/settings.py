@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     agent_base_url: str = "http://agent:8000"
     agent_service_key: SecretStr | None = None
     kb_service_key: SecretStr | None = None
-    chat_daily_limit: int = 50
+    chat_daily_limit: int = 20
     agent_timeout_seconds: float = 180.0
     chat_fixtures_dir: Path | None = None
     # Pause between the stream events of the fixture backend, so that a UI shows its live steps.

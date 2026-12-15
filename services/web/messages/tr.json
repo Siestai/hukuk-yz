@@ -26,7 +26,10 @@
     "composer": {
       "label": "Sorunuz",
       "placeholder": "Sorunuzu yazın",
-      "send": "Gönder"
+      "placeholderExhausted": "Günlük soru sınırınız doldu",
+      "send": "Gönder",
+      "quota": "Bugün kalan soru: {remaining}/{limit}",
+      "quotaExhausted": "Günlük soru sınırınız doldu. Yarın {time}'da yenilenir."
     },
     "mode": {
       "label": "Cevap görünümü",

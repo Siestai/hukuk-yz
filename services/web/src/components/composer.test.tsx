@@ -2,12 +2,20 @@ import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import type { ChatQuota } from "@/lib/chat-types";
 import { renderWithIntl } from "@/test/intl";
 import { Composer } from "./composer";
 
-function setup(disabled = false) {
+const quota = (remaining: number | null, limit: number | null = 20): ChatQuota => ({
+    limit,
+    used: limit === null || remaining === null ? 3 : limit - remaining,
+    remaining,
+    resets_at: "2026-12-15T21:00:00Z",
+});
+
+function setup(disabled = false, current: ChatQuota | null = null) {
     const onSend = vi.fn();
-    renderWithIntl(<Composer disabled={disabled} onSend={onSend} />);
+    renderWithIntl(<Composer disabled={disabled} onSend={onSend} quota={current} />);
     return { onSend, box: screen.getByRole("textbox", { name: "Sorunuz" }) };
 }
 
@@ -46,5 +54,33 @@ describe("Composer", () => {
         await userEvent.type(box, "soru{Enter}");
         expect(onSend).not.toHaveBeenCalled();
         expect(screen.getByRole("button", { name: "Gönder" })).toBeDisabled();
+    });
+
+    it("shows the remaining questions of a limited user", async () => {
+        const { onSend, box } = setup(false, quota(7));
+        expect(screen.getByRole("status")).toHaveTextContent("Bugün kalan soru: 7/20");
+        await userEvent.type(box, "soru{Enter}");
+        expect(onSend).toHaveBeenCalledExactlyOnceWith("soru");
+    });
+
+    it.each([
+        ["an unlimited role", quota(null, null)],
+        ["a quota that is not read yet", null],
+    ])("keeps an empty live region for %s", (_name, current) => {
+        setup(false, current);
+        expect(screen.getByRole("status")).toBeEmptyDOMElement();
+        expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", "Sorunuzu yazın");
+    });
+
+    it("blocks the box at zero and says when it renews, in Türkiye time", async () => {
+        const { onSend, box } = setup(false, quota(0));
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Günlük soru sınırınız doldu. Yarın 00:00'da yenilenir.",
+        );
+        expect(box).toBeDisabled();
+        expect(box).toHaveAttribute("placeholder", "Günlük soru sınırınız doldu");
+        expect(screen.getByRole("button", { name: "Gönder" })).toBeDisabled();
+        await userEvent.type(box, "soru{Enter}");
+        expect(onSend).not.toHaveBeenCalled();
     });
 });

@@ -1,24 +1,36 @@
 "use client";
 
 import { Button, Textarea } from "@hukuk/ui";
+import { useResetTime } from "@hukuk/web-core/hooks/use-reset-time";
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+
+import type { ChatQuota } from "@/lib/chat-types";
 
 /** The question box at the bottom. Enter sends, Shift+Enter starts a new line. */
 export function Composer({
     disabled,
     onSend,
+    quota = null,
 }: {
     disabled: boolean;
     onSend: (text: string) => void;
+    /** The day's allowance; null (not read yet, or an unlimited role) shows nothing and blocks nothing. */
+    quota?: ChatQuota | null;
 }) {
     const t = useTranslations("chat.composer");
+    const resetTime = useResetTime();
+    const limit = quota?.limit ?? null;
+    const remaining = quota?.remaining ?? null;
+    const limited = limit !== null && remaining !== null;
+    const exhausted = remaining === 0;
+    const blocked = disabled || exhausted;
     const [text, setText] = useState("");
 
     function send(event?: FormEvent) {
         event?.preventDefault();
         const trimmed = text.trim();
-        if (!trimmed || disabled) return;
+        if (!trimmed || blocked) return;
         setText("");
         onSend(trimmed);
     }
@@ -41,8 +53,9 @@ export function Composer({
                     onChange={(event) => setText(event.target.value)}
                     onKeyDown={onKeyDown}
                     aria-label={t("label")}
-                    placeholder={t("placeholder")}
+                    placeholder={exhausted ? t("placeholderExhausted") : t("placeholder")}
                     rows={1}
+                    disabled={exhausted}
                     maxLength={4000}
                     className="max-h-44 min-h-11 flex-1 resize-none border-0 bg-transparent px-0 py-2.5 text-base focus-visible:outline-none"
                 />
@@ -50,11 +63,22 @@ export function Composer({
                     type="submit"
                     size="lg"
                     className="min-h-12 text-base font-semibold"
-                    disabled={disabled || !text.trim()}
+                    disabled={blocked || !text.trim()}
                 >
                     {t("send")}
                 </Button>
             </div>
+            {/* Always in the DOM: a live region added later is not announced by many screen readers. */}
+            <p
+                role="status"
+                className={`mx-auto max-w-read text-sm text-ink-2 ${limited ? "mt-2" : ""}`}
+            >
+                {!limited
+                    ? null
+                    : exhausted
+                      ? t("quotaExhausted", { time: resetTime(quota?.resets_at) })
+                      : t("quota", { remaining, limit })}
+            </p>
         </form>
     );
 }

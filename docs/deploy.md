@@ -229,7 +229,10 @@ Değişiklikten sonra `app` yeniden başlatılır; arama indeksinin yeniden kuru
 
 `web` tarayıcı girişidir; yalnız `APP_API_URL` ile app'e bağlanır.
 `CHAT_BACKEND=agent`, `AGENT_BASE_URL=http://agent:8000`,
-`CHAT_DAILY_LIMIT=50`, `AGENT_TIMEOUT_SECONDS=180` app ayarlarıdır.
+`CHAT_DAILY_LIMIT=20`, `AGENT_TIMEOUT_SECONDS=180` app ayarlarıdır.
+`CHAT_DAILY_LIMIT` yalnız `user` rolünün günlük yeni soru sayısıdır (`admin` ve `reviewer` sınırsız);
+gün Türkiye saatiyle 00:00'da yenilenir (Görev 31). Canlı ortamda bu değişken açıkça
+(ör. 50) verilmişse varsayılan 20 onu değiştirmez.
 `AGENT_SERVICE_KEY` app → agent, `KB_SERVICE_KEY` agent → app içindir;
 aynı değerleri ilgili iki servise secret olarak verin, repoya yazmayın; en az 16 karakter olmalı, `change` ile başlayan yer tutucular app ve agent açılışında reddedilir.
 Agent anahtarı en az 16 karakter ve gerçek rastgele değer olmalıdır.
