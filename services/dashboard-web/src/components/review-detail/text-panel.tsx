@@ -16,16 +16,11 @@ export function TextPanel({ fullText, editorialSummary }: Props) {
                 >
                     <p className="text-xs font-medium text-ink-3">{t("editorialLabel")}</p>
                     <p className="text-xs text-ink-3">{t("editorialNote")}</p>
-                    <p className="whitespace-pre-line font-serif text-sm text-ink-2">
-                        {editorialSummary}
-                    </p>
+                    <p className="whitespace-pre-line text-sm text-ink-2">{editorialSummary}</p>
                 </aside>
             ) : null}
             {fullText ? (
-                <article
-                    aria-label={t("title")}
-                    className="grid gap-4 font-serif text-base text-ink"
-                >
+                <article aria-label={t("title")} className="grid gap-4 text-base text-ink">
                     {paragraphs(fullText).map((paragraph, i) => (
                         <p key={i} className="whitespace-pre-line">
                             {paragraph}

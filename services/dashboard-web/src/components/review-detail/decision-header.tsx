@@ -28,7 +28,7 @@ export function DecisionHeader({ title, band, score, sourceStatus, queue, source
             >
                 {t("back")}
             </Link>
-            <h1 className="font-serif text-xl wrap-anywhere text-ink md:text-2xl">{title}</h1>
+            <h1 className="text-xl wrap-anywhere text-ink md:text-2xl">{title}</h1>
             <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={band === "high" || band === "medium" ? band : "low"}>
                     {labels.band(band)}

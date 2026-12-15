@@ -16,7 +16,7 @@ export function ScanHeader({ scan }: { scan: JournalScanItem }) {
             >
                 {t("back")}
             </Link>
-            <h1 className="font-serif text-xl wrap-anywhere text-ink md:text-2xl">
+            <h1 className="text-xl wrap-anywhere text-ink md:text-2xl">
                 {t("title", { date: format.startedAt(scan) })}
             </h1>
             <div className="flex flex-wrap items-center gap-2 text-sm text-ink-2">

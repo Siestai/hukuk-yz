@@ -76,7 +76,7 @@ export function VersionPanel({
                         <HelpTip name="versionHeading" scope="statutes" topic={t("heading")} />
                     </div>
                 ) : null}
-                <p className="font-serif leading-relaxed wrap-anywhere whitespace-pre-line text-ink">
+                <p className="leading-relaxed wrap-anywhere whitespace-pre-line text-ink">
                     {version.text}
                 </p>
                 {footnotes.length > 0 ? (

@@ -29,9 +29,11 @@ describe("TimelineExplorer", () => {
     it("opens on the newest version and shows its text, evidence and the difference to the previous one", () => {
         setup();
         expect(panel()).toHaveTextContent("Seçili sürüm: 01.01.2018 → bugün");
-        expect(panel().querySelector("p.font-serif")).toHaveTextContent(
+        const text = within(panel()).getByText(
             "İşçi arabulucuya başvurduktan sonra bir ay içinde dava açabilir.",
         );
+        expect(text.tagName).toBe("P");
+        expect(text).not.toHaveClass("font-serif");
         expect(within(panel()).getByText(messages.enums.evidenceBasis.act)).toBeInTheDocument();
         expect(
             within(panel()).getByText("7036 sayılı Kanun (kabul 12.10.2017)"),

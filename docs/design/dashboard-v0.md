@@ -29,7 +29,7 @@ Yön A (kurumsal) temel alınır: açık zemin, beyaz yüzeyler, beyaz yan menü
 | `--ui-radius` / `--ui-radius-sm`         | `8px` / `6px`                     |                                    |
 | `--row`                                  | `44px`                            | tablo satır yüksekliği             |
 
-Yazı: IBM Plex Sans (arayüz), IBM Plex Mono (esas/karar no, tarih, sayılar; hizalı karşılaştırma için), IBM Plex Serif (detay başlığı, karar metni, giriş alıntısı). Fontlar `next/font` ile kendi sunucumuzdan; dış CDN yok (CSP).
+Yazı (görev 30'dan beri): Geist (arayüz ve başlıklar, serif yok), IBM Plex Mono (esas/karar no, tarih, sayılar; hizalı karşılaştırma için). Renkler de görev 30'dan beri "Gece" (koyu varsayılan, açık tema sistem ayarıyla); değerler `services/dashboard-web/src/app/globals.css`'te, bu tablo `packages/ui` varsayılanlarıdır. Fontlar `next/font` ile kendi sunucumuzdan; dış CDN yok (CSP).
 
 ## Ekran kuralları
 

@@ -44,7 +44,7 @@ export function StatuteHeader({
                 {t("back")}
             </Link>
             <div className="flex items-start gap-2">
-                <h1 className="font-serif text-xl wrap-anywhere text-ink md:text-2xl">
+                <h1 className="text-xl wrap-anywhere text-ink md:text-2xl">
                     {t("heading", {
                         statute: statuteNumber,
                         article: article.title(articleNo, heading),

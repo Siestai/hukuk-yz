@@ -120,11 +120,9 @@
 }
 
 @theme {
-    --font-sans:
-        var(--font-plex-sans-latin), var(--font-plex-sans-ext), ui-sans-serif, system-ui, sans-serif;
+    --font-sans: ui-sans-serif, system-ui, sans-serif;
     --font-mono: var(--font-plex-mono-latin), var(--font-plex-mono-ext), ui-monospace, monospace;
-    --font-serif:
-        var(--font-plex-serif-latin), var(--font-plex-serif-ext), ui-serif, Georgia, serif;
+    --font-serif: var(--font-sans);
 }
 
 @layer base {

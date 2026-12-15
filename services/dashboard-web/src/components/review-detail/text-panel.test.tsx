@@ -6,12 +6,13 @@ import { renderWithIntl } from "@/test/intl";
 import { TextPanel } from "./text-panel";
 
 describe("TextPanel", () => {
-    it("keeps the paragraphs of the text in a serif block", () => {
+    it("keeps the paragraphs of the text in a block without serif", () => {
         renderWithIntl(
             <TextPanel fullText={"Birinci.\n\nİkinci\nsatır.\n\n\n"} editorialSummary="" />,
         );
         const article = screen.getByRole("article");
-        expect(article).toHaveClass("font-serif");
+        expect(article).toHaveClass("text-ink");
+        expect(article).not.toHaveClass("font-serif");
         expect(article.querySelectorAll("p")).toHaveLength(2);
         expect(article).toHaveTextContent("Birinci.İkinci satır.");
         expect(screen.queryByText(messages.review.detail.text.editorialLabel)).toBeNull();

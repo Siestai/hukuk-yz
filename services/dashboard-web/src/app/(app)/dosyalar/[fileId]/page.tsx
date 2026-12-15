@@ -63,7 +63,7 @@ export default async function FilePage({ params }: { params: Promise<{ fileId: s
                 >
                     {t("back")}
                 </Link>
-                <h1 className="font-serif text-xl wrap-anywhere text-ink md:text-2xl">
+                <h1 className="text-xl wrap-anywhere text-ink md:text-2xl">
                     {file.original_name ?? t("unnamed")}
                 </h1>
                 <div className="flex flex-wrap items-center gap-2">
