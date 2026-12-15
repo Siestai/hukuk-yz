@@ -28,6 +28,7 @@
     "files": "Dosyalar",
     "pendingFiles": "onay bekleyen dosya",
     "scans": "Taramalar",
+    "users": "Kullanıcılar",
     "waitlist": "Bekleme listesi"
   },
   "review": {
@@ -1182,6 +1183,86 @@
     "noAccess": {
       "title": "Bu sayfaya erişiminiz yok",
       "text": "Bekleme listesini yalnızca yöneticiler görebilir.",
+      "home": "Kuyruğa dön"
+    }
+  },
+  "users": {
+    "title": "Kullanıcılar",
+    "subtitle": "Hesapları siz açarsınız: kişiye davet bağlantısını iletirsiniz, parolasını kendisi belirler. Parola size görünmez.",
+    "neverLoggedIn": "Henüz giriş yapmadı",
+    "table": {
+      "label": "Kullanıcılar",
+      "name": "Ad soyad",
+      "email": "E-posta",
+      "role": "Rol",
+      "status": "Durum",
+      "lastLogin": "Son giriş",
+      "actions": "İşlemler"
+    },
+    "roles": {
+      "admin": "Yönetici",
+      "reviewer": "Denetçi",
+      "user": "Kullanıcı"
+    },
+    "badges": {
+      "pending": "Davet bekliyor",
+      "expired": "Süresi doldu",
+      "active": "Aktif",
+      "inactive": "Devre dışı"
+    },
+    "empty": {
+      "none": "Henüz kullanıcı yok."
+    },
+    "invite": {
+      "title": "Davet et",
+      "help": "Her satıra bir kişi yazın: e-posta, Ad Soyad (virgül ya da sekmeyle ayırın). En çok {max} satır.",
+      "lines": "Kişiler",
+      "placeholder": "ayse@ornek.com, Ayşe Yılmaz",
+      "role": "Rol",
+      "roles": {
+        "user": "Kullanıcı",
+        "reviewer": "Denetçi"
+      },
+      "preview": "Önizleme: {valid, number} geçerli, {invalid, number} hatalı satır.",
+      "tooMany": "En çok {max} kişi davet edilebilir.",
+      "invalidLine": "Satır {line}: {text}",
+      "submit": "Davet et ({count, number})",
+      "submitting": "Davet ediliyor...",
+      "result": {
+        "title": "Sonuç",
+        "shownOnce": "Bu bağlantılar yeniden gösterilmez; şimdi kopyalayın.",
+        "noBase": "WEB_BASE_URL ayarlı değil: bağlantılar yalnız yol içerir, başına sohbet adresini kendiniz ekleyin.",
+        "statuses": {
+          "created": "Oluşturuldu",
+          "exists": "Zaten kayıtlı",
+          "invalid": "Geçersiz"
+        },
+        "copyAll": "Tümünü kopyala",
+        "copyAllLabel": "Tüm bağlantıları kopyala"
+      }
+    },
+    "copy": {
+      "button": "Kopyala",
+      "one": "{name} bağlantısını kopyala",
+      "done": "Kopyalandı",
+      "failed": "Kopyalanamadı"
+    },
+    "actions": {
+      "reinvite": "Yeni bağlantı",
+      "reinviteLabel": "{name} için yeni bağlantı",
+      "deactivate": "Devre dışı bırak",
+      "deactivateLabel": "{name} hesabını devre dışı bırak",
+      "shownOnce": "Bu bağlantı yeniden gösterilmez; şimdi kopyalayın. Eski bağlantılar iptal edildi.",
+      "noBase": "WEB_BASE_URL ayarlı değil: bağlantı yalnız yol içerir, başına sohbet adresini kendiniz ekleyin.",
+      "confirmTitle": "Hesabı devre dışı bırak",
+      "confirmText": "{name} ({email}) hesabı kapatılır, açık oturumları sonlanır ve açık davet bağlantıları iptal edilir. Bu işlem buradan geri alınamaz.",
+      "cancel": "Vazgeç",
+      "confirm": "Devre dışı bırak",
+      "working": "İşleniyor..."
+    },
+    "noAccess": {
+      "title": "Bu sayfaya erişiminiz yok",
+      "text": "Kullanıcıları yalnızca yöneticiler görebilir.",
       "home": "Kuyruğa dön"
     }
   }

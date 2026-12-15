@@ -68,6 +68,29 @@ describe("api proxy", () => {
         expect(upstreamCall().init.method).toBe("DELETE");
     });
 
+    it.each([
+        ["POST", "admin/users/invite"],
+        ["POST", "admin/users/9c2d1f3a-5b6e-4c7d-8e9f-0a1b2c3d4e5f/reinvite"],
+        ["POST", "admin/users/9c2d1f3a-5b6e-4c7d-8e9f-0a1b2c3d4e5f/deactivate"],
+    ])("forwards %s %s (the users page)", async (method, path) => {
+        fetchMock.mockResolvedValue(new Response("{}"));
+        await call(POST, path, {
+            method,
+            body: "{}",
+            headers: { "content-type": "application/json" },
+        });
+        expect(upstreamCall().url).toBe(`http://app:8000/${path}`);
+    });
+
+    it.each(["admin/users", "admin/usersx/invite", "admin/other"])(
+        "does not forward %j (the user list is read by the server, not the browser)",
+        async (path) => {
+            const response = await call(GET, path);
+            expect(response.status).toBe(404);
+            expect(fetchMock).not.toHaveBeenCalled();
+        },
+    );
+
     it.each(["internal/health", "authx/login", "auth", "", "docs", "filesx/1"])(
         "answers 404 not_found for %j without calling the API",
         async (path) => {

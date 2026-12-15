@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page } from "@playwright/test";
 
 /** Demo fixture facts (infra/demo): 6 high, 4 medium, 2 low pending records, all invented. */
 export const DEMO = { total: 12, high: 6, medium: 4, low: 2 } as const;
@@ -144,4 +144,21 @@ export async function expectPagesDrawn(dialog: Locator, count: number): Promise<
             ),
         )
         .toEqual(Array<boolean>(count).fill(true));
+}
+
+/** A browser context of its own, signed in as `email` (not the shared session of the run). */
+export async function loginAs(
+    browser: Browser,
+    baseURL: string | undefined,
+    email: string,
+    password: string,
+) {
+    const context = await browser.newContext({ baseURL, locale: "tr-TR", storageState: undefined });
+    const page = await context.newPage();
+    await page.goto("/giris");
+    await page.getByLabel("E-posta").fill(email);
+    await page.getByLabel("Parola", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Giriş yap" }).click();
+    await page.waitForURL((url) => url.pathname === "/", { timeout: 20_000 });
+    return { context, page };
 }

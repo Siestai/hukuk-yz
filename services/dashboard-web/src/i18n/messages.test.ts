@@ -14,6 +14,7 @@ import {
     SCAN_STATUSES as JOURNAL_STATUSES,
     SCAN_TRIGGERS,
 } from "../lib/journal-scans";
+import { INVITE_ROLES, INVITE_ROW_STATUSES, USER_BADGES } from "../lib/users";
 import { WAITLIST_STATUSES } from "../lib/waitlist";
 import {
     BANDS,
@@ -113,6 +114,10 @@ const DYNAMIC_GROUPS: Record<string, readonly string[]> = {
     "enums.origin": ORIGINS,
     "waitlist.professions": schemaEnum("WaitlistEntryOut", "profession"),
     "waitlist.statuses": WAITLIST_STATUSES,
+    "users.roles": schemaEnum("AdminUserOut", "role"),
+    "users.badges": USER_BADGES,
+    "users.invite.roles": INVITE_ROLES,
+    "users.invite.result.statuses": INVITE_ROW_STATUSES,
     "journalScans.reasons": REASON_KEYS,
     "journalScans.detail.issues": ISSUE_COUNTS,
     "enums.scanWarning": SCAN_WARNINGS,

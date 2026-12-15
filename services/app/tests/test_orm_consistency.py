@@ -28,6 +28,7 @@ SEARCHABLE_MIGRATION = VERSIONS / "0023_chunk_searchable.py"
 DOCUMENTS_MIGRATION = VERSIONS / "0024_documents_legal_status.py"
 TERMS_MIGRATION = VERSIONS / "0025_user_terms_acceptance.py"
 WAITLIST_MIGRATION = VERSIONS / "0026_waitlist_entry.py"
+INVITE_MIGRATION = VERSIONS / "0027_user_invite.py"
 # Tables created by later migrations (0004: decision_verification; 0005: users and sessions;
 # 0007: login_attempt).
 LATER_TABLES = {
@@ -41,6 +42,7 @@ LATER_TABLES = {
     "file_deletion",
     "journal_scan",
     "waitlist_entry",
+    "user_invite",
 }
 
 
@@ -403,3 +405,35 @@ def test_waitlist_entry_table_enums_and_indexes_match_migration() -> None:
     }
     assert table.columns["email"].unique
     assert '"uq_waitlist_entry_email"' in source
+
+
+def test_user_invite_table_and_indexes_match_migration() -> None:
+    source = INVITE_MIGRATION.read_text()
+    migration = _load_migration(INVITE_MIGRATION)
+    assert (migration.revision, migration.down_revision) == ("0027", "0026")
+    table = Base.metadata.tables["user_invite"]
+    assert all(f'"{c.name}"' in source for c in table.columns)
+    assert {c.name for c in table.columns if not c.nullable} == {
+        "id",
+        "user_id",
+        "token_hash",
+        "created_by",
+        "created_at",
+        "expires_at",
+        "failed_attempts",
+    }
+    assert table.columns["used_at"].nullable
+    assert table.columns["revoked_at"].nullable
+    assert str(table.columns["failed_attempts"].server_default.arg) == "0"  # type: ignore[union-attr]
+    assert table.columns["token_hash"].unique
+    assert {tuple(c.name for c in i.columns) for i in table.indexes} == {
+        ("user_id",),
+        ("created_by",),
+    }
+    for name in (
+        "uq_user_invite_token_hash",
+        "fk_user_invite_created_by_app_user",
+        "ix_user_invite_user_id",
+        "ix_user_invite_created_by",
+    ):
+        assert f'"{name}"' in source, name

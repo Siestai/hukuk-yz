@@ -23,7 +23,7 @@ from app.models.misc import (
     TreatyArticleVersion,
 )
 from app.models.statute import Statute, StatuteArticle, StatuteArticleVersion
-from app.models.user import AppUser, LoginAttempt, UserSession
+from app.models.user import AppUser, LoginAttempt, UserInvite, UserSession
 from app.models.waitlist import WaitlistEntry
 
 __all__ = [
@@ -54,6 +54,7 @@ __all__ = [
     "StatuteArticleVersion",
     "Treaty",
     "TreatyArticleVersion",
+    "UserInvite",
     "UserSession",
     "WaitlistEntry",
 ]

@@ -64,3 +64,21 @@ class LoginAttempt(UuidPkMixin, Base):
     ip: Mapped[str | None]
     succeeded: Mapped[bool]
     attempted_at: Mapped[datetime] = mapped_column(server_default=text("now()"))
+
+
+class UserInvite(UuidPkMixin, Base):
+    """A one-time link that lets an invited person choose a password (task 36). The state
+    (pending, expired, accepted) is derived from `expires_at`, `used_at` and `revoked_at`."""
+
+    __tablename__ = "user_invite"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), index=True)
+    # SHA-256 hex of the opaque token in the link; the raw token is never stored.
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=text("now()"))
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+    # Passwords refused on this link; at `INVITE_MAX_FAILED_ATTEMPTS` the link is revoked.
+    failed_attempts: Mapped[int] = mapped_column(server_default=text("0"))

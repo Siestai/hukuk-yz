@@ -320,6 +320,41 @@ async def test_waitlist_entry_rejects_a_duplicate_email_and_an_unknown_label(
         await conn.execute(text(insert), {"email": "b@x.test", "profession": "doktor"})
 
 
+def test_the_user_invite_migration_downgrades_to_0026(
+    alembic_config: Config, database_url: str
+) -> None:
+    command.upgrade(alembic_config, "head")
+    assert "user_invite" in _tables(database_url)
+    command.downgrade(alembic_config, "0026")
+    assert "user_invite" not in _tables(database_url)
+    command.upgrade(alembic_config, "head")
+    assert "user_invite" in _tables(database_url)
+
+
+async def test_user_invite_rejects_a_duplicate_token_hash_and_an_unknown_user(
+    conn: AsyncConnection,
+) -> None:
+    admin = (
+        await conn.execute(
+            text(
+                "INSERT INTO app_user (email, display_name, role, password_hash) "
+                "VALUES ('a@x.test', 'A', 'admin', 'x') RETURNING id"
+            )
+        )
+    ).scalar_one()
+    insert = (
+        "INSERT INTO user_invite (user_id, token_hash, created_by, expires_at) "
+        "VALUES (:user, :hash, :admin, now())"
+    )
+    await conn.execute(text(insert), {"user": admin, "hash": "h1", "admin": admin})
+    with pytest.raises(IntegrityError):
+        await conn.execute(text(insert), {"user": admin, "hash": "h1", "admin": admin})
+    await conn.rollback()
+    with pytest.raises(IntegrityError):
+        await conn.execute(text(insert), {"user": uuid.uuid4(), "hash": "h2", "admin": admin})
+    await conn.rollback()
+
+
 async def test_login_attempt_is_indexed_for_the_limit_lookups_and_the_prune(
     conn: AsyncConnection,
 ) -> None:

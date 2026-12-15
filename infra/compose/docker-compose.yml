@@ -62,6 +62,9 @@ services:
       # of the IP hash and is required when WAITLIST_OPEN is true.
       WAITLIST_OPEN: ${WAITLIST_OPEN:-false}
       WAITLIST_IP_SECRET: ${WAITLIST_IP_SECRET:-}
+      # Invitation links of the dashboard (task 36): the chat app's address and the link lifetime.
+      WEB_BASE_URL: ${WEB_BASE_URL:-}
+      INVITE_TTL_DAYS: ${INVITE_TTL_DAYS:-7}
       # Journal scan (task 20; `python -m app.journal.scan`): seconds between requests to the site.
       JOURNAL_SCAN_DELAY_SECONDS: ${JOURNAL_SCAN_DELAY_SECONDS:-2}
     volumes:

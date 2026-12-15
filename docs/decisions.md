@@ -641,3 +641,14 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - Giriş ekranındaki "Hesabınızı yönetici açar." kalktı: yerine tanıtım sayfasındaki bekleme listesi bölümüne "Davet talebi bırakın" bağlantısı. Liste kapalıyken de bağlantı oradaki "yakında" notuna gider.
 - Boş sohbette örnek sorular **yalnız kutuya yazılır, göndermez** (kota harcanmasın); günlük kota dolunca ya da cevap beklenirken kapalıdır.
 - Sohbet içinde 401 artık "E-posta veya parola hatalı." değil "Oturumunuzun süresi doldu" der. Sunucu hata kodları değişmedi.
+
+### 2026-12-15 - Görev 36: davet bağlantısıyla hesap açma, kapalı beta (Claude Code; Orhan onayına tabi)
+
+- **Karar (açılış planı madde 7, C1):** hesabı yönetici dashboard'dan açar (`/kullanicilar`); kişi tek kullanımlık davet bağlantısıyla parolasını kendisi belirler. **Parola yöneticiye hiç görünmez.** Açık kayıt yok; bekleme listesi hâlâ kayıt değil.
+- **E-posta altyapısı yok:** bağlantıyı yönetici elle iletir (WhatsApp, e-posta). Bağlantı yalnız oluşturulduğu yanıtta görünür; veritabanında yalnız SHA-256 özeti durur, kaybolursa "Yeni bağlantı" ile eskisi iptal edilip yenisi üretilir.
+- Davetli hesap davet anında `app_user` satırı olarak açılır (rol `user`; yönetici `reviewer` de seçebilir, `admin` seçilemez): parolası hiçbir doğrulamadan geçemeyen sabit bir değerdir ve giriş ekranı bu hesapta da her zaman genel "E-posta veya parola hatalı." der. Davet durumu (`pending` / `expired` / `accepted` / `none`) `user_invite`'tan türetilir, `app_user`a sütun eklenmedi.
+- Bağlantı `INVITE_TTL_DAYS` (varsayılan 7) gün geçerlidir. Geçersiz bağlantı (yok, süresi dolmuş, kullanılmış, iptal, hesap kapalı) istemciye tek kodla (`invite_invalid`) söylenir; nedeni ayrılmaz. Aynı bağlantıda 10 reddedilen parola bağlantıyı iptal eder (`user_invite.failed_attempts`, spec'e ek tek sütun).
+- Hesabı devre dışı bırakmak oturumları ve açık bağlantıları da kapatır; CLI'daki `deactivate` aynı kodu kullanır. Yönetici kendini devre dışı bırakamaz.
+- **Bilinen sınır:** yönetici bağlantıyı yanlış kişiye iletirse o kişi hesabı etkinleştirir; bağlantı tek kullanımlıktır ve sahibi ilk girişte e-postayı görür, ama bağlantının iletildiği kanalın güvenliği bizim dışımızdadır.
+- **Kapsam dışı (sonraki işler):** bekleme listesinden tek tıkla davet, davet metni (Themis yazar), "şifremi unuttum" akışı, geri bildirim ekranı (C2).
+

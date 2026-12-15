@@ -204,3 +204,38 @@ async def test_an_open_waitlist_without_forwarded_ips_warns(
     finally:
         get_settings.cache_clear()
     assert ("the waitlist is open" in caplog.text) is warned
+
+
+@pytest.mark.parametrize("url", ["https://host/chat", "https://host/a/b/", "http://host:3000/x"])
+def test_web_base_url_takes_no_path(url: str) -> None:
+    with pytest.raises(ValueError, match="no path"):
+        Settings(
+            database_url="postgresql+asyncpg://x/y",
+            terms_version="v1",
+            web_base_url=url,
+            cookie_secure=False,
+        )
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [("https://host/", "https://host"), ("https://host:8443", "https://host:8443")],
+)
+def test_web_base_url_keeps_the_origin(given: str, kept: str) -> None:
+    settings = Settings(
+        database_url="postgresql+asyncpg://x/y", terms_version="v1", web_base_url=given
+    )
+    assert settings.web_base_url == kept
+
+
+def test_a_secure_cookie_refuses_an_http_link_base() -> None:
+    with pytest.raises(ValueError, match="COOKIE_SECURE"):
+        Settings(
+            database_url="postgresql+asyncpg://x/y", terms_version="v1", web_base_url="http://host"
+        )
+    Settings(
+        database_url="postgresql+asyncpg://x/y",
+        terms_version="v1",
+        web_base_url="http://host",
+        cookie_secure=False,
+    )

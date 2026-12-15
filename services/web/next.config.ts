@@ -14,7 +14,12 @@ const config: NextConfig = {
     transpilePackages: ["@hukuk/ui", "@hukuk/web-core"],
     // The repo's AGENTS.md and .claude/skills are the agent guidance; no generated copies.
     agentRules: false,
-    headers: async () => [{ source: "/:path*", headers: staticSecurityHeaders() }],
+    headers: async () => [
+        { source: "/:path*", headers: staticSecurityHeaders() },
+        // The invitation link is a credential: no outgoing request may carry it as referrer.
+        // Listed after the general rule, so its Referrer-Policy wins.
+        { source: "/davet/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+    ],
 };
 
 export default withNextIntl(config);

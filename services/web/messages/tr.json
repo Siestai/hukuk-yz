@@ -391,5 +391,20 @@
       "beta": "Glarus kapalı betadadır.",
       "signIn": "Giriş yap"
     }
+  },
+  "invite": {
+    "title": "Parolanızı belirleyin",
+    "intro": "Glarus davetiniz hazır. Hesabınız için bir parola belirleyin; ardından giriş yapmış olursunuz.",
+    "name": "Ad Soyad",
+    "email": "E-posta",
+    "password": "Parola",
+    "repeat": "Parola (tekrar)",
+    "hint": "En az {min} karakter.",
+    "tooShort": "Parola en az {min} karakter olmalı.",
+    "mismatch": "Parolalar eşleşmiyor.",
+    "submit": "Hesabı etkinleştir",
+    "submitting": "Kaydediliyor...",
+    "invalidTitle": "Davet bağlantısı çalışmıyor",
+    "toLogin": "Giriş ekranına git"
   }
 }

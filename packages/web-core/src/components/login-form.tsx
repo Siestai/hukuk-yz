@@ -8,6 +8,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { createApiClient } from "../api/client";
 import { apiError } from "../api/errors";
 import { useErrorMessage } from "../hooks/use-error-message";
+import { PasswordInput } from "./password-input";
 
 type Invalid = { email: boolean; password: boolean };
 
@@ -93,27 +94,16 @@ export function LoginForm({ next }: { next: string }) {
             </div>
             <div className="grid gap-2">
                 <Label htmlFor="password">{t("password")}</Label>
-                <div className="relative">
-                    <Input
-                        id="password"
-                        name="password"
-                        type={reveal ? "text" : "password"}
-                        autoComplete="current-password"
-                        ref={passwordRef}
-                        aria-invalid={invalid.password}
-                        aria-describedby={error ? ERROR_ID : undefined}
-                        className="h-11 pr-20 md:text-base"
-                    />
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        aria-label={reveal ? t("hidePassword") : t("showPassword")}
-                        onClick={() => setReveal((shown) => !shown)}
-                        className="absolute inset-y-0 right-0 h-11 min-w-11 px-3"
-                    >
-                        {reveal ? t("hide") : t("show")}
-                    </Button>
-                </div>
+                <PasswordInput
+                    id="password"
+                    name="password"
+                    autoComplete="current-password"
+                    inputRef={passwordRef}
+                    reveal={reveal}
+                    onRevealChange={setReveal}
+                    invalid={invalid.password}
+                    describedBy={error ? ERROR_ID : undefined}
+                />
             </div>
             <Button type="submit" size="lg" className="h-11" disabled={pending}>
                 {pending ? t("submitting") : t("submit")}

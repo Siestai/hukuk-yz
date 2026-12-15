@@ -87,6 +87,13 @@ Her kaynak türü kaydının üst kimliği.
 
 Davetli kapalı betanın bekleme listesi; kayıt değildir. İndeksler `(ip_hash, created_at)` (IP başına saatlik sınır: son bir saatteki satırlar sayılır, sayım ve ekleme hash başına `pg_advisory_xact_lock` altında) ve `(created_at)` (yönetici listesi). Aynı e-posta ikinci kez gelirse satır eklenmez (`ON CONFLICT DO NOTHING`), yanıt aynıdır. `ip_hash` API'den dönmez.
 
+### `user_invite` (Görev 36, Alembic 0027)
+| tablo | alanlar |
+|---|---|
+| `user_invite` | id, user_id (FK `app_user`), token_hash (SHA-256 hex, benzersiz; ham token saklanmaz), created_by (FK `app_user`, daveti açan yönetici), created_at, expires_at (`INVITE_TTL_DAYS`), used_at?, revoked_at?, failed_attempts (varsayılan 0) |
+
+Yönetici dashboard'dan hesabı açar, kişi bağlantıyla parolasını belirler. Davetli hesap `app_user` satırıdır; parolası `!invited` (argon2 özeti değil, hiçbir parola doğrulanmaz). Davet durumu sütun değil türetilen değerdir: kullanılmış bağlantı varsa `accepted`; parola hâlâ `!invited` ise açık bağlantı (kullanılmamış, iptal edilmemiş, süresi dolmamış) `pending`, yoksa `expired`; diğer hesaplar `none`. Bir bağlantı tek koşullu `UPDATE` ile kapanır (eşzamanlı iki gönderimde biri kazanır); 10 reddedilen parola, yeni bağlantı üretimi ve hesabın devre dışı bırakılması bağlantıyı iptal eder (`revoked_at`). İndeksler: `token_hash` benzersiz, `user_id`.
+
 ### `login_attempt` (Görev 10a)
 | tablo | alanlar |
 |---|---|
