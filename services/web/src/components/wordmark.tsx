@@ -3,26 +3,24 @@ import { useTranslations } from "next-intl";
 
 /**
  * "Glarus" with "by siestai" under it and the small mark: a rounded square with a G and an
- * orange dot (the full stop that ends a sentence). `dark` is for the side column and drawer.
+ * orange dot (the full stop that ends a sentence). One mark everywhere: a square in `ink-inv`
+ * (light on the dark theme, dark on the light one) with the `navy` letter, the same as the favicon
+ * and `Logo`, so it stands out from the page (>= 3:1) in both themes. `dark` only sets the text
+ * colors, for the side column and drawer.
  */
 export function Wordmark({ dark = false, className }: { dark?: boolean; className?: string }) {
     const t = useTranslations("brand");
     return (
         <div className={cn("flex min-w-0 items-center gap-3", className)}>
             <svg viewBox="0 0 44 44" aria-hidden="true" className="size-10 shrink-0">
-                <rect
-                    width="44"
-                    height="44"
-                    rx="10"
-                    className={dark ? "fill-ink-inv" : "fill-navy"}
-                />
+                <rect width="44" height="44" rx="10" className="fill-ink-inv" />
                 <text
                     x="21"
                     y="33"
                     textAnchor="middle"
                     fontSize="32"
                     fontWeight="600"
-                    className={dark ? "fill-navy" : "fill-ink-inv"}
+                    className="fill-navy"
                 >
                     {t("name").charAt(0)}
                 </text>

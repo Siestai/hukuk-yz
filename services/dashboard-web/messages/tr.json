@@ -2,7 +2,8 @@
   "brand": {
     "name": "Glarus",
     "subtitle": "Yönetim paneli",
-    "logoLabel": "Glarus logosu"
+    "logoLabel": "Glarus logosu",
+    "description": "Glarus yönetim paneli"
   },
   "login": {
     "title": "Giriş yap",

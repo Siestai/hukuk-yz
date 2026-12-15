@@ -46,4 +46,30 @@ describe("proxy matcher", () => {
         expect(matches("/_next/static/a.css")).toBe(false);
         expect(matches("/favicon.ico")).toBe(false);
     });
+
+    it.each([
+        "/opengraph-image",
+        "/apple-icon",
+        "/icon.svg",
+        "/manifest.webmanifest",
+        "/brand-icon/192",
+        "/brand-icon/512",
+        "/favicon.ico",
+    ])("skips the brand file %s", (path) => {
+        expect(matches(path)).toBe(false);
+    });
+
+    it.each([
+        "/opengraph-image-x",
+        "/apple-iconfoo",
+        "/icon.svgx",
+        "/brand-icon",
+        "/brand-icon/",
+        "/brand-icon/256",
+        "/brand-icon/192/x",
+        "/manifest.webmanifestx",
+        "/favicon.icox",
+    ])("sends %s through the proxy (auth and CSP)", (path) => {
+        expect(matches(path)).toBe(true);
+    });
 });

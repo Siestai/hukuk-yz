@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 
+import { brandMetadata } from "@/lib/brand-metadata";
 import { THEME_COLORS } from "@/lib/theme-color";
 import "./globals.css";
 
@@ -20,7 +21,7 @@ export const viewport: Viewport = {
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("brand");
-    return { title: t("name") };
+    return brandMetadata({ name: t("name"), description: t("description") });
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
