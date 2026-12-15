@@ -119,10 +119,27 @@ _MONTHS = re.compile(r"(?<![\w.,])(\d+)\s*ay(?!\w*\s*(?:önce|sonra))")
 _DAYS = re.compile(r"(?<![\w.,])(\d+)\s*gün")
 
 
+def _start_date(dates: set[date], end: date) -> date | None:
+    """The start of the service among the dates a text writes, none when it is not certain.
+    A lone date is the start. Two or more: the case's own `end` (the termination date, from the
+    intake) must be one of them and exactly one other date must remain, not after it. Any other
+    shape (the latest date is not the termination date, three unrelated dates, a start after
+    the termination) is ambiguous or contradictory: None, so the length is asked, not guessed."""
+    if len(dates) == 1:
+        (only,) = dates
+        return only if only <= end else None
+    others = dates - {end}
+    if end in dates and len(others) == 1:
+        (start,) = others
+        return start if start < end else None
+    return None
+
+
 def parse_tenure(text: str, end: date) -> tuple[Tenure | None, bool]:
     """The length of service `text` writes ("3 yıl", "5 yıl 3 ay", "15.03.2018'den beri") up to
     `end`, and whether it is given as a whole number of years ("3 yıl": exactly 3). A lone date is
-    the start of the service. None: nothing readable, or contradictory."""
+    the start of the service; a start and the termination date together give the length between
+    them (`_start_date`). None: nothing readable, or contradictory."""
     folded = alias_form(text)
     spans = dated_spans(text)
     for _, start, stop in reversed(spans):
@@ -131,9 +148,8 @@ def parse_tenure(text: str, end: date) -> tuple[Tenure | None, bool]:
     months = {int(m[1]) for m in _MONTHS.finditer(folded)}
     day_counts = {int(m[1]) for m in _DAYS.finditer(folded)}
     if not (years or months or day_counts):
-        if len({d for d, _, _ in spans}) == 1 and spans[0][0] <= end:
-            return tenure_between(spans[0][0], end), False
-        return None, False
+        began = _start_date({d for d, _, _ in spans}, end)
+        return (tenure_between(began, end), False) if began is not None else (None, False)
     if spans or len(years) > 1 or len(months) > 1 or len(day_counts) > 1:
         return None, False
     half = _HALF.search(folded) is not None

@@ -10,6 +10,7 @@ from hukuk_calc.tenure import Tenure
 from agent.amount_calc import (
     CEILING_UNVERIFIED,
     amount_calculation,
+    amount_inputs,
     asked_kinds,
     parse_tenure,
     parse_wage,
@@ -318,3 +319,70 @@ def test_an_unverified_ceiling_is_named_in_the_assumptions_of_a_kidem_amount() -
         _facts(("fesih_tarihi", "10.10.2026"), ("hizmet_suresi", "5 yıl")),
     )
     assert unknown is not None and CEILING_UNVERIFIED not in unknown.calculation.assumptions
+
+
+FOUND_Q = (
+    "01.03.2020 tarihinde işe başlayan, 15.09.2026'da işten çıkardığım işçinin kıdem tazminatı "
+    "ne kadar?"
+)
+END = date(2026, 9, 15)
+
+
+def test_start_and_termination_dates_in_the_question_give_the_length_and_the_amount() -> None:
+    facts = _facts(("ucret", "40000"), event=END)
+    inp = amount_inputs(FOUND_Q, facts)
+    assert inp.end == END and inp.tenure == Tenure(6, 6, 14) and not inp.tenure_whole_years
+
+    calc = _calc(FOUND_Q, facts)
+
+    assert calc is not None and calc.computed
+    assert calc.calculation.summary is not None and "TL" in calc.calculation.summary
+    assert "Çalışma süresi: 6 yıl 6 ay 14 gün" in calc.calculation.inputs
+    assert not calc.calculation.needs
+
+
+def test_the_ihbar_question_with_the_same_two_dates_is_computed_too() -> None:
+    q = FOUND_Q.replace("kıdem", "ihbar")
+    calc = _calc(q, _facts(("ucret", "40000"), event=END))
+
+    assert calc is not None and calc.computed
+    assert calc.calculation.summary is not None and "8 hafta" in calc.calculation.summary
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2020-03-01'de girdi, 2026-09-15'te çıktı",
+        "1 Mart 2020 ile 15 Eylül 2026 arasında çalıştı",
+        "01/03/2020 başlangıç, 15/09/2026 fesih",
+        "01.03.2020 - 15.09.2026",
+        "01.03.2020'den 15.09.2026'ya kadar",
+        "15.09.2026 tarihinde ayrıldı, işe girişi 01.03.2020",
+    ],
+)
+def test_two_dates_in_any_written_form_are_start_and_end(text: str) -> None:
+    assert parse_tenure(text, END) == (Tenure(6, 6, 14), False)
+    facts = _facts(("hizmet_suresi", text), ("ucret", "40000"), event=END)
+    assert amount_inputs("kıdem tazminatı ne kadar", facts).tenure == Tenure(6, 6, 14)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "15.09.2026 - 01.03.2020 ve 01.03.2027",  # start after the termination
+        "01.03.2027 - 15.09.2026",  # start after the termination
+        "01.03.2020 - 15.08.2026",  # the latest date is not the termination date
+        "01.03.2020, 05.06.2023, 15.09.2026",  # three dates: which is the start?
+        "3 yıl, 01.03.2020 - 15.09.2026",  # a length word and dates: contradiction is not guessed
+    ],
+)
+def test_ambiguous_or_contradictory_dates_give_no_length(text: str) -> None:
+    assert parse_tenure(text, END) == (None, False)
+
+
+def test_unreadable_length_is_asked_not_computed() -> None:
+    q = "01.03.2027 tarihinde başlayan işçiyi 15.09.2026'da çıkardım, kıdem tazminatı ne kadar?"
+    calc = _calc(q, _facts(("ucret", "40000"), event=END))
+
+    assert calc is not None and not calc.computed
+    assert any("Çalışma süresi" in n for n in calc.calculation.needs)
