@@ -8,7 +8,7 @@ import { openQueue } from "./helpers";
 const titleTip = (page: Page) =>
     page.getByRole("button", { name: "Bilgi: Karar inceleme kuyruğu" });
 const tipBox = (page: Page) => page.locator('[data-slot="info-tip-content"]');
-const welcome = (page: Page) => page.getByRole("region", { name: "Libria nedir?" });
+const welcome = (page: Page) => page.getByRole("region", { name: "Glarus nedir?" });
 
 test("the title tip opens by hover with a mouse, or by a tap on a phone, and Escape closes it", async ({
     page,
