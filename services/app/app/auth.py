@@ -31,7 +31,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, select, text
+from sqlalchemy import ColumnElement, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import make_session_factory
@@ -309,10 +309,19 @@ async def accept_terms(
     nothing: the first acceptance time stays."""
     if body.version != settings.terms_version:
         raise ApiError(409, ErrorCode.terms_version_mismatch)
-    if terms_required(user, settings):
-        user.terms_accepted_at = datetime.now(UTC)
-        user.terms_version = settings.terms_version
-        await db.commit()
+    # One conditional UPDATE, not read-then-write: two concurrent accepts both see "required",
+    # but only the first matches the WHERE; the second changes nothing, so the first
+    # acceptance time is kept.
+    await db.execute(
+        update(AppUser)
+        .where(
+            AppUser.id == user.id,
+            AppUser.terms_version.is_distinct_from(settings.terms_version),
+        )
+        .values(terms_accepted_at=datetime.now(UTC), terms_version=settings.terms_version)
+    )
+    await db.commit()
+    await db.refresh(user)
     return _user_out(user, settings)
 
 

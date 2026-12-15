@@ -225,6 +225,7 @@
     "termsCheck": "Kullanım Şartları'nı okudum, kabul ediyorum.",
     "privacyCheck": "Aydınlatma Metni'ni okudum.",
     "submit": "Devam et",
+    "submitHint": "Devam etmek için iki kutuyu işaretleyin",
     "submitting": "Kaydediliyor..."
   }
 }

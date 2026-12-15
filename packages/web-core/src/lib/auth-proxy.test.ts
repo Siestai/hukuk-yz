@@ -42,6 +42,9 @@ describe("authProxy", () => {
         expect(open("/kvkk").status).toBe(200);
         expect(open("/kvkk").headers.get("location")).toBeNull();
         expect(target(open("/kvkk/x"))).toBe(`/giris?next=${encodeURIComponent("/kvkk/x")}`);
+        for (const path of ["/kvkkfoo", "/kvkk-x"]) {
+            expect(target(open(path))).toBe(`/giris?next=${encodeURIComponent(path)}`);
+        }
         expect(target(open("/"))).toBe("/giris");
     });
 

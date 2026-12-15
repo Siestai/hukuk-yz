@@ -21,7 +21,7 @@ function Check({
 }) {
     const id = useId();
     return (
-        <div className="flex min-h-11 items-center gap-3">
+        <div className="flex items-center gap-3">
             <input
                 id={id}
                 type="checkbox"
@@ -29,7 +29,10 @@ function Check({
                 onChange={(event) => onChange(event.target.checked)}
                 className="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             />
-            <Label htmlFor={id} className="text-base leading-snug">
+            <Label
+                htmlFor={id}
+                className="flex min-h-11 flex-1 items-center text-base leading-snug"
+            >
                 {label}
             </Label>
         </div>
@@ -45,6 +48,8 @@ export function ConsentForm({ version }: { version: string }) {
     const [privacy, setPrivacy] = useState(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const hintId = useId();
+    const locked = !terms || !privacy || pending;
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -59,7 +64,11 @@ export function ConsentForm({ version }: { version: string }) {
                 router.replace("/");
                 return;
             }
-            setError(errorMessage(apiError(body).code));
+            const { code } = apiError(body);
+            // The text version changed while the page was open: fetch the current one from the
+            // server, or every retry would send the same stale version and get the same 409.
+            if (response.status === 409 && code === "terms_version_mismatch") router.refresh();
+            setError(errorMessage(code));
         } catch {
             setError(errorMessage("upstream_unavailable"));
         }
@@ -82,9 +91,17 @@ export function ConsentForm({ version }: { version: string }) {
                 <Check checked={terms} onChange={setTerms} label={t("termsCheck")} />
                 <Check checked={privacy} onChange={setPrivacy} label={t("privacyCheck")} />
             </fieldset>
-            <Button type="submit" size="lg" disabled={!terms || !privacy || pending}>
+            <Button
+                type="submit"
+                size="lg"
+                disabled={locked}
+                aria-describedby={!terms || !privacy ? hintId : undefined}
+            >
                 {pending ? t("submitting") : t("submit")}
             </Button>
+            <p id={hintId} className="sr-only">
+                {t("submitHint")}
+            </p>
         </form>
     );
 }

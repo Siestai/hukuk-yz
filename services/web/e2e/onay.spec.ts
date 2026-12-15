@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { acceptTerms, expectNoHorizontalScroll, logIn } from "./helpers";
+import { acceptTerms, expectNoHorizontalScroll, logIn, termsRequired } from "./helpers";
 
 // A user who has not accepted the terms yet: it is consumed by the first run, so each run needs a
 // new one (`make user email=... role=user`). Without it the screen is not exercised.
@@ -60,4 +60,12 @@ test("first login: consent screen, then the chat with the data notice", async ({
 
     await page.goto("/onay");
     await expect(page).not.toHaveURL(/\/onay$/);
+
+    // The acceptance is stored: the same user signs out, signs in again and is not asked again.
+    await page.getByRole("button", { name: "Çıkış yap" }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/giris/);
+    await logIn(page, fresh.email ?? "", fresh.password ?? "");
+    await expect(page.getByRole("heading", { name: "Ne öğrenmek istiyorsunuz?" })).toBeVisible();
+    await expect(page).not.toHaveURL(/\/onay$/);
+    expect(await termsRequired(page)).toBe(false);
 });

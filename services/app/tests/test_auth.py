@@ -621,6 +621,23 @@ async def test_accepting_twice_keeps_the_first_acceptance_time(
     assert again.json() == first
 
 
+async def test_concurrent_accepts_keep_one_acceptance_time(
+    client: httpx.AsyncClient, users_factory: SessionFactory
+) -> None:
+    user_id = await _add_user(users_factory, role=UserRole.user)
+    await _login(client)
+    responses = await asyncio.gather(
+        *(client.post("/auth/accept-terms", json={"version": CURRENT_TERMS}) for _ in range(4))
+    )
+    assert {r.status_code for r in responses} == {200}
+    times = {r.json()["terms_accepted_at"] for r in responses}
+    assert len(times) == 1
+    async with users_factory() as session:
+        stored = (await session.get(AppUser, user_id)).terms_accepted_at  # type: ignore[union-attr]
+    assert stored is not None
+    assert datetime.fromisoformat(times.pop()) == stored
+
+
 async def test_accepting_another_version_is_a_409_and_stores_nothing(
     client: httpx.AsyncClient, users_factory: SessionFactory
 ) -> None:
