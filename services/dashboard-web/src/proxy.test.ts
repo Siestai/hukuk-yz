@@ -1,7 +1,32 @@
 // @vitest-environment node
+import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
-import { config } from "./proxy";
+import { config, proxy } from "./proxy";
+
+describe("proxy", () => {
+    // Next calls the proxy with `(request, event)`; the event must not reach authProxy's
+    // `publicPaths` (it did, and every page answered 500). A plain object stands in for the event.
+    const call = (path: string, cookie?: string) => {
+        const request = new NextRequest(`https://dash.example.test${path}`, {
+            headers: cookie ? { cookie } : {},
+        });
+        const event = { waitUntil: () => {} };
+        return (proxy as (r: NextRequest, e: unknown) => Response)(request, event);
+    };
+
+    it("sends a signed-out visitor of / to /giris", () => {
+        const response = call("/");
+        expect(response.status).toBe(307);
+        expect(response.headers.get("location")).toBe("https://dash.example.test/giris");
+    });
+
+    it("lets a signed-in user through to a page", () => {
+        const response = call("/dosyalar", "hukuk_session=x");
+        expect(response.headers.get("location")).toBeNull();
+        expect(response.headers.get("Content-Security-Policy")).toContain("nonce-");
+    });
+});
 
 describe("proxy matcher", () => {
     // Next compiles `source` with path-to-regexp and anchors it, so a negative lookahead excludes
