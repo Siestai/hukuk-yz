@@ -55,12 +55,19 @@ admin_router = APIRouter(
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
+# The bucket of a request with no client address: the limit still counts, as one shared counter.
+UNKNOWN_CLIENT = "unknown"
+
+
 def ip_hash(ip: str | None, settings: Settings) -> str | None:
-    """HMAC-SHA256 hex of the client address; None when there is none (or no key: a closed form)."""
-    if ip is None or settings.waitlist_ip_secret is None:
+    """HMAC-SHA256 hex of the client address; None only without a key (a closed form).
+
+    A request with no client address (`request.client is None`) falls into one fixed bucket instead
+    of skipping the limit."""
+    if settings.waitlist_ip_secret is None:
         return None
     key = settings.waitlist_ip_secret.get_secret_value().encode()
-    return hmac.new(key, ip.encode(), hashlib.sha256).hexdigest()
+    return hmac.new(key, (ip or UNKNOWN_CLIENT).encode(), hashlib.sha256).hexdigest()
 
 
 @router.get("/status")
@@ -85,7 +92,8 @@ async def join_waitlist(
     hashed = ip_hash(request.client.host if request.client else None, settings)
     if hashed is not None:
         await db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtext(:hash))"), {"hash": f"waitlist:{hashed}"}
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:hash, 0))"),
+            {"hash": f"waitlist:{hashed}"},
         )
         newest = (
             (

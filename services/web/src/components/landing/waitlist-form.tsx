@@ -124,6 +124,7 @@ export function WaitlistForm({ consentVersion }: { consentVersion: string }) {
                         {(id, errorId) => (
                             <Input
                                 id={id}
+                                className="md:text-base lg:text-sm"
                                 name="full_name"
                                 autoComplete="name"
                                 maxLength={120}
@@ -138,6 +139,7 @@ export function WaitlistForm({ consentVersion }: { consentVersion: string }) {
                         {(id, errorId) => (
                             <Input
                                 id={id}
+                                className="md:text-base lg:text-sm"
                                 name="email"
                                 type="email"
                                 inputMode="email"
@@ -154,6 +156,7 @@ export function WaitlistForm({ consentVersion }: { consentVersion: string }) {
                         {(id, errorId) => (
                             <Select
                                 id={id}
+                                className="md:text-base lg:text-sm"
                                 name="profession"
                                 value={values.profession}
                                 onChange={(event) => set("profession", event.target.value)}
@@ -173,6 +176,7 @@ export function WaitlistForm({ consentVersion }: { consentVersion: string }) {
                         {(id, errorId) => (
                             <Input
                                 id={id}
+                                className="md:text-base lg:text-sm"
                                 name="city"
                                 autoComplete="address-level2"
                                 maxLength={80}
@@ -221,7 +225,7 @@ export function WaitlistForm({ consentVersion }: { consentVersion: string }) {
                             {problem("consent")}
                         </p>
                     </div>
-                    <div aria-hidden="true" className="sr-only">
+                    <div aria-hidden="true" inert className="sr-only">
                         <label htmlFor={honeypotId}>{t("honeypot")}</label>
                         <input
                             id={honeypotId}

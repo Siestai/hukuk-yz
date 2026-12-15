@@ -632,4 +632,6 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Kişisel veri:** ad, e-posta, meslek, şehir ve IP'nin HMAC özeti saklanır; düz IP saklanmaz. Aydınlatma metninde bekleme listesi için ayrı amaç ve saklama süresi bulunmuyor: **hukuki metne eklenmeli** (metne bu görevde dokunulmadı).
 - **Sayfa içeriği:** kanıtsız rakam, müşteri sayısı, kişi ve ortak adı yok (657 m.28 notu). Örnek cevap kartı "Örnek görünüm" etiketlidir ve gerçek çıktı değildir.
 - **Kapsam dışı:** e-posta gönderimi, davet akışı, toplu hesap açma.
+- **Bilinen sınır, e-posta işgali** (15.12.2026, düzeltme turu): ilk başvuran e-postanın sahibi olur; aynı e-postayla sonraki başvuru sessizce yok sayılır (aynı 202) ve admin listesinde görünmez, yani başkasının e-postasıyla önceden başvuran gerçek sahibini listeden dışarıda bırakabilir. Çift doğrulama (e-posta onayı) bu görevin kapsamı dışında; açık yayından önce düşünülecek.
+- **Bekleme listesi IP sınırı** (15.12.2026): istemci adresi yoksa (`request.client is None`) sınır atlanmaz, sabit bir kovada sayılır. `WAITLIST_OPEN` açık, `ENV` `dev` değil ve `FORWARDED_ALLOW_IPS` boşsa `app` başlangıçta ayrı bir uyarı verir (reddetmez).
 

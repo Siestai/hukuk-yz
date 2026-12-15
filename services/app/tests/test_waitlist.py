@@ -367,3 +367,31 @@ async def test_a_bad_status_or_an_unknown_entry_is_refused(
     )
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "not_found"
+
+
+async def test_a_request_without_a_client_address_is_still_limited(
+    waitlist_factory: Factory, database_url: str
+) -> None:
+    """`request.client` is None: one fixed bucket, not a way around the limit."""
+    settings = make_settings(database_url)
+    assert ip_hash(None, settings) is not None
+    assert ip_hash(None, settings) != ip_hash(CLIENT_IP, settings)
+    assert ip_hash(None, Settings(database_url=database_url)) is None
+
+    app.state.engine = make_engine(database_url)
+    app.dependency_overrides[get_settings] = lambda: settings
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, client=None),  # type: ignore[arg-type]
+            base_url="https://test",
+        ) as c:
+            for n in range(5):
+                assert (
+                    await c.post("/waitlist", json=form(email=f"n{n}@example.test"))
+                ).status_code == 202
+            blocked = await c.post("/waitlist", json=form(email="n5@example.test"))
+    finally:
+        app.dependency_overrides.clear()
+        await app.state.engine.dispose()
+    assert blocked.status_code == 429
+    assert len(await entries(waitlist_factory)) == 5

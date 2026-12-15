@@ -27,6 +27,8 @@ def _no_control_characters(value: str) -> str:
 def _email(value: str) -> str:
     if not _EMAIL.match(value):
         raise ValueError("not an e-mail address")
+    # The database has no `lower(email)` constraint: the API is the only way in, so this is the one
+    # place that makes the unique index case-insensitive.
     return value.lower()
 
 
