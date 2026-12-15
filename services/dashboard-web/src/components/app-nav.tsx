@@ -65,6 +65,11 @@ export function AppNav({ user, pending, pendingFiles, onNavigate }: AppNavProps)
                 <NavLink href="/taramalar" onNavigate={onNavigate}>
                     {t("nav.scans")}
                 </NavLink>
+                {user.role === "admin" ? (
+                    <NavLink href="/bekleme-listesi" onNavigate={onNavigate}>
+                        {t("nav.waitlist")}
+                    </NavLink>
+                ) : null}
                 {comingLater.map(({ key, help, label }) => (
                     <div key={key} className="flex items-center gap-2">
                         <span

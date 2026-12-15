@@ -58,6 +58,39 @@ describe("authProxy", () => {
         expect(get("/", session).status).toBe(200);
     });
 
+    it("sends / to the signed-out home when the app has one, and only without a session", () => {
+        const home = (path: string, cookie?: string) =>
+            authProxy(
+                new NextRequest(`http://localhost:3000${path}`, {
+                    headers: cookie ? { cookie } : {},
+                }),
+                ["/tanitim"],
+                { signedOutHome: "/tanitim" },
+            );
+        for (const path of ["/", "/?utm_source=x"]) {
+            const response = home(path);
+            expect(response.status).toBe(307);
+            expect(target(response)).toBe("/tanitim");
+            expect(response.headers.get("content-security-policy")).toBeTruthy();
+        }
+        // Signed in: the chat; the other protected paths still go to /giris.
+        expect(home("/", session).status).toBe(200);
+        expect(home("/", session).headers.get("location")).toBeNull();
+        expect(target(home("/konusmalar/1"))).toBe(
+            `/giris?next=${encodeURIComponent("/konusmalar/1")}`,
+        );
+        expect(home("/tanitim").status).toBe(200);
+        expect(home("/tanitim", session).status).toBe(200);
+    });
+
+    it("keeps sending / to /giris when no signed-out home is given (the dashboard)", () => {
+        for (const publicPaths of [undefined, ["/kvkk"]]) {
+            const response = authProxy(new NextRequest("http://localhost:3000/"), publicPaths);
+            expect(target(response)).toBe("/giris");
+        }
+        expect(target(get("/?x=1"))).toBe(`/giris?next=${encodeURIComponent("/?x=1")}`);
+    });
+
     it("sets a CSP whose script nonce is passed to the page and differs per request", () => {
         const [a, b] = [get("/giris"), get("/giris")];
         const csp = a.headers.get("content-security-policy") ?? "";

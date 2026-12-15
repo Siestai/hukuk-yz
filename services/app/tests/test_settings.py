@@ -142,3 +142,65 @@ def test_the_daily_question_limit_defaults_to_20(monkeypatch: pytest.MonkeyPatch
     monkeypatch.delenv("CHAT_DAILY_LIMIT", raising=False)
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused")
     assert Settings().chat_daily_limit == 20
+
+
+def test_the_waitlist_is_closed_by_default_and_opening_it_needs_its_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("WAITLIST_OPEN", "WAITLIST_IP_SECRET", "WAITLIST_MAX_PER_IP_HOUR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused")
+    settings = Settings()
+    assert settings.waitlist_open is False
+    assert settings.waitlist_ip_secret is None
+    assert settings.waitlist_max_per_ip_hour == 5
+    monkeypatch.setenv("WAITLIST_OPEN", "true")
+    with pytest.raises(ValidationError, match="WAITLIST_IP_SECRET"):
+        Settings()
+    monkeypatch.setenv("WAITLIST_IP_SECRET", "change-me")
+    with pytest.raises(ValidationError, match="real secret"):
+        Settings()
+    monkeypatch.setenv("WAITLIST_IP_SECRET", "a-real-secret-0123456789")
+    settings = Settings()
+    assert settings.waitlist_open is True
+    assert "a-real-secret" not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    ("env", "waitlist_open", "forwarded", "warned"),
+    [
+        ("production", True, "", True),
+        ("production", False, "", False),
+        ("production", True, "10.0.0.0/8", False),
+        ("dev", True, "", False),
+    ],
+)
+async def test_an_open_waitlist_without_forwarded_ips_warns(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    env: str,
+    waitlist_open: bool,
+    forwarded: str,
+    warned: bool,
+) -> None:
+    from fastapi import FastAPI
+
+    from app.main import lifespan
+    from app.settings import get_settings
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused@localhost/unused")
+    monkeypatch.setenv("ENV", env)
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", forwarded)
+    monkeypatch.setenv("WAITLIST_OPEN", str(waitlist_open).lower())
+    monkeypatch.setenv("WAITLIST_IP_SECRET", "waitlist-test-secret-0123456789")
+    # configure_logging swaps the root handlers, which would drop caplog's.
+    monkeypatch.setattr("app.main.configure_logging", lambda level: None)
+    get_settings.cache_clear()
+    app = FastAPI()
+    try:
+        with caplog.at_level("WARNING"):
+            async with lifespan(app):
+                pass
+    finally:
+        get_settings.cache_clear()
+    assert ("the waitlist is open" in caplog.text) is warned

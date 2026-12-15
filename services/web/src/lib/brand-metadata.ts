@@ -9,15 +9,23 @@ export const SITE_URL = "https://glarus.siestai.com";
 
 const LOCALE = "tr_TR";
 
-/** The title, description and share-card metadata of every page; the texts are messages. */
-export function brandMetadata(brand: { name: string; description: string }): Metadata {
+/**
+ * The title, description and share-card metadata of every page; the texts are messages. `title`
+ * is the page's own title (the landing page has one); without it the brand name is the title.
+ */
+export function brandMetadata(brand: {
+    name: string;
+    description: string;
+    title?: string;
+}): Metadata {
+    const title = brand.title ?? brand.name;
     return {
         metadataBase: new URL(SITE_URL),
-        title: brand.name,
+        title,
         description: brand.description,
         applicationName: brand.name,
         openGraph: {
-            title: brand.name,
+            title,
             description: brand.description,
             siteName: brand.name,
             locale: LOCALE,
@@ -25,7 +33,7 @@ export function brandMetadata(brand: { name: string; description: string }): Met
         },
         twitter: {
             card: "summary_large_image",
-            title: brand.name,
+            title,
             description: brand.description,
         },
     };

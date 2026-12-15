@@ -25,6 +25,8 @@ from app.review_statutes import router as review_statutes_router
 from app.search import router as search_router
 from app.settings import ChatRouteSettings, get_settings
 from app.statutes import router as statutes_router
+from app.waitlist import admin_router as admin_waitlist_router
+from app.waitlist import router as waitlist_router
 from hukuk_models import HealthResponse
 
 logger = logging.getLogger("app")
@@ -44,10 +46,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.chat_store = open_store(settings)
     logger.info("app started (env=%s)", settings.env)
     # uvicorn reads this variable itself; here it is only checked.
-    if settings.env != "dev" and not os.environ.get("FORWARDED_ALLOW_IPS", "").strip():
+    forwarded_empty = not os.environ.get("FORWARDED_ALLOW_IPS", "").strip()
+    if settings.env != "dev" and forwarded_empty:
         logger.warning(
             "FORWARDED_ALLOW_IPS is empty: the per-IP login limit sees only the proxy address"
         )
+        if settings.waitlist_open:
+            logger.warning(
+                "FORWARDED_ALLOW_IPS is empty and the waitlist is open: the waitlist per-IP limit "
+                "is one shared counter for everyone (the web service makes the call)"
+            )
     yield
     await app.state.engine.dispose()
 
@@ -94,6 +102,8 @@ def create_app(*, chat_backend: str | None = None) -> FastAPI:
         admin_acts_router,
         documents_router,
         search_router,
+        waitlist_router,
+        admin_waitlist_router,
     ):
         application.include_router(router)
     backend = chat_backend if chat_backend is not None else ChatRouteSettings().chat_backend

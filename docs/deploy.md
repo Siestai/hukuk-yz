@@ -50,7 +50,7 @@ hata vermez. Sır değerleri repoya yazılmaz.
 | `COOKIE_SECURE` | `true` (varsayılan; **false yapma**) |
 | `SESSION_TTL_HOURS` | `12` |
 | `LOGIN_MAX_FAILS_PER_EMAIL`, `LOGIN_MAX_FAILS_PER_IP`, `LOGIN_WINDOW_MINUTES` | `5`, `20`, `15` (varsayılan) |
-| `FORWARDED_ALLOW_IPS` | **`dashboard-web`'in compose ağındaki adresi ya da ağın CIDR'ı** (`docker network inspect <proje>_default`); `*` değil. Boş kalırsa `app` istemci IP'sini hep `dashboard-web` adresi görür ve IP başına giriş sınırı herkes için tek sayaç olur |
+| `FORWARDED_ALLOW_IPS` | **`dashboard-web` VE `web`'in compose ağındaki adresleri ya da ağın CIDR'ı** (bekleme listesi formunu `web` çağırır) (`docker network inspect <proje>_default`); `*` değil. Boş kalırsa `app` istemci IP'sini hep `dashboard-web` adresi görür ve IP başına giriş sınırı ve bekleme listesinin IP sınırı herkes için tek sayaç olur |
 | `TRUSTED_PROXY_HOPS` | `2`: önde Cloudflare proxy ve Traefik var (aşağıdaki DNS bölümüne bak). DNS kaydı "DNS only" yapılırsa `1` |
 | `FILE_STORE_ROOT` | Dosya deposunun konteyner içindeki yolu. Compose `app` ve `worker` için `/filestore` koyar (`filestore` adlı Docker volume, ikisine okuma-yazma bağlı); elle ayarlanmaz. Boşsa `/files` yükleme uç noktaları 503 verir, worker taramaz, karar PDF'i yalnız `ARCHIVE_ROOT`'tan gelir |
 | `FILE_DETECT_LLM_PROVIDER`, `FILE_DETECT_LLM_MODEL`, `FILE_DETECT_LLM_API_KEY`, `FILE_DETECT_LLM_BASE_URL` | Yüklemede tespitin LLM yedeği (Görev 13a). Varsayılan `none`: yalnız kurallar çalışır. `anthropic` + anahtar verilirse kuralların boş bıraktığı alanlar için belgenin ilk 2 sayfası (6.000 karakter) ve dosya adı Anthropic Messages API'sine gider (dosyanın kendisi gitmez). Sağlayıcı, bölge (`..._BASE_URL`) ve anahtar Orhan'ın kararıdır (`architecture.md`); worker'a verilir |
@@ -237,6 +237,13 @@ gün Türkiye saatiyle 00:00'da yenilenir (Görev 31). Canlı ortamda bu değiş
 kabul ettiği sürüm bundan farklıysa ya da yoksa onay ekranı yeniden çıkar ve `user` rolü onaya kadar soru
 gönderemez. Metinler değişince bu değer birlikte değiştirilir. Migration `0025` `app_user`a iki boş sütun
 ekler: mevcut kullanıcıların hepsi bir sonraki girişte onay görür.
+`WAITLIST_OPEN` (varsayılan `false`) tanıtım sayfasındaki (`/tanitim`) bekleme listesi formunu açar (Görev 34):
+kapalıyken sayfa "yakında" notu gösterir ve `POST /waitlist` 403 `waitlist_closed` döner. Aydınlatma metni
+onaylanmadan açılmaz. Açmak için `WAITLIST_IP_SECRET` (en az 16 rastgele karakter, repoya yazılmaz) da verilir:
+IP adresi düz saklanmaz, bu anahtarla HMAC'lenir (saatlik IP sınırı için); `WAITLIST_OPEN=true` ve anahtarsız
+açılış `app`'in başlangıcında reddedilir. IP başına saatlik yeni kayıt sınırı `WAITLIST_MAX_PER_IP_HOUR` (5).
+İstemci adresi `FORWARDED_ALLOW_IPS` ve web'in `TRUSTED_PROXY_HOPS` ayarlarından gelir (giriş sınırıyla aynı).
+Migration `0026` `waitlist_entry` tablosunu ve iki enum'u ekler.
 `AGENT_SERVICE_KEY` app → agent, `KB_SERVICE_KEY` agent → app içindir;
 aynı değerleri ilgili iki servise secret olarak verin, repoya yazmayın; en az 16 karakter olmalı, `change` ile başlayan yer tutucular app ve agent açılışında reddedilir.
 Agent anahtarı en az 16 karakter ve gerçek rastgele değer olmalıdır.

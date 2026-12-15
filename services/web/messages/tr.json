@@ -228,5 +228,151 @@
     "submit": "Devam et",
     "submitHint": "Devam etmek için iki kutuyu işaretleyin",
     "submitting": "Kaydediliyor..."
+  },
+  "landing": {
+    "meta": {
+      "title": "Glarus: iş ve SGK hukuku için kaynaklı cevap",
+      "description": "Mali müşavirler ve İK uzmanları için iş ve sosyal güvenlik hukuku sorularına mevzuat maddesi ve karar kaynaklarıyla cevap veren yapay zekâ asistanı. Davetli kapalı beta, bekleme listesi."
+    },
+    "header": {
+      "signIn": "Giriş yap",
+      "backToChat": "Sohbete dön"
+    },
+    "hero": {
+      "eyebrow": "Kapalı beta",
+      "title": "İş ve sosyal güvenlik hukuku sorularına kaynaklı cevap",
+      "lead": "Glarus, mali müşavirler ve İK uzmanları için çalışır. Sorunuzu yazarsınız; cevabın hangi mevzuat maddesine ve hangi karara dayandığını kaynağıyla birlikte görürsünüz.",
+      "cta": "Bekleme listesine katıl",
+      "note": "Beta davetle ilerliyor ve ücretsiz."
+    },
+    "different": {
+      "title": "Neyle farklı",
+      "items": {
+        "sources": {
+          "title": "Her cevapta kaynak ve madde",
+          "text": "Cevapta anılan mevzuat maddesi ve karar sistemdeki kayıttan okunur. Okunamayan ya da doğrulanamayan kaynak olduğunda cevap bunu açıkça yazar. Uzman onayı bekleyen kaynaklar “teyitsiz” etiketiyle gösterilir."
+        },
+        "date": {
+          "title": "Olay tarihindeki mevzuat",
+          "text": "Cevap, bugünün metnine göre değil, olayın olduğu tarihte yürürlükte olan metne göre kurulur. Olay tarihi bilinmiyorsa cevap bunu belirtir."
+        },
+        "calc": {
+          "title": "Tutarlar ayrı bir hesap motorunda",
+          "text": "İhbar ve kıdem tazminatı gibi tutarlar sohbet modelinin tahminiyle değil, parametreleri ve kaynağı belli bir hesap motoruyla hesaplanır."
+        }
+      }
+    },
+    "steps": {
+      "title": "Nasıl çalışır",
+      "items": {
+        "write": {
+          "title": "Soruyu yazın",
+          "text": "Olayı ve sorunuzu kendi cümlelerinizle yazın. Kişi adı ya da kimlik bilgisi yazmanız gerekmez."
+        },
+        "ask": {
+          "title": "Eksik bilgiyi sorar",
+          "text": "Cevabı değiştirecek bir bilgi eksikse (olay tarihi, çalışma süresi, ücret gibi) önce onu sorar."
+        },
+        "read": {
+          "title": "Kaynaklı cevabı okuyun",
+          "text": "Cevap özet ve gerekçesiyle gelir. Her maddenin yanındaki kaynağı açıp metnin kendisini görebilirsiniz."
+        }
+      }
+    },
+    "sample": {
+      "title": "Örnek görünüm",
+      "label": "Örnek görünüm",
+      "note": "Bu kart cevabın nasıl göründüğünü anlatmak için hazırlanmış kısa bir örnektir. Gerçek bir sohbet çıktısı değildir.",
+      "questionLabel": "Soru",
+      "question": "Dört yıl çalışmış bir işçinin iş sözleşmesi işveren tarafından süreli feshedilecek. İhbar süresi kaç haftadır?",
+      "headline": "Üç yıldan fazla çalışmış işçi için ihbar süresi 8 haftadır.",
+      "points": {
+        "rule": "İş Kanunu m.17'ye göre bildirim süresi, işçinin işyerindeki çalışma süresine bağlıdır: altı aydan az çalışmışsa 2 hafta, altı ay ile bir buçuk yıl arasında 4 hafta, bir buçuk yıl ile üç yıl arasında 6 hafta, üç yıldan fazla çalışmışsa 8 hafta.",
+        "case": "Dört yıllık çalışma üç yılı aştığı için 8 haftalık süre uygulanır.",
+        "minimum": "Bu süreler en az süredir; sözleşmeyle artırılabilir."
+      },
+      "sourceLabel": "Kaynak",
+      "source": "4857 sayılı İş Kanunu, m.17 (Süreli fesih)"
+    },
+    "trust": {
+      "title": "Sınırlar ve veri",
+      "items": {
+        "opinion": {
+          "title": "Hukuki görüş değildir",
+          "text": "Glarus bir araştırma yardımcısıdır. Cevaplar yapay zekâ yardımıyla üretilir; eksik ya da olayınıza uymayan sonuç verebilir. Kaynakları kontrol edin, kesin işlem için uzmana danışın."
+        },
+        "personalData": {
+          "title": "Kişisel veri yazmayın",
+          "text": "Sorularınıza kişi adı, T.C. kimlik numarası, adres gibi bilgi yazmayın; olayı bu bilgiler olmadan anlatın."
+        },
+        "data": {
+          "title": "Verileriniz",
+          "text": "Sunucularımız Avrupa Birliği'ndedir. Cevabı üretmek için sorunuz yurt dışındaki yapay zekâ hizmet sağlayıcılarına iletilir. Ayrıntılar ve haklarınız Aydınlatma Metni'ndedir."
+        }
+      },
+      "privacyLink": "Aydınlatma Metni'ni okuyun"
+    },
+    "faq": {
+      "title": "Sık sorulanlar",
+      "items": {
+        "price": {
+          "question": "Ücretli mi?",
+          "answer": "Beta süresince ücretsizdir. Her kullanıcı için günlük bir soru sınırı vardır."
+        },
+        "who": {
+          "question": "Kimler katılabilir?",
+          "answer": "Beta şimdilik davetle ilerliyor; açık kayıt yok. Bekleme listesine yazılırsanız sıra size geldiğinde davet edilirsiniz. Önce mali müşavirlerle başlıyoruz."
+        },
+        "opinion": {
+          "question": "Hukuki görüş veriyor mu?",
+          "answer": "Hayır. Glarus bir araştırma yardımcısıdır; cevapları kaynaklarıyla birlikte kontrol edin, kesin sonuç için uzmana danışın."
+        },
+        "scope": {
+          "question": "Hangi konuları kapsıyor?",
+          "answer": "Odağımız iş hukuku ve sosyal güvenlik hukuku. Kaynak kapsamı beta boyunca genişliyor."
+        },
+        "data": {
+          "question": "Verilerim nereye gidiyor?",
+          "answer": "Hangi verinin neden işlendiği, kimlere aktarıldığı ve haklarınız Aydınlatma Metni'nde yazılıdır."
+        }
+      }
+    },
+    "waitlist": {
+      "title": "Bekleme listesi",
+      "lead": "Davet sırası size geldiğinde ulaşacağız. Formu doldurmak hesap açmaz.",
+      "closedTitle": "Bekleme listesi yakında açılıyor",
+      "closedText": "Şimdilik başvuru almıyoruz. Açıldığında form bu sayfada görünecek.",
+      "form": {
+        "label": "Bekleme listesi başvurusu",
+        "fullName": "Ad soyad",
+        "email": "E-posta",
+        "profession": "Meslek",
+        "professionPlaceholder": "Seçin",
+        "city": "Şehir",
+        "consent": "<link>Aydınlatma Metni</link>'ni okudum; bekleme listesi için bilgilerimin işlenmesini kabul ediyorum.",
+        "honeypot": "Bu alanı boş bırakın",
+        "submit": "Bekleme listesine katıl",
+        "submitting": "Gönderiliyor...",
+        "success": "Başvurunuz alındı. Beta davetle ilerliyor; sıra size geldiğinde verdiğiniz e-posta adresinden ulaşılır.",
+        "professions": {
+          "mali_musavir": "Mali müşavir",
+          "ik_uzmani": "İK uzmanı",
+          "avukat": "Avukat",
+          "diger": "Diğer"
+        },
+        "errors": {
+          "fullName": "Ad ve soyadınızı yazın.",
+          "email": "Geçerli bir e-posta adresi yazın.",
+          "profession": "Mesleğinizi seçin.",
+          "city": "Şehrinizi yazın.",
+          "consent": "Devam etmek için kutuyu işaretleyin."
+        }
+      }
+    },
+    "footer": {
+      "label": "Alt bilgi",
+      "beta": "Glarus kapalı betadadır.",
+      "signIn": "Giriş yap"
+    }
   }
 }

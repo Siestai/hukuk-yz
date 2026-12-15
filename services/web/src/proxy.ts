@@ -17,7 +17,10 @@ export const config = {
     ],
 };
 
-// The legal texts are readable without a session (the login page links to them).
-const PUBLIC_PATHS = ["/kvkk", "/kullanim-sartlari"];
+// The landing page and the legal texts are readable without a session (the login page links to the
+// texts). A visitor without a session who opens `/` is sent to the landing page.
+const LANDING = "/tanitim";
+const PUBLIC_PATHS = [LANDING, "/kvkk", "/kullanim-sartlari"];
 
-export const proxy = (request: NextRequest) => authProxy(request, PUBLIC_PATHS);
+export const proxy = (request: NextRequest) =>
+    authProxy(request, PUBLIC_PATHS, { signedOutHome: LANDING });

@@ -24,6 +24,7 @@ from app.models.misc import (
 )
 from app.models.statute import Statute, StatuteArticle, StatuteArticleVersion
 from app.models.user import AppUser, LoginAttempt, UserSession
+from app.models.waitlist import WaitlistEntry
 
 __all__ = [
     "AdminAct",
@@ -54,4 +55,5 @@ __all__ = [
     "Treaty",
     "TreatyArticleVersion",
     "UserSession",
+    "WaitlistEntry",
 ]

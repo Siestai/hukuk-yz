@@ -120,3 +120,29 @@ describe("AppShell help", () => {
         expect(tip.closest("a")).toBeNull();
     });
 });
+
+describe("AppShell waitlist link", () => {
+    const side = (role: "admin" | "reviewer") => {
+        renderWithIntl(
+            <AppShell
+                user={{ display_name: "Baran Yılmaz", role }}
+                pending={null}
+                pendingFiles={null}
+            >
+                <p>içerik</p>
+            </AppShell>,
+        );
+        return within(screen.getByRole("complementary"));
+    };
+
+    it("is in the side navigation for an admin", () => {
+        expect(side("admin").getByRole("link", { name: "Bekleme listesi" })).toHaveAttribute(
+            "href",
+            "/bekleme-listesi",
+        );
+    });
+
+    it("is not there for a reviewer", () => {
+        expect(side("reviewer").queryByRole("link", { name: "Bekleme listesi" })).toBeNull();
+    });
+});

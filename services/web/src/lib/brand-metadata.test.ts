@@ -24,6 +24,14 @@ describe("brandMetadata", () => {
         expect(metadata.twitter).toMatchObject({ card: "summary_large_image" });
     });
 
+    it("takes the title of the page when it has one and keeps the brand as the site name", () => {
+        const page = brandMetadata({ name: "Glarus", description: "Tek cümle.", title: "Tanıtım" });
+        expect(page.title).toBe("Tanıtım");
+        expect(page.openGraph).toMatchObject({ title: "Tanıtım", siteName: "Glarus" });
+        expect(page.twitter).toMatchObject({ title: "Tanıtım" });
+        expect(page.applicationName).toBe("Glarus");
+    });
+
     it("resolves relative URLs against the public host", () => {
         expect(String(metadata.metadataBase)).toBe(`${SITE_URL}/`);
     });

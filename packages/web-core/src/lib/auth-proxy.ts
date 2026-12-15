@@ -13,15 +13,24 @@ function redirect(request: NextRequest, location: string, csp: string): NextResp
 /**
  * The page proxy of both apps (each app's proxy.ts owns the `config` matcher, which Next reads
  * statically). Cookie presence only: the real check is the API's (the app layout sends a stale
- * session to /giris). `publicPaths` are pages anyone may open, signed in or not.
+ * session to /giris). `publicPaths` are pages anyone may open, signed in or not. `signedOutHome`
+ * is where `/` sends a visitor without a session (the landing page of the chat app) instead of
+ * /giris; an app that gives none (the dashboard) keeps sending `/` to /giris.
  */
-export function authProxy(request: NextRequest, publicPaths: readonly string[] = []): NextResponse {
+export function authProxy(
+    request: NextRequest,
+    publicPaths: readonly string[] = [],
+    { signedOutHome }: { signedOutHome?: string } = {},
+): NextResponse {
     const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
     const csp = contentSecurityPolicy(nonce);
     const { pathname, search } = request.nextUrl;
     const signedIn = request.cookies.has(SESSION_COOKIE);
 
     if (pathname === "/giris" && signedIn) return redirect(request, "/", csp);
+    if (pathname === "/" && !signedIn && signedOutHome) {
+        return redirect(request, signedOutHome, csp);
+    }
     if (
         pathname !== "/giris" &&
         pathname !== "/oturum-sonu" &&
