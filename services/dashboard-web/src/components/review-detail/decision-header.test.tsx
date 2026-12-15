@@ -15,10 +15,10 @@ const base = {
 } as const;
 
 describe("DecisionHeader", () => {
-    it("shows the serif title, band, score and source status", () => {
+    it("shows the title (no serif), band, score and source status", () => {
         renderWithIntl(<DecisionHeader {...base} />);
         const title = screen.getByRole("heading", { level: 1, name: "KIDEM TAZMİNATI" });
-        expect(title).toHaveClass("font-serif");
+        expect(title).not.toHaveClass("font-serif");
         expect(screen.getByText(messages.enums.band.high)).toBeInTheDocument();
         expect(screen.getByText("100")).toBeInTheDocument();
         expect(screen.getByText(messages.enums.sourceStatus.analyzed)).toBeInTheDocument();

@@ -58,7 +58,7 @@ export function FileText({ fileId }: { fileId: string }) {
                     ) : (
                         <article
                             aria-label={t("label")}
-                            className="rounded-md border border-border bg-surface p-4 font-serif text-base wrap-anywhere whitespace-pre-wrap text-ink"
+                            className="rounded-md border border-border bg-surface p-4 text-base wrap-anywhere whitespace-pre-wrap text-ink"
                         >
                             {state.text}
                         </article>

@@ -5,6 +5,97 @@
 @source "../../../../packages/web-core/src";
 
 /*
+ * "Gece" theme of the dashboard (docs/tasks/30-dashboard-gece.md): the same token names and values
+ * as the chat app, so both apps look alike. Dark is the default, the light palette follows the
+ * system setting; there is no manual switch. Shared packages/ui/src/styles.css is not changed; the
+ * values below replace its tokens for this app only. A component never writes a color; it uses a
+ * token utility. One value differs from the chat: light `--primary-soft` is #f4f4f4 (chat #ededed),
+ * so the orange text of an active nav link and a badge reaches 4.5:1 on it.
+ */
+:root {
+    color-scheme: dark;
+    --bg: #0b0b0c;
+    --surface: #141416;
+    --surface-2: #0f0f11;
+    --sunken: #1b1b1e;
+    --ink: #ededef;
+    --ink-2: #b9b9bf;
+    --ink-3: #919199;
+    --line: #26262a;
+    --line-2: #1b1b1e;
+    --line-strong: #34343a;
+    --primary: #ff9e3d;
+    --primary-soft: #232327;
+    --primary-lip: #ff9e3d;
+    --primary-edge: #34343a;
+    --primary-bright: #ff9e3d;
+    --primary-foreground: #0b0b0c;
+    --accent: #ff9e3d;
+    --mark: rgb(255 158 61 / 28%);
+    --high: #5fd38d;
+    --high-soft: #12261a;
+    --medium: #e7d06a;
+    --medium-soft: #2a2510;
+    --low: #f2777a;
+    --low-soft: #2b1618;
+    --navy: #0f0f11;
+    --navy-2: #1b1b1e;
+    --navy-3: #0b0b0c;
+    --ink-inv: #ededef;
+    --ink-inv-2: #919199;
+    --scrim: #000000;
+    --focus-inv: #ff9e3d;
+    --ring: var(--primary);
+    --input: var(--line-strong);
+    --secondary-foreground: var(--ink);
+    --ui-radius: 6px;
+    --ui-radius-lg: 8px;
+    --lip: 0px;
+}
+
+@media (prefers-color-scheme: light) {
+    :root {
+        color-scheme: light;
+        --bg: #ffffff;
+        --surface: #fafafa;
+        --surface-2: #f6f6f6;
+        --sunken: #ededed;
+        --ink: #0e0e0e;
+        --ink-2: #474747;
+        --ink-3: #666666;
+        --line: #e2e2e2;
+        --line-2: #ededed;
+        --line-strong: #cdcdcd;
+        --primary: #b45309;
+        --primary-soft: #f4f4f4;
+        --primary-lip: #b45309;
+        --primary-edge: #cdcdcd;
+        --primary-bright: #b45309;
+        --primary-foreground: #ffffff;
+        --accent: #b45309;
+        --mark: rgb(180 83 9 / 22%);
+        --high: #107a3e;
+        --high-soft: #e3f3ea;
+        --medium: #7a5a00;
+        --medium-soft: #fbf3d9;
+        --low: #c8201c;
+        --low-soft: #fbe6e5;
+        --navy: #f6f6f6;
+        --navy-2: #ededed;
+        --navy-3: #ffffff;
+        --ink-inv: #0e0e0e;
+        --ink-inv-2: #666666;
+        --scrim: #0e0e0e;
+        --focus-inv: #b45309;
+    }
+}
+
+@theme {
+    --font-sans:
+        var(--font-geist-latin), var(--font-geist-ext), ui-sans-serif, system-ui, sans-serif;
+}
+
+/*
  * Text layer of PDF.js (selectable text over a drawn page). Reduced from pdfjs-dist's
  * pdf_viewer.css to what the plain viewer uses; PDF.js sets sizes and positions on the spans and
  * `--total-scale-factor` on the layer.

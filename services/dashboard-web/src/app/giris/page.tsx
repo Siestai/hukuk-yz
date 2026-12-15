@@ -24,27 +24,24 @@ export default async function LoginPage({
                     <Logo label={t("brand.logoLabel")} className="size-8" />
                     <div>
                         <p className="text-xl font-semibold leading-none">{t("brand.name")}</p>
-                        <p className="mt-1 text-xs uppercase tracking-wide text-primary-foreground/70">
+                        <p className="mt-1 text-xs uppercase tracking-wide text-primary-foreground">
                             {t("brand.subtitle")}
                         </p>
                     </div>
                 </div>
                 <figure className="max-w-md">
-                    <span
-                        aria-hidden="true"
-                        className="font-serif text-5xl text-primary-foreground/40"
-                    >
+                    <span aria-hidden="true" className="text-5xl text-primary-foreground/40">
                         {"“"}
                     </span>
-                    <blockquote className="font-serif text-2xl leading-snug">
+                    <blockquote className="text-2xl leading-snug">
                         <p>{quote.text}</p>
                     </blockquote>
-                    <figcaption className="mt-4 text-sm text-primary-foreground/70">
+                    <figcaption className="mt-4 text-sm text-primary-foreground">
                         {"— "}
                         {quote.author}
                     </figcaption>
                 </figure>
-                <p className="text-sm text-primary-foreground/70">{t("login.internalNotice")}</p>
+                <p className="text-sm text-primary-foreground">{t("login.internalNotice")}</p>
             </section>
             <section className="flex flex-1 items-center justify-center p-6">
                 <div className="w-full max-w-sm">
