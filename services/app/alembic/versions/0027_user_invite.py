@@ -15,7 +15,7 @@ opens the account and passes a link on. One row per link:
 
 The state of an invitation (pending, expired, accepted) is derived from these rows, `app_user`
 gets no new column. Indexes: the unique `token_hash` serves the link lookup, `user_id` the user
-list.
+list, `created_by` the lookup of the links one admin made.
 
 Downgrade drops the table (the links are lost; accounts stay).
 """
@@ -57,6 +57,8 @@ def upgrade() -> None:
         sa.UniqueConstraint("token_hash", name="uq_user_invite_token_hash"),
     )
     op.create_index("ix_user_invite_user_id", "user_invite", ["user_id"])
+    # Both FKs keep the default RESTRICT: there is no user deletion, accounts are only switched off.
+    op.create_index("ix_user_invite_created_by", "user_invite", ["created_by"])
 
 
 def downgrade() -> None:

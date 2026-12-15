@@ -75,7 +75,7 @@ class UserInvite(UuidPkMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), index=True)
     # SHA-256 hex of the opaque token in the link; the raw token is never stored.
     token_hash: Mapped[str] = mapped_column(unique=True)
-    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(server_default=text("now()"))
     expires_at: Mapped[datetime]
     used_at: Mapped[datetime | None]

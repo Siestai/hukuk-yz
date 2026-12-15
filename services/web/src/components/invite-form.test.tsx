@@ -62,6 +62,18 @@ describe("InviteForm", () => {
         expect(post).not.toHaveBeenCalled();
     });
 
+    it("ties the failing fields to the error message for assistive technology", async () => {
+        await fill(PASSWORD, `${PASSWORD}x`);
+        const password = screen.getByLabelText(messages.invite.password);
+        const repeat = screen.getByLabelText(messages.invite.repeat);
+        const message = await screen.findByText(messages.invite.mismatch);
+        expect(message).toHaveAttribute("id", "invite-error");
+        for (const field of [password, repeat]) {
+            expect(field).toHaveAttribute("aria-invalid", "true");
+            expect(field.getAttribute("aria-describedby")?.split(" ")).toContain("invite-error");
+        }
+    });
+
     it("refuses a repeat that differs", async () => {
         await fill(PASSWORD, `${PASSWORD}x`);
         expect(await screen.findByText(messages.invite.mismatch)).toBeVisible();

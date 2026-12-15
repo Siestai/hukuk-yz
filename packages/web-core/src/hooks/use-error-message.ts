@@ -42,6 +42,8 @@ export function useErrorMessage() {
                 return t("invite_not_applicable");
             case "cannot_deactivate_self":
                 return t("cannot_deactivate_self");
+            case "last_admin":
+                return t("last_admin");
             case "waitlist_closed":
                 return t("waitlist_closed");
             case "waitlist_version_mismatch":

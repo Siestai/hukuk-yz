@@ -483,3 +483,155 @@ async def test_an_admin_cannot_deactivate_themselves(
     assert (await client.get("/auth/me", headers=headers)).status_code == 200
     missing = await client.post(f"/admin/users/{uuid.uuid4()}/deactivate", headers=headers)
     assert missing.status_code == 404
+
+
+# --- lock order and the last admin ------------------------------------------------------------
+
+RACES = 12
+
+
+async def second_admin(
+    client: httpx.AsyncClient, factory: Factory
+) -> tuple[dict[str, str], uuid.UUID]:
+    await add_user(factory, "admin2@x.test")
+    token = (await login(client, "admin2@x.test")).json()["token"]
+    return {"authorization": f"Bearer {token}"}, (await user_by_email(factory, "admin2@x.test")).id
+
+
+async def active_admins(factory: Factory) -> int:
+    async with factory() as session:
+        return (
+            await session.scalar(
+                select(func.count())
+                .select_from(AppUser)
+                .where(AppUser.role == UserRole.admin, AppUser.is_active.is_(True))
+            )
+            or 0
+        )
+
+
+async def test_accepting_and_reinviting_in_parallel_never_deadlocks(
+    client: httpx.AsyncClient, factory: Factory
+) -> None:
+    headers = await admin_headers(client, factory)
+    for i in range(RACES):
+        email = f"davetli{i}@x.test"
+        token = await invite_one(client, headers, email)
+        user_id = (await user_by_email(factory, email)).id
+        accept, reinvite = await asyncio.gather(
+            client.post(f"/auth/invite/{token}", json={"password": f"{NEW_PASSWORD} {i}"}),
+            client.post(f"/admin/users/{user_id}/reinvite", headers=headers),
+        )
+        outcome = (accept.status_code, reinvite.status_code)
+        # Either the password was set first (the account then takes no new link), or the new
+        # link replaced the old one before it was used.
+        assert outcome in {(200, 409), (404, 200)}, outcome
+        stored = await user_by_email(factory, email)
+        assert (stored.password_hash != UNUSABLE_PASSWORD_HASH) == (outcome == (200, 409))
+
+
+async def test_accepting_and_deactivating_in_parallel_never_deadlocks(
+    client: httpx.AsyncClient, factory: Factory
+) -> None:
+    headers = await admin_headers(client, factory)
+    for i in range(RACES):
+        email = f"davetli{i}@x.test"
+        token = await invite_one(client, headers, email)
+        user_id = (await user_by_email(factory, email)).id
+        accept, deactivate = await asyncio.gather(
+            client.post(f"/auth/invite/{token}", json={"password": f"{NEW_PASSWORD} {i}"}),
+            client.post(f"/admin/users/{user_id}/deactivate", headers=headers),
+        )
+        assert deactivate.status_code == 200
+        assert accept.status_code in {200, 404}, accept.status_code
+        assert not (await user_by_email(factory, email)).is_active
+        if accept.status_code == 200:
+            # The session the acceptance opened is ended by the deactivation that followed.
+            me = await client.get(
+                "/auth/me", headers={"authorization": f"Bearer {accept.json()['token']}"}
+            )
+            assert me.status_code == 401
+        assert (await client.get(f"/auth/invite/{token}")).status_code == 404
+
+
+async def test_an_admin_can_be_deactivated_while_another_stays(
+    client: httpx.AsyncClient, factory: Factory
+) -> None:
+    headers = await admin_headers(client, factory)
+    _, other = await second_admin(client, factory)
+    response = await client.post(f"/admin/users/{other}/deactivate", headers=headers)
+    assert response.status_code == 200
+    assert await active_admins(factory) == 1
+
+
+async def test_two_admins_deactivating_each_other_leave_one(
+    client: httpx.AsyncClient, factory: Factory
+) -> None:
+    for i in range(RACES):
+        async with factory() as session:
+            await session.execute(text("DELETE FROM user_session"))
+            await session.execute(text("DELETE FROM user_invite"))
+            await session.execute(text("DELETE FROM app_user"))
+            await session.commit()
+        first = await admin_headers(client, factory)
+        second, second_id = await second_admin(client, factory)
+        first_id = (await user_by_email(factory, "admin@x.test")).id
+        a, b = await asyncio.gather(
+            client.post(f"/admin/users/{second_id}/deactivate", headers=first),
+            client.post(f"/admin/users/{first_id}/deactivate", headers=second),
+        )
+        # The one that comes second is refused: 409 when it was signed in before the first
+        # committed, 401 when its session was already ended.
+        assert sorted((a.status_code, b.status_code))[0] == 200, (i, a.text, b.text)
+        assert sorted((a.status_code, b.status_code))[1] in {401, 409}, (i, a.text, b.text)
+        assert await active_admins(factory) == 1
+
+
+async def test_the_last_active_admin_is_refused_with_409(
+    client: httpx.AsyncClient, factory: Factory
+) -> None:
+    caller = await admin_headers(client, factory)
+    _, last_id = await second_admin(client, factory)
+    caller_id = (await user_by_email(factory, "admin@x.test")).id
+    # The caller is signed in, then another request switches the caller off while this one
+    # waits for the admin rows: what is left is the one admin the caller aims at.
+    async with factory() as holder:
+        await holder.execute(
+            text("SELECT id FROM app_user WHERE role = 'admin' ORDER BY id FOR UPDATE")
+        )
+        request = asyncio.create_task(
+            client.post(f"/admin/users/{last_id}/deactivate", headers=caller)
+        )
+        await asyncio.sleep(0.5)
+        assert not request.done()
+        await holder.execute(update(AppUser).where(AppUser.id == caller_id).values(is_active=False))
+        await holder.commit()
+    response = await request
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "last_admin"
+    assert await active_admins(factory) == 1
+    assert (await user_by_email(factory, "admin2@x.test")).is_active
+
+
+async def test_accepting_locks_the_user_before_the_link(
+    client: httpx.AsyncClient, factory: Factory
+) -> None:
+    """The order of reinvite and deactivate is user, then link; accept must take the same one,
+    or a parallel pair can each hold what the other waits for."""
+    token = await invite_one(client, await admin_headers(client, factory))
+    user_id = (await user_by_email(factory, "yeni@x.test")).id
+    async with factory() as holder:
+        await holder.execute(
+            text("SELECT id FROM app_user WHERE id = :i FOR UPDATE"), {"i": user_id}
+        )
+        request = asyncio.create_task(
+            client.post(f"/auth/invite/{token}", json={"password": NEW_PASSWORD})
+        )
+        await asyncio.sleep(1.0)  # past the password hashing: now it waits for the user row
+        assert not request.done()
+        # The link row is still free: accept has not touched it before the user is its own.
+        await holder.execute(
+            text("SELECT id FROM user_invite WHERE user_id = :i FOR UPDATE NOWAIT"), {"i": user_id}
+        )
+        await holder.rollback()
+    assert (await request).status_code == 200

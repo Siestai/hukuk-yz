@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -114,6 +115,8 @@ class Settings(BaseSettings):
         url = value.strip().rstrip("/")
         if not url.startswith(("http://", "https://")) or "?" in url or "#" in url:
             raise ValueError("WEB_BASE_URL must be an http(s) address such as https://host")
+        if urlparse(url).path not in ("", "/"):
+            raise ValueError("WEB_BASE_URL must have no path: https://host, not https://host/x")
         return url
 
     @field_validator("agent_service_key", "kb_service_key", "waitlist_ip_secret")
@@ -133,6 +136,15 @@ class Settings(BaseSettings):
     def _waitlist_needs_its_secret(self) -> "Settings":
         if self.waitlist_open and self.waitlist_ip_secret is None:
             raise ValueError("WAITLIST_OPEN needs WAITLIST_IP_SECRET: the key of the IP hash")
+        return self
+
+    @model_validator(mode="after")
+    def _secure_cookie_needs_https_links(self) -> "Settings":
+        if self.cookie_secure and self.web_base_url and self.web_base_url.startswith("http://"):
+            raise ValueError(
+                "WEB_BASE_URL is http:// while COOKIE_SECURE is on: an invitation link must be "
+                "https (set COOKIE_SECURE=false only for local development over http)"
+            )
         return self
 
     @field_validator("archive_root", "file_store_root", "chat_fixtures_dir")

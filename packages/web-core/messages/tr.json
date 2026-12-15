@@ -51,6 +51,7 @@
     "invite_invalid": "Bu davet bağlantısı geçersiz ya da süresi dolmuş. Sizi davet eden kişiden yeni bağlantı isteyin.",
     "invite_not_applicable": "Bu hesap için yeni bağlantı üretilemez: parolasını belirlemiş ya da devre dışı.",
     "cannot_deactivate_self": "Kendi hesabınızı devre dışı bırakamazsınız.",
+    "last_admin": "Son aktif yönetici devre dışı bırakılamaz. Önce başka bir yönetici hesabı açın.",
     "waitlist_closed": "Bekleme listesi şu an kapalı. Yakında açılacak.",
     "waitlist_rate_limited": "Bu bağlantıdan çok fazla başvuru yapıldı. {minutes, plural, other {# dakika}} sonra tekrar deneyin.",
     "waitlist_version_mismatch": "Aydınlatma Metni güncellendi; sayfa yenilendi. Güncel metni okuyup tekrar gönderin.",

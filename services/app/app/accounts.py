@@ -253,7 +253,23 @@ async def reinvite_user(
 async def deactivate(user_id: uuid.UUID, db: Db, admin: AdminUser) -> AdminUserOut:
     if user_id == admin.id:
         raise ApiError(409, ErrorCode.cannot_deactivate_self)
+    # The active admins are locked first, in id order, then the target: two admins switching
+    # each other off in parallel take turns (no lock cycle) and the second one sees one admin.
+    active_admins = (
+        (
+            await db.execute(
+                select(AppUser.id)
+                .where(AppUser.role == UserRole.admin, AppUser.is_active.is_(True))
+                .order_by(AppUser.id)
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
+    )
     user = await _user_or_404(db, user_id)
+    if user.role == UserRole.admin and user.is_active and len(active_admins) <= 1:
+        raise ApiError(409, ErrorCode.last_admin)
     await deactivate_user(db, user)
     await db.commit()
     await db.refresh(user)
@@ -335,35 +351,37 @@ async def accept_invite(
     except ValueError:
         await _count_failure(db, hashed, now)
         raise ApiError(422, ErrorCode.validation_error, {"fields": ["password"]}) from None
-    # Closing the link is one conditional UPDATE, not read-then-write: of two parallel
-    # submissions only one matches, the other waits for the row and then matches nothing.
-    user_id = (
+    # Lock order is user, then link: the same as reinvite and deactivate (`_user_or_404`), so
+    # a parallel accept and reinvite / deactivate wait for each other and cannot deadlock.
+    owner_id = (
+        await db.execute(select(UserInvite.user_id).where(UserInvite.token_hash == hashed))
+    ).scalar_one_or_none()
+    locked = (
+        None
+        if owner_id is None
+        else (
+            await db.execute(select(AppUser).where(AppUser.id == owner_id).with_for_update())
+        ).scalar_one_or_none()
+    )
+    if locked is None or not locked.is_active or locked.password_hash != UNUSABLE_PASSWORD_HASH:
+        await db.rollback()
+        raise ApiError(404, ErrorCode.invite_invalid)
+    # Closing the link is one conditional UPDATE, not read-then-write: the user row is held, so
+    # a second submission waits for it, then finds the password set and matches nothing.
+    closed = (
         await db.execute(
             update(UserInvite)
             .where(UserInvite.token_hash == hashed, _is_open(now))
             .values(used_at=now)
-            .returning(UserInvite.user_id)
+            .returning(UserInvite.id)
         )
     ).scalar_one_or_none()
-    changed = (
-        user_id is not None
-        and (
-            await db.execute(
-                update(AppUser)
-                .where(
-                    AppUser.id == user_id,
-                    AppUser.is_active.is_(True),
-                    AppUser.password_hash == UNUSABLE_PASSWORD_HASH,
-                )
-                .values(password_hash=password_hash)
-                .returning(AppUser.id)
-            )
-        ).scalar_one_or_none()
-        is not None
-    )
-    if user_id is None or not changed:
+    if closed is None:
         await db.rollback()
         raise ApiError(404, ErrorCode.invite_invalid)
+    locked.password_hash = password_hash
+    await db.flush()
+    user_id = locked.id
     user = await db.get(AppUser, user_id)
     assert user is not None
     session_token = await start_session(db, user, response, settings, now)

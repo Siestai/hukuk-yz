@@ -70,6 +70,8 @@ class ErrorCode(StrEnum):
     # a new link for an account that has its password already, or is switched off (task 36)
     invite_not_applicable = "invite_not_applicable"
     cannot_deactivate_self = "cannot_deactivate_self"
+    # the only active admin cannot be switched off: nobody could sign in to the dashboard (task 36)
+    last_admin = "last_admin"
     chat_unavailable = "chat_unavailable"  # no chat backend is configured (CHAT_BACKEND)
     # the fixture backend knows only the hand-made questions of eval/fixtures
     chat_no_fixture = "chat_no_fixture"

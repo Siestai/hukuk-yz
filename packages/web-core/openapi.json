@@ -2616,6 +2616,7 @@
           "invite_invalid",
           "invite_not_applicable",
           "cannot_deactivate_self",
+          "last_admin",
           "chat_unavailable",
           "chat_no_fixture",
           "clarification_not_pending",

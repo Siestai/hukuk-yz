@@ -426,10 +426,14 @@ def test_user_invite_table_and_indexes_match_migration() -> None:
     assert table.columns["revoked_at"].nullable
     assert str(table.columns["failed_attempts"].server_default.arg) == "0"  # type: ignore[union-attr]
     assert table.columns["token_hash"].unique
-    assert {tuple(c.name for c in i.columns) for i in table.indexes} == {("user_id",)}
+    assert {tuple(c.name for c in i.columns) for i in table.indexes} == {
+        ("user_id",),
+        ("created_by",),
+    }
     for name in (
         "uq_user_invite_token_hash",
         "fk_user_invite_created_by_app_user",
         "ix_user_invite_user_id",
+        "ix_user_invite_created_by",
     ):
         assert f'"{name}"' in source, name
