@@ -29,7 +29,7 @@ export function BrandMark({ size }: { size: number }) {
                     display: "flex",
                     marginRight: size * 0.06,
                     fontSize: size * (32 / 44),
-                    fontWeight: 700,
+                    fontWeight: 600,
                     color: BRAND_COLORS.navy,
                 }}
             >
@@ -50,6 +50,12 @@ export function BrandMark({ size }: { size: number }) {
     );
 }
 
+/**
+ * One cache policy for every generated brand image (the URLs carry no content hash, so one day
+ * rather than immutable): apple-icon, brand-icon/[size], opengraph-image and favicon.ico.
+ */
+export const BRAND_CACHE_CONTROL = "public, max-age=86400";
+
 /** A square PNG icon: the mark on the dark background, with room around it. */
 export function brandIconResponse(size: number): ImageResponse {
     return new ImageResponse(
@@ -65,7 +71,7 @@ export function brandIconResponse(size: number): ImageResponse {
         >
             <BrandMark size={Math.round(size * 0.68)} />
         </div>,
-        { width: size, height: size },
+        { width: size, height: size, headers: { "Cache-Control": BRAND_CACHE_CONTROL } },
     );
 }
 
@@ -86,7 +92,7 @@ export async function brandIcoResponse(): Promise<Response> {
     return new Response(Buffer.concat([header, png]), {
         headers: {
             "Content-Type": "image/x-icon",
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": BRAND_CACHE_CONTROL,
         },
     });
 }

@@ -623,3 +623,4 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **`metadataBase` sabit** `https://glarus.siestai.com` (env değil).
 - **Logo geçici:** asıl logo kararı sonra (Orhan); G işareti o zamana kadar. Karar gelince işaret `BrandMark`, `Wordmark`, `Logo` ve `icon.svg`'de değişir.
 - **Dashboard** arama motorlarına kapalı (`noindex`).
+- **Önbellek (düzeltme turu):** üretilen marka görselleri (`apple-icon`, `brand-icon/[size]`, `opengraph-image`, `favicon.ico`) aynı politikayı kullanır: `Cache-Control: public, max-age=86400`. URL'lerde içerik hash'i yok, bu yüzden `immutable` değil, 1 gün. G harfi ağırlığı her yerde 600.

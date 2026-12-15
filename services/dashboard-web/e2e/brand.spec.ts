@@ -18,6 +18,14 @@ test("the icons and manifest answer without a session", async ({ request }) => {
     }
 });
 
+// The share image is a chat-app feature: the dashboard has none and is not previewed.
+test("the dashboard has no share image", async ({ page, request }) => {
+    const response = await request.get("/opengraph-image", { maxRedirects: 0 });
+    expect(response.status()).toBe(404);
+    await page.goto("/giris");
+    await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
+});
+
 test("the login page links the manifest and icons, and is not indexed", async ({ page }) => {
     await page.goto("/giris");
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(

@@ -1,4 +1,4 @@
-import { BrandMark } from "@hukuk/web-core/components/brand-image";
+import { BRAND_CACHE_CONTROL, BrandMark } from "@hukuk/web-core/components/brand-image";
 import { BRAND_COLORS } from "@hukuk/web-core/lib/brand-colors";
 import { ImageResponse } from "next/og";
 import { getTranslations } from "next-intl/server";
@@ -28,7 +28,7 @@ export default async function OpengraphImage() {
                     display: "flex",
                     marginTop: 48,
                     fontSize: 104,
-                    fontWeight: 700,
+                    fontWeight: 600,
                     color: BRAND_COLORS.ink,
                 }}
             >
@@ -47,6 +47,6 @@ export default async function OpengraphImage() {
                 {t("description")}
             </div>
         </div>,
-        size,
+        { ...size, headers: { "Cache-Control": BRAND_CACHE_CONTROL } },
     );
 }

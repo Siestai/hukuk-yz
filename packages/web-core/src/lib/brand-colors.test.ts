@@ -26,3 +26,21 @@ describe("BRAND_COLORS", () => {
         });
     });
 });
+
+describe("icon.svg", () => {
+    // The SVG icon cannot import the module, so its hex values are checked against it instead.
+    it.each(apps)("of %s uses only BRAND_COLORS values", (app) => {
+        const svg = readFileSync(
+            join(import.meta.dirname, `../../../../services/${app}/src/app/icon.svg`),
+            "utf8",
+        );
+        const hexes = [...svg.matchAll(/#[0-9a-f]{3,8}\b/gi)].map((m) => m[0].toLowerCase());
+        expect(hexes.length).toBeGreaterThan(0);
+        const allowed = Object.values(BRAND_COLORS) as string[];
+        for (const hex of hexes) expect(allowed, hex).toContain(hex);
+        // The mark: square `ink`, letter `navy`, dot `primary`.
+        expect(svg).toContain(`fill="${BRAND_COLORS.ink}"`);
+        expect(svg).toContain(`fill="${BRAND_COLORS.navy}"`);
+        expect(svg).toContain(`fill="${BRAND_COLORS.primary}"`);
+    });
+});
