@@ -119,12 +119,50 @@ _MONTHS = re.compile(r"(?<![\w.,])(\d+)\s*ay(?!\w*\s*(?:önce|sonra))")
 _DAYS = re.compile(r"(?<![\w.,])(\d+)\s*gün")
 
 
+# Words near a date in a free question that say it is the day the service began ...
+_START_CUE = re.compile(
+    r"(?<!\w)(?:başla|girdi|giriş|girdim|işe alın|işe alı|itibaren|beri|göreve)"
+    r"|(?<!\w)\w+(?:dan|den|tan|ten) beri"
+)
+# ... and words that say it is another event of the case (a notice, a warning, a payment, a report,
+# a leave), which a start date is not.
+_OTHER_EVENT = re.compile(
+    r"(?<!\w)(?:ihbar|bildirim|bildir|uyarı|ihtar|tebliğ|ödeme|ödedi|ödendi|rapor|izin)"
+)
+_NEXT_DATE_IN = re.compile(r"\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{4}|\d{4}-\d{1,2}-\d{1,2}")
+
+
+def _near(folded: str, start: int, stop: int) -> str:
+    """The words around a date: up to 45 characters after it (not past the next date) and 25
+    before it."""
+    after = folded[stop : stop + 45]
+    if (nxt := _NEXT_DATE_IN.search(after)) is not None:
+        after = after[: nxt.start()]
+    return f"{folded[max(0, start - 25) : start]} {after}"
+
+
+def _is_the_start(folded: str, spans: list[tuple[date, int, int]], start: date, end: date) -> bool:
+    """A free question's second date is the start of the service only when the text says so: a
+    beginning word next to it, or it is written before the termination date and no word next to
+    it names another event. "çıkardım 15.09.2026, ihbarı 01.08.2026'da verdim" has a second date
+    that is the notice, not the hire; reading it as the start would print a wrong length with a
+    TL amount, where asking costs one question (md. 25, the safe side)."""
+    own = [(a, b) for d, a, b in spans if d == start]
+    for a, b in own:
+        near = _near(folded, a, b)
+        if _START_CUE.search(near):
+            return True
+    first_end = min((a for d, a, _ in spans if d == end), default=0)
+    return any(a < first_end and not _OTHER_EVENT.search(_near(folded, a, b)) for a, b in own)
+
+
 def _start_date(dates: set[date], end: date) -> date | None:
     """The start of the service among the dates a text writes, none when it is not certain.
     A lone date is the start. Two or more: the case's own `end` (the termination date, from the
-    intake) must be one of them and exactly one other date must remain, not after it. Any other
-    shape (the latest date is not the termination date, three unrelated dates, a start after
-    the termination) is ambiguous or contradictory: None, so the length is asked, not guessed."""
+    intake) must be one of them and exactly one other date must remain, before it (a later one is
+    a contradiction, not a start). Any other shape (the latest date is not the termination date,
+    three unrelated dates, a start after the termination) is ambiguous or contradictory: None, so
+    the length is asked, not guessed."""
     if len(dates) == 1:
         (only,) = dates
         return only if only <= end else None
@@ -135,20 +173,28 @@ def _start_date(dates: set[date], end: date) -> date | None:
     return None
 
 
-def parse_tenure(text: str, end: date) -> tuple[Tenure | None, bool]:
+def parse_tenure(text: str, end: date, *, free_text: bool = False) -> tuple[Tenure | None, bool]:
     """The length of service `text` writes ("3 yıl", "5 yıl 3 ay", "15.03.2018'den beri") up to
     `end`, and whether it is given as a whole number of years ("3 yıl": exactly 3). A lone date is
     the start of the service; a start and the termination date together give the length between
-    them (`_start_date`). None: nothing readable, or contradictory."""
+    them (`_start_date`). `free_text`: `text` is the user's whole question, not the value of the
+    service-length fact, so a second date must also read as a start (`_is_the_start`); a fact
+    value is a short answer to "how long did they work", so its two dates are the span.
+    None: nothing readable, or contradictory."""
     folded = alias_form(text)
     spans = dated_spans(text)
+    dated = folded
     for _, start, stop in reversed(spans):
         folded = folded[:start] + " " + folded[stop:]
     years = {int(m[1]) for m in _YEARS.finditer(folded)}
     months = {int(m[1]) for m in _MONTHS.finditer(folded)}
     day_counts = {int(m[1]) for m in _DAYS.finditer(folded)}
     if not (years or months or day_counts):
-        began = _start_date({d for d, _, _ in spans}, end)
+        dates = {d for d, _, _ in spans}
+        began = _start_date(dates, end)
+        if began is not None and free_text and len(dates) > 1:
+            if not _is_the_start(dated, spans, began, end):
+                began = None
         return (tenure_between(began, end), False) if began is not None else (None, False)
     if spans or len(years) > 1 or len(months) > 1 or len(day_counts) > 1:
         return None, False
@@ -183,7 +229,7 @@ def amount_inputs(question: str, facts: CaseFacts) -> AmountInputs:
     if end is not None:
         tenure, whole = parse_tenure(written, end) if written else (None, False)
         if tenure is None and not written:
-            tenure, whole = parse_tenure(question, end)
+            tenure, whole = parse_tenure(question, end, free_text=True)
     stated = _fact(facts, WAGE_FACT)
     wage = parse_wage(stated) if stated else None
     if wage is None and stated is None and (from_question := stated_wage(question)) is not None:
