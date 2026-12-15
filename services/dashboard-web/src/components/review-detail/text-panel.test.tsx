@@ -11,6 +11,7 @@ describe("TextPanel", () => {
             <TextPanel fullText={"Birinci.\n\nİkinci\nsatır.\n\n\n"} editorialSummary="" />,
         );
         const article = screen.getByRole("article");
+        expect(article).toHaveClass("text-ink");
         expect(article).not.toHaveClass("font-serif");
         expect(article.querySelectorAll("p")).toHaveLength(2);
         expect(article).toHaveTextContent("Birinci.İkinci satır.");

@@ -18,6 +18,7 @@ describe("DecisionHeader", () => {
     it("shows the title (no serif), band, score and source status", () => {
         renderWithIntl(<DecisionHeader {...base} />);
         const title = screen.getByRole("heading", { level: 1, name: "KIDEM TAZMİNATI" });
+        expect(title).toHaveClass("text-ink");
         expect(title).not.toHaveClass("font-serif");
         expect(screen.getByText(messages.enums.band.high)).toBeInTheDocument();
         expect(screen.getByText("100")).toBeInTheDocument();
