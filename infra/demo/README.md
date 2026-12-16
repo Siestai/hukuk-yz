@@ -25,6 +25,9 @@ telif ve KVKK nedeniyle repoda yok) ihtiyaç duymadan inceleme arayüzünü ve u
   kaydı yapar (kaynak "Otomatik tarama", dergi sayfası bağlantısı). Ağ yok; `make demo-data` karar
   yükleyicisinden sonra çalıştırır, tekrar çalıştırmak bir şey yapmaz. Bu iki kayıt hiçbir
   e2e senaryosunda onaylanmaz ve yüksek bantta değildir (toplu onay taramanın kayıtlarını atlar).
+- `feedback.py`: geri bildirim ekranı (Görev 37) için bir demo kullanıcı (parolası yok), iki soru-cevaplık
+  bir sohbet ve üç geri bildirim (olumsuz + tür + nokta + doğrusu; olumlu; puansız + uzun yorum).
+  `make demo-data` `journal_scans.py`den sonra çalıştırır; sabit kimlikler, tekrar çalıştırmak bir şey yapmaz.
 - `generate.py`: hepsini baştan üretir (`python infra/demo/generate.py`; çıktı deterministiktir).
   `statutes.jsonl`, gerçek bir çıktıdan yeniden seçmek için `--statutes <statutes.jsonl>` ister;
   verilmezse dokunulmaz.

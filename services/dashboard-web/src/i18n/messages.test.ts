@@ -7,6 +7,7 @@ import { BULK_FAILURE_CODES } from "../lib/bulk-approve";
 import { HELP_TOPICS, STATUTE_HELP_TOPICS } from "../lib/help-topics";
 import { FIELD_ERRORS } from "../lib/decision-edits";
 import { MATCH_REASONS, SUGGESTION_SOURCES } from "../lib/file-suggestions";
+import { FEEDBACK_RATINGS } from "../lib/feedback";
 import { DOC_TYPES, REVIEW_STATUSES, SCAN_STATUSES, SCAN_WARNINGS } from "../lib/files";
 import {
     ISSUE_COUNTS,
@@ -112,6 +113,9 @@ const DYNAMIC_GROUPS: Record<string, readonly string[]> = {
     "enums.journalStatus": JOURNAL_STATUSES,
     "enums.journalTrigger": SCAN_TRIGGERS,
     "enums.origin": ORIGINS,
+    "feedback.ratings": FEEDBACK_RATINGS,
+    "feedback.kinds": schemaEnum("FeedbackKindCount", "kind"),
+    "feedback.modes": schemaEnum("FeedbackAdminItem", "mode"),
     "waitlist.professions": schemaEnum("WaitlistEntryOut", "profession"),
     "waitlist.statuses": WAITLIST_STATUSES,
     "users.roles": schemaEnum("AdminUserOut", "role"),

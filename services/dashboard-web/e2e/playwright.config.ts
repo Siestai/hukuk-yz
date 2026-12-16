@@ -50,6 +50,7 @@ export default defineConfig({
                 "detail.spec.ts",
                 "info-tips.spec.ts",
                 "journal-scans.spec.ts",
+                "feedback.spec.ts",
             ],
             grepInvert: /@mobile/,
             use: browser,

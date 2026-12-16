@@ -711,3 +711,65 @@ class FeedbackExport(Feedback):
     """Admin-only feedback export, including the submitting user's identity."""
 
     user_id: uuid.UUID
+
+
+FEEDBACK_KINDS: tuple[FeedbackKind, ...] = (
+    "wrong_source",
+    "wrong_conclusion",
+    "missing",
+    "unclear",
+    "other",
+)
+
+# The rating filter of the admin feedback screen; `none` is feedback with no rating.
+FeedbackRatingFilter = Literal["up", "down", "none"]
+
+
+class FeedbackAdminItem(ChatModel):
+    """One feedback row of the admin screen (task 37): the feedback, who sent it, the answer it is
+    about and the question before it. Stored turns older than the current schema leave the fields
+    read from the payload empty."""
+
+    id: uuid.UUID
+    rating: Literal["up", "down"] | None
+    kind: FeedbackKind | None
+    point_index: int | None
+    comment: str
+    correction: str
+    created_at: datetime
+    user_id: uuid.UUID
+    user_email: str
+    user_display_name: str
+    turn_id: uuid.UUID
+    conversation_id: uuid.UUID
+    mode: ChatMode
+    model: str | None
+    turn_created_at: datetime
+    # `Answer.headline` of the turn; None for a turn without an answer.
+    answer_headline: str | None
+    # The text of `Answer.points[point_index]`; None when the feedback is about the whole answer.
+    point_text: str | None
+    # The last question the user asked in the conversation before the answer.
+    question_text: str | None
+
+
+class FeedbackAdminList(ChatModel):
+    items: list[FeedbackAdminItem]
+    # Pass it back as `cursor` for the next page; None on the last page.
+    next_cursor: str | None
+
+
+class FeedbackKindCount(ChatModel):
+    kind: FeedbackKind
+    count: int
+
+
+class FeedbackSummary(ChatModel):
+    """The counts of the feedback a filter selects (the same filter as the list)."""
+
+    total: int
+    up: int
+    down: int
+    unrated: int
+    # Every kind, zero included; feedback with no kind is in `total` only.
+    kinds: list[FeedbackKindCount]

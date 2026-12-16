@@ -14,7 +14,8 @@ const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 const forward = createApiProxy({
     allowedPrefixes: ["auth/", "review/", "files/", "admin/waitlist/", "admin/users/"],
-    allowedPaths: ["files", "admin/waitlist"],
+    // `admin/feedback` is the page after a cursor ("Daha fazla yükle"); the summary is read by the server.
+    allowedPaths: ["files", "admin/waitlist", "admin/feedback"],
     frameHeaders: apiFrameHeaders,
     limits: (method, path) =>
         method === "POST" && UPLOAD_PATH.test(path)
