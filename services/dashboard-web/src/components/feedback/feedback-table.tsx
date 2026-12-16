@@ -25,6 +25,7 @@ export function FeedbackTable({
 
     return (
         <Table aria-label={t("label")}>
+            <caption className="sr-only">{t("label")}</caption>
             <TableHeader>
                 <TableRow className="hover:bg-surface-2">
                     {columns.map((label) => (

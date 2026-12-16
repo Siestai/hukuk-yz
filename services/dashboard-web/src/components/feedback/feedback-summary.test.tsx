@@ -35,10 +35,10 @@ describe("FeedbackSummaryResult", () => {
             Olumlu: "800",
             Olumsuz: "300",
             Puansız: "134",
-            "Yanlış kaynak": "5",
+            "Yanlış dayanak": "5",
             "Yanlış sonuç": "0",
-            Eksik: "2",
-            Anlaşılmaz: "1",
+            "Eksik bilgi": "2",
+            Anlaşılmıyor: "1",
             Diğer: "7",
         });
     });

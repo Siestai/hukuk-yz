@@ -25,6 +25,7 @@ export function FeedbackList({ first, params }: { first: FeedbackPage; params: F
     const [openId, setOpenId] = useState<string>();
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState<string>();
+    const [announcement, setAnnouncement] = useState("");
 
     async function more() {
         if (!cursor) return;
@@ -32,10 +33,12 @@ export function FeedbackList({ first, params }: { first: FeedbackPage; params: F
         setFailure(undefined);
         try {
             const next = await loadFeedback(createApiClient(), params, cursor);
+            const added = next.items.filter((item) => !items.some((s) => s.id === item.id));
             setItems((seen) => [
                 ...seen,
-                ...next.items.filter((item) => !seen.some((s) => s.id === item.id)),
+                ...added.filter((item) => !seen.some((s) => s.id === item.id)),
             ]);
+            setAnnouncement(t("loadedMore", { count: added.length }));
             setCursor(next.next_cursor);
         } catch (cause) {
             const failed = cause instanceof ApiFailure ? cause : null;
@@ -54,6 +57,9 @@ export function FeedbackList({ first, params }: { first: FeedbackPage; params: F
             <div className="xl:hidden">
                 <FeedbackCards items={items} openId={openId} onToggle={toggle} />
             </div>
+            <p role="status" className="sr-only">
+                {announcement}
+            </p>
             {failure ? (
                 <p role="alert" className="text-sm text-destructive wrap-anywhere">
                     {failure}

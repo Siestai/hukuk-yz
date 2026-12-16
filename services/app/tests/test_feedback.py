@@ -300,14 +300,14 @@ async def test_the_point_text_is_the_point_the_feedback_names(
 
 
 @pytest.mark.parametrize(
-    "payload",
+    ("payload", "headline"),
     [
-        {"error": {"code": "agent_unavailable"}},
-        {"legacy": "shape"},
-        {"answer": "not an object"},
-        {"answer": {"headline": 5, "points": "not a list"}},
-        {"answer": {"points": [None]}},
-        {"answer": {"headline": "H", "points": [{"body": "no text"}]}},
+        ({"error": {"code": "agent_unavailable"}}, None),
+        ({"legacy": "shape"}, None),
+        ({"answer": "not an object"}, None),
+        ({"answer": {"headline": 5, "points": "not a list"}}, None),
+        ({"answer": {"points": [None]}}, None),
+        ({"answer": {"headline": "H", "points": [{"body": "no text"}]}}, "H"),
     ],
 )
 async def test_a_stored_payload_the_schema_no_longer_fits_does_not_fail_the_page(
@@ -316,6 +316,7 @@ async def test_a_stored_payload_the_schema_no_longer_fits_does_not_fail_the_page
     answered: tuple[uuid.UUID, uuid.UUID],
     admin: dict[str, str],
     payload: dict[str, Any],
+    headline: str | None,
 ) -> None:
     author, _ = answered
     old = await add_turn(feedback_factory, uid(101), 210, 6, payload=payload)
@@ -325,7 +326,7 @@ async def test_a_stored_payload_the_schema_no_longer_fits_does_not_fail_the_page
     item = response.json()["items"][0]
     assert item["comment"] == "Eski"
     assert item["point_text"] is None
-    assert item["answer_headline"] in (None, "H")
+    assert item["answer_headline"] == headline
     assert item["question_text"] == "Soru bir?"
 
 
@@ -343,14 +344,50 @@ async def test_a_page_is_one_query_however_many_rows(
     def record(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
         statements.append(statement)
 
-    sync_engine = app.state.engine.sync_engine
-    event.listen(sync_engine, "before_cursor_execute", record)
-    try:
-        response = await client.get("/admin/feedback?limit=7", headers=admin)
-    finally:
-        event.remove(sync_engine, "before_cursor_execute", record)
-    assert len(response.json()["items"]) == 7
-    assert len([s for s in statements if "chat_" in s]) == 1
+    async def count(limit: int) -> int:
+        statements.clear()
+        sync_engine = app.state.engine.sync_engine
+        event.listen(sync_engine, "before_cursor_execute", record)
+        try:
+            response = await client.get(f"/admin/feedback?limit={limit}", headers=admin)
+        finally:
+            event.remove(sync_engine, "before_cursor_execute", record)
+        assert len(response.json()["items"]) == limit
+        return len(statements)
+
+    # All the statements of the request, the auth lookups included, not only the `chat_` ones:
+    # a lazy load of the sender (`app_user`) or the turn per row would add one each, and the
+    # seven rows would then cost more statements than the one.
+    await count(1)  # warm-up: the first request of a session can cost more statements
+    one, seven = await count(1), await count(7)
+    assert seven == one
+    assert len([s for s in statements if "chat_feedback" in s]) == 1
+
+
+@pytest.mark.parametrize("path", ["/admin/feedback", "/admin/feedback/summary"])
+async def test_the_feedback_is_never_cached(
+    client: httpx.AsyncClient, admin: dict[str, str], path: str
+) -> None:
+    response = await client.get(path, headers=admin)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, no-store"
+
+
+async def test_an_unknown_stored_kind_reads_as_no_kind(
+    client: httpx.AsyncClient,
+    feedback_factory: Factory,
+    answered: tuple[uuid.UUID, uuid.UUID],
+    admin: dict[str, str],
+) -> None:
+    author, turn = answered
+    await add_feedback(feedback_factory, turn, author, 1, 5, kind="legacy_kind")
+    await add_feedback(feedback_factory, turn, author, 2, 6, kind="missing")
+    response = await client.get("/admin/feedback", headers=admin)
+    assert response.status_code == 200
+    assert [i["kind"] for i in response.json()["items"]] == ["missing", None]
+    summary = (await client.get("/admin/feedback/summary", headers=admin)).json()
+    assert summary["total"] == 2
+    assert sum(k["count"] for k in summary["kinds"]) == 1  # the unknown one is in `total` only
 
 
 # --- order, pages and filters ----------------------------------------------------------------

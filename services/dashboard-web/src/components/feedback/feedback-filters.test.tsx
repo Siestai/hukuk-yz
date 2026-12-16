@@ -29,10 +29,10 @@ describe("FeedbackFilters", () => {
         expect(options(t.filters.rating)).toEqual(["Tümü", "Olumlu", "Olumsuz", "Puansız"]);
         expect(options(t.filters.kind)).toEqual([
             "Tümü",
-            "Yanlış kaynak",
+            "Yanlış dayanak",
             "Yanlış sonuç",
-            "Eksik",
-            "Anlaşılmaz",
+            "Eksik bilgi",
+            "Anlaşılmıyor",
             "Diğer",
         ]);
     });

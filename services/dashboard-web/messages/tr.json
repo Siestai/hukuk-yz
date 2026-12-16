@@ -1284,10 +1284,10 @@
       "none": "Puansız"
     },
     "kinds": {
-      "wrong_source": "Yanlış kaynak",
+      "wrong_source": "Yanlış dayanak",
       "wrong_conclusion": "Yanlış sonuç",
-      "missing": "Eksik",
-      "unclear": "Anlaşılmaz",
+      "missing": "Eksik bilgi",
+      "unclear": "Anlaşılmıyor",
       "other": "Diğer"
     },
     "filters": {
@@ -1307,7 +1307,7 @@
       "kind": "Tür",
       "comment": "Yorum",
       "details": "Ayrıntı",
-      "noKind": "Tür seçilmemiş",
+      "noKind": "Belirtilmemiş",
       "noComment": "Yorum yok"
     },
     "row": {
@@ -1335,6 +1335,7 @@
     },
     "loadMore": "Daha fazla yükle",
     "loading": "Yükleniyor",
+    "loadedMore": "{count, number} kayıt daha yüklendi",
     "empty": {
       "none": "Henüz geri bildirim yok",
       "filtered": "Bu filtrelere uyan geri bildirim yok",

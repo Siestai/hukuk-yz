@@ -24,7 +24,7 @@ describe("FeedbackList", () => {
             "Ayşe Yılmaz",
             "ayse@example.test",
             "Olumsuz",
-            "Yanlış kaynak",
+            "Yanlış dayanak",
             "Kaynak yanlış",
         ]) {
             expect(within(row as HTMLElement).getByText(text)).toBeInTheDocument();
@@ -134,6 +134,15 @@ describe("FeedbackList", () => {
             },
         });
         expect(screen.queryByRole("button", { name: t.loadMore })).toBeNull();
+        expect(screen.getByRole("status")).toHaveTextContent("1 kayıt daha yüklendi");
+    });
+
+    it("keeps an empty status region in the page and names the table with a caption", () => {
+        renderWithIntl(<FeedbackList first={first} params={{}} />);
+        expect(screen.getByRole("status")).toBeEmptyDOMElement();
+        expect(
+            screen.getByRole("table", { name: t.table.label }).querySelector("caption"),
+        ).toHaveTextContent(t.table.label);
     });
 
     it("says so when the next page cannot be read, and keeps the rows and the button", async () => {

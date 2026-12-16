@@ -14,6 +14,9 @@ previous page, so rows added meanwhile do not shift a page. The answer is read f
 payload as plain JSON, not through `Turn`: a payload older than the schema leaves the fields it
 lacks empty instead of failing the page.
 
+A stored `kind` outside the known set (the column is free text) reads as no kind; the summary
+counts such a row in `total` only, like one with no kind.
+
 The user's question can hold personal data (md. 31): only an admin reads it here.
 """
 
@@ -23,7 +26,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import ColumnElement, func, select, tuple_
 from sqlalchemy.orm import aliased
 
@@ -43,8 +46,16 @@ from hukuk_models.chat import (
     FeedbackSummary,
 )
 
+
+def _no_store(response: Response) -> None:
+    """The feedback holds questions, e-mails and comments (md. 31): no cache keeps a copy."""
+    response.headers["Cache-Control"] = "private, no-store"
+
+
 router = APIRouter(
-    prefix="/admin/feedback", tags=["feedback"], dependencies=[Depends(require_role("admin"))]
+    prefix="/admin/feedback",
+    tags=["feedback"],
+    dependencies=[Depends(require_role("admin")), Depends(_no_store)],
 )
 
 
@@ -147,7 +158,7 @@ async def list_feedback(
             FeedbackAdminItem(
                 id=feedback.id,
                 rating=feedback.rating,
-                kind=feedback.kind,
+                kind=feedback.kind if feedback.kind in FEEDBACK_KINDS else None,
                 point_index=feedback.point_index,
                 comment=feedback.comment,
                 correction=feedback.correction,
