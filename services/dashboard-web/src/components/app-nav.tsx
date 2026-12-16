@@ -73,6 +73,9 @@ export function AppNav({ user, pending, pendingFiles, onNavigate }: AppNavProps)
                         <NavLink href="/bekleme-listesi" onNavigate={onNavigate}>
                             {t("nav.waitlist")}
                         </NavLink>
+                        <NavLink href="/geri-bildirim" onNavigate={onNavigate}>
+                            {t("nav.feedback")}
+                        </NavLink>
                     </>
                 ) : null}
                 {comingLater.map(({ key, help, label }) => (

@@ -19,6 +19,7 @@ from app.db import make_engine
 from app.documents import router as documents_router
 from app.errors import ERROR_RESPONSES
 from app.errors import install as install_error_handlers
+from app.feedback import router as admin_feedback_router
 from app.files.api import router as files_router
 from app.journal.api import router as journal_router
 from app.logging_setup import configure_logging, request_id_var
@@ -108,6 +109,7 @@ def create_app(*, chat_backend: str | None = None) -> FastAPI:
         admin_waitlist_router,
         admin_users_router,
         invite_router,
+        admin_feedback_router,
     ):
         application.include_router(router)
     backend = chat_backend if chat_backend is not None else ChatRouteSettings().chat_backend

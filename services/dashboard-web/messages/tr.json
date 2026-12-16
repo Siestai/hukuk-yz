@@ -29,7 +29,8 @@
     "pendingFiles": "onay bekleyen dosya",
     "scans": "Taramalar",
     "users": "Kullanıcılar",
-    "waitlist": "Bekleme listesi"
+    "waitlist": "Bekleme listesi",
+    "feedback": "Geri bildirimler"
   },
   "review": {
     "queue": {
@@ -1263,6 +1264,86 @@
     "noAccess": {
       "title": "Bu sayfaya erişiminiz yok",
       "text": "Kullanıcıları yalnızca yöneticiler görebilir.",
+      "home": "Kuyruğa dön"
+    }
+  },
+  "feedback": {
+    "title": "Geri bildirimler",
+    "subtitle": "Kullanıcıların cevaplar için bıraktığı değerlendirmeler. Soru metinleri kişisel veri içerebilir: yalnız yöneticiler görür, ekran salt okunurdur.",
+    "summary": {
+      "label": "Özet",
+      "total": "Toplam",
+      "up": "Olumlu",
+      "down": "Olumsuz",
+      "unrated": "Puansız",
+      "kinds": "Türe göre"
+    },
+    "ratings": {
+      "up": "Olumlu",
+      "down": "Olumsuz",
+      "none": "Puansız"
+    },
+    "kinds": {
+      "wrong_source": "Yanlış dayanak",
+      "wrong_conclusion": "Yanlış sonuç",
+      "missing": "Eksik bilgi",
+      "unclear": "Anlaşılmıyor",
+      "other": "Diğer"
+    },
+    "filters": {
+      "rating": "Değerlendirme",
+      "allRatings": "Tümü",
+      "kind": "Tür",
+      "allKinds": "Tümü",
+      "since": "Başlangıç tarihi",
+      "until": "Bitiş tarihi",
+      "clear": "Filtreleri temizle"
+    },
+    "table": {
+      "label": "Geri bildirimler",
+      "date": "Tarih",
+      "user": "Kullanıcı",
+      "rating": "Değerlendirme",
+      "kind": "Tür",
+      "comment": "Yorum",
+      "details": "Ayrıntı",
+      "noKind": "Belirtilmemiş",
+      "noComment": "Yorum yok"
+    },
+    "row": {
+      "open": "{name} için ayrıntıyı aç",
+      "close": "{name} için ayrıntıyı kapat",
+      "show": "Ayrıntı",
+      "hide": "Gizle"
+    },
+    "detail": {
+      "label": "Geri bildirim ayrıntısı",
+      "question": "Kullanıcının sorusu",
+      "answer": "Cevabın başlığı",
+      "point": "İlgili nokta",
+      "wholeAnswer": "Tüm cevap",
+      "pointText": "{index, number}. nokta: {text}",
+      "comment": "Yorum",
+      "correction": "Doğrusu",
+      "meta": "Cevap: {mode} · {model}",
+      "unknownModel": "model kaydı yok"
+    },
+    "modes": {
+      "short": "kısa",
+      "detailed": "ayrıntılı",
+      "reasoned": "gerekçeli"
+    },
+    "loadMore": "Daha fazla yükle",
+    "loading": "Yükleniyor",
+    "loadedMore": "{count, number} kayıt daha yüklendi",
+    "empty": {
+      "none": "Henüz geri bildirim yok",
+      "filtered": "Bu filtrelere uyan geri bildirim yok",
+      "clear": "Filtreleri temizle"
+    },
+    "noAccess": {
+      "title": "Bu sayfaya erişiminiz yok",
+      "text": "Geri bildirimleri yalnızca yöneticiler görebilir.",
       "home": "Kuyruğa dön"
     }
   }

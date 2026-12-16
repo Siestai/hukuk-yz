@@ -82,7 +82,19 @@ describe("api proxy", () => {
         expect(upstreamCall().url).toBe(`http://app:8000/${path}`);
     });
 
-    it.each(["admin/users", "admin/usersx/invite", "admin/other"])(
+    it("forwards the feedback list with its cursor (the feedback page, load more)", async () => {
+        fetchMock.mockResolvedValue(new Response("{}"));
+        await call(GET, "admin/feedback?limit=50&cursor=abc");
+        expect(upstreamCall().url).toBe("http://app:8000/admin/feedback?limit=50&cursor=abc");
+    });
+
+    it.each([
+        "admin/feedback/summary",
+        "admin/feedbackx",
+        "admin/users",
+        "admin/usersx/invite",
+        "admin/other",
+    ])(
         "does not forward %j (the user list is read by the server, not the browser)",
         async (path) => {
             const response = await call(GET, path);
