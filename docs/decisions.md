@@ -652,3 +652,8 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Bilinen sınır:** yönetici bağlantıyı yanlış kişiye iletirse o kişi hesabı etkinleştirir; bağlantı tek kullanımlıktır ve sahibi ilk girişte e-postayı görür, ama bağlantının iletildiği kanalın güvenliği bizim dışımızdadır.
 - **Kapsam dışı (sonraki işler):** bekleme listesinden tek tıkla davet, davet metni (Themis yazar), "şifremi unuttum" akışı, geri bildirim ekranı (C2).
 
+### 2026-12-15 - Görev 37: geri bildirimleri okuma ekranı, kapalı beta (Claude Code; Orhan onayına tabi)
+
+- **Karar (açılış planı madde 7, C2):** geri bildirimler dashboard'da `/geri-bildirim` ekranından okunur; ekran **yalnız yöneticiye** açıktır, denetçi (reviewer) görmez ve API de ona 403 verir. Sebep: kullanıcı soruları kişisel veri içerebilir, aydınlatma metni onaylanana kadar bunu okuyacak kişi sayısı en aza iner.
+- Ekran **salt okunurdur**: "işlendi" işareti, yanıtlama, silme ve indirme yok; migration yok. Haftalık hata raporu ve eval vakası üretimi bu ekranın girdisi olarak sonra gelir.
+- Eski dışa aktarma `GET /chat/feedback` değişmedi; ekran ayrı bir uç (`/admin/feedback`) kullanır. Cevabın içeriği saklı JSON'dan okunur, şemaya uymayan eski satır listeyi düşürmez, alanı boş gelir.
