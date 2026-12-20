@@ -147,7 +147,6 @@
     "viewer": {
       "title": "Dayanak",
       "panel": "Dayanak paneli",
-      "empty": "Bir dayanağa dokunun, metni burada açılır.",
       "close": "Dayanağı kapat",
       "approved": "Onaylı metin",
       "analyzed": "Onaysız metin (test)",
