@@ -1,6 +1,6 @@
 "use client";
 
-import { cn, Dialog } from "@hukuk/ui";
+import { Dialog } from "@hukuk/ui";
 import { useErrorMessage } from "@hukuk/web-core/hooks/use-error-message";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -153,22 +153,41 @@ export function ChatApp({
                     />
                 )}
             </section>
-            <aside
-                aria-label={t("viewer.panel")}
-                className={cn(
-                    "w-80 shrink-0 overflow-y-auto border-l border-line bg-surface xl:w-110",
-                    opened ? "hidden lg:block" : "hidden xl:block",
-                )}
-            >
-                <p className="px-5 pt-5 text-sm font-semibold text-ink-2">{t("viewer.title")}</p>
-                {opened && wide ? (
-                    <div className="p-5 pt-3">
+            {opened && wide ? (
+                // Opens only when a dayanak is tapped and closes with its button, so the answer
+                // keeps the full width the rest of the time.
+                <aside
+                    aria-label={t("viewer.panel")}
+                    className="w-80 shrink-0 overflow-y-auto border-l border-line bg-surface xl:w-110"
+                >
+                    <div className="flex items-center gap-2 px-5 pt-4">
+                        <p className="flex-1 text-sm font-semibold text-ink-2">
+                            {t("viewer.title")}
+                        </p>
+                        <button
+                            type="button"
+                            aria-label={t("viewer.close")}
+                            onClick={() => setOpened(null)}
+                            className="inline-flex size-9 items-center justify-center rounded-md text-ink-2 hover:bg-bg hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        >
+                            <svg
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                                strokeLinecap="round"
+                                className="size-4"
+                            >
+                                <path d="M6 6l12 12M18 6L6 18" />
+                            </svg>
+                        </button>
+                    </div>
+                    <div className="p-5 pt-2">
                         <CitationViewer citation={opened.citation} asOf={opened.asOf} />
                     </div>
-                ) : (
-                    <p className="px-5 pt-3 text-sm text-ink-2">{t("viewer.empty")}</p>
-                )}
-            </aside>
+                </aside>
+            ) : null}
             <Dialog
                 variant="drawer"
                 open={drawer && !wide}

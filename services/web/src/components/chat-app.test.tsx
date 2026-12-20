@@ -2,7 +2,8 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatQuota } from "@/lib/chat-types";
+import type { ChatQuota, Turn } from "@/lib/chat-types";
+import { conditionalAnswer } from "@/test/answer-fixture";
 import { messages } from "@/i18n/messages";
 import { renderWithIntl } from "@/test/intl";
 import { ChatApp } from "./chat-app";
@@ -10,6 +11,7 @@ import { ChatApp } from "./chat-app";
 const send = vi.fn();
 let busy = false;
 let quota: ChatQuota | null = null;
+let turns: Turn[] = [];
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/lib/use-wide", () => ({ useWide: () => true }));
@@ -21,7 +23,7 @@ vi.mock("@/lib/use-chat-session", () => ({
         setPinned: vi.fn(),
         pinFailure: null,
         conversationId: null,
-        turns: [],
+        turns,
         live: null,
         failure: null,
         partial: null,
@@ -38,6 +40,7 @@ beforeEach(() => {
     send.mockReset();
     busy = false;
     quota = null;
+    turns = [];
 });
 
 describe("ChatApp, a new conversation", () => {
@@ -74,5 +77,20 @@ describe("ChatApp, a new conversation", () => {
         busy = true;
         renderWithIntl(<ChatApp detail={null} conversations={[]} />);
         expect(screen.getByRole("button", { name: question })).toBeDisabled();
+    });
+});
+
+describe("ChatApp, the dayanak panel", () => {
+    it("stays closed until a dayanak is tapped and closes with its button", async () => {
+        turns = [
+            { id: "a", role: "assistant", created_at: "2026-12-01", answer: conditionalAnswer },
+        ] as Turn[];
+        renderWithIntl(<ChatApp detail={null} conversations={[]} />);
+        const panel = () => screen.queryByRole("complementary", { name: "Dayanak paneli" });
+        expect(panel()).toBeNull();
+        await userEvent.click(screen.getAllByRole("button", { name: /Dayanağı aç/ })[0]!);
+        expect(panel()).toBeVisible();
+        await userEvent.click(screen.getByRole("button", { name: "Dayanağı kapat" }));
+        expect(panel()).toBeNull();
     });
 });
