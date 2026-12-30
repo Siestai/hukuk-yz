@@ -337,7 +337,10 @@ async def test_a_genelge_reload_puts_the_section_it_no_longer_has_out(
     }
     await load_acts(kb_factory, act_record(TEXT_WITHOUT_1_2, sha256="b9" * 32))
     assert await _bands(kb_factory, ref="2020/8 m.1.2") == {("extraction", None, False)}
-    assert await _bands(kb_factory, ref="2020/8 m.1.4") == {("extraction", None, False)}
+    # the new load still has "1.4": its newest extraction waits in the low band
+    assert await _bands(kb_factory, ref="2020/8 m.1.4") == {
+        ("extraction", ConfidenceBand.low, True)
+    }
     assert {s for _, _, s in await _bands(kb_factory, ref="2020/8 m.2")} == {True}
     await assert_consistent(kb_factory)
 
