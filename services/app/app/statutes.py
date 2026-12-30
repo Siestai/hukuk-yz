@@ -1,7 +1,7 @@
 """Statute API (task 11b): what an article said on a date. A published article is read by
 `app.kb.article_as_of`. One that no reviewer has approved yet is read from the timeline of its
-newest extraction, only in the confidence bands of `KB_TEST_SOURCE_BANDS` (decision K1; never
-`low`, never a rejected one), and says so: `review_status` "analyzed" and its `band`."""
+newest extraction, only in the confidence bands of `KB_TEST_SOURCE_BANDS` (decision K1;
+never a rejected one), and says so: `review_status` "analyzed" and its `band`."""
 
 import re
 from collections.abc import Sequence

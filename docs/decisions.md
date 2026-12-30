@@ -223,7 +223,7 @@
 - **E2E verisi:** `infra/demo/journal_scans.py` iki tarama satırı yazar ve Demo 09 / 10'u ilk
   taramanın kaydı yapar (ağ yok); `make demo-data` çalıştırır.
 
-### 2026-11-22 — Test kaynak kuralı (K1)
+### 2026-11-22 — Test kaynak kuralı (K1) (2026-12-30 kaydıyla kısmen değişti: `low` bant)
 
 - **Onaysız kaynak yalnız `high` / `medium` bantta okunur** (Orhan; md. 25): otomatik onay
   mekanizması gelene kadar TEST / kapalı betada, inceleme kuyruğunda onay bekleyen ama güven bandı
@@ -657,3 +657,12 @@ Canlı kabulde (05.12, gerçek modeller) görülen beş sorunun genel düzeltmes
 - **Karar (açılış planı madde 7, C2):** geri bildirimler dashboard'da `/geri-bildirim` ekranından okunur; ekran **yalnız yöneticiye** açıktır, denetçi (reviewer) görmez ve API de ona 403 verir. Sebep: kullanıcı soruları kişisel veri içerebilir, aydınlatma metni onaylanana kadar bunu okuyacak kişi sayısı en aza iner.
 - Ekran **salt okunurdur**: "işlendi" işareti, yanıtlama, silme ve indirme yok; migration yok. Haftalık hata raporu ve eval vakası üretimi bu ekranın girdisi olarak sonra gelir.
 - Eski dışa aktarma `GET /chat/feedback` değişmedi; ekran ayrı bir uç (`/admin/feedback`) kullanır. Cevabın içeriği saklı JSON'dan okunur, şemaya uymayan eski satır listeyi düşürmez, alanı boş gelir.
+
+### 2026-12-30 — Test döneminde low bant da okunur (Orhan)
+
+- **Karar (Orhan, WP grubu 30.12.2026: "test dönemi hepsini kapsa"):** kapalı test döneminde `KB_TEST_SOURCE_BANDS` `low` değerini de kabul eder; ayar `high,medium,low` olursa `low` bantlı, onay bekleyen kaynaklar da aranır ve okunur. Sebep: İbrahim'in canlı sorusu (30.12.2026, trace 2456c8de, "19 yaşında lise öğrencisi ailesi üzerinden sağlık hizmetinden faydalanabilir mi"); cevabı taşıyan 5510 m.3/10-b, m.60, m.67, m.5, Geçici 12 KB'de var ama `low` bantta olduğundan ajan okuyamadı, yalnız m.62'ye dayanıp "belirlenememektedir" dedi. 5510'da 61, toplamda daha fazla madde `low`; aynı sorun #121 (m.102).
+- **K1'in (2026-11-22) değişen kısmı:** yalnız "`low` bant hiçbir zaman okunmaz" ve "`low` yazılırsa uygulama açılışta hata verir" cümleleri. Tanınmayan değer yine açılışta hata verir. Geri kalanı aynen geçerli: ayar boşsa yalnız onaylı kaynak; `rejected` kaynak hiçbir ayarda okunmaz; yayımlanmış madde varsa o okunur; md. 4 gereği olay tarihinde yürürlükte olan sürüm döner, başlangıç tarihi bilinmeyen sürüm okunmaz (low için de); md. 25 kapısı (okunmamış kaynağa atıf yok) aynen çalışır.
+- **Bant süzgeci tek yerden:** yalnız `app`'in `KB_TEST_SOURCE_BANDS` ayarı (search, statutes, documents, admin_acts, eval/retrieval). Genelge/belge okuyucusundaki sabit `NEVER_READABLE` kuralı ve ajanın `model_named` okumasındaki `band != "low"` süzgeci kalktı. **Ajan app'in döndürdüğüne güvenir** (ayrı bir kopya ayar okumaz): iki yerde aynı kural tutulursa ayar değişince sessizce ayrışır; app zaten hangi bandı döndüreceğini bilen tek yerdir.
+- **İşaret:** `low` kaynak cevapta ve izde mevcut "onaysız (test)" işaretiyle gelir; `band` değeri citation'da zaten vardır. Yeni UI işi yok, `low` için ayrı rozet yok.
+- **Eval:** `IB-013` (İbrahim'in sorusu; must_cite 5510 m.3 ve 5510 m.67). Beklentiyi taşıyan kaynaklar onaysız olduğundan hukuki sonuç kesin yazılmaz.
+- **Açık yayından önce yeniden karar gerekir:** açık yayında ayar boş bırakılır; `low` bantlı, hiç gözden geçirilmemiş kaynağın kullanıcıya gösterilip gösterilmeyeceği o zaman ayrıca kararlaştırılır. Canlı ortamda `KB_TEST_SOURCE_BANDS=high,medium,low` deploy sırasında ayarlanır (`docs/deploy.md`). Bu fazın eval sonuçları `low` içerdiğinden yayın temel çizgisi değildir.

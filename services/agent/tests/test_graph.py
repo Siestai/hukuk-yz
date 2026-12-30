@@ -3713,12 +3713,14 @@ GECICI_112 = hit(
 )
 
 
-async def test_a_provision_the_model_names_is_read_and_one_it_cannot_resolve_is_only_counted(
+async def test_a_provision_the_model_names_is_read_in_any_band_the_app_returns(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """IB-011 shape: no template; the intake names three provisions. The one the knowledge base
-    has is read as a must-read; one the knowledge base has only in the low band, and one it has
-    not, are counted in the trace, never read, never unread, never required to be cited."""
+    has is read as a must-read, whatever band the app returned it in (task 38: the app's
+    `KB_TEST_SOURCE_BANDS` decides, the agent keeps no band filter of its own, so a low band source
+    is read and marked unreviewed); one it has not is counted in the trace, never read, never
+    unread, never required to be cited."""
     import logging
 
     caplog.set_level(logging.INFO)
@@ -3775,9 +3777,10 @@ async def test_a_provision_the_model_names_is_read_and_one_it_cannot_resolve_is_
     ]
     assert outputs["node plan"]["model_named"] == ["5510 m.Geçici 112", "5510 m.81", "2026/8 m.3.3"]
     retrieve = outputs["node retrieve"]
-    assert retrieve["named_by_model"] == {"resolved": 1, "unresolved": 2}
+    assert retrieve["named_by_model"] == {"resolved": 2, "unresolved": 1}
     assert "5510 m.Geçici 112" in retrieve["read"]
-    assert "5510 m.81" not in retrieve["read"]
+    assert "5510 m.81" in retrieve["read"]
+    assert retrieve["unreviewed"] == [{"ref": "5510 m.81", "band": "low"}]
     assert retrieve["missing_source"] == []
     assert outputs["node draft"]["must_cite"] == []
     assert "5510 m.Geçici 112" in script.of("holding")[0]

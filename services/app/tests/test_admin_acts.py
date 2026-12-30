@@ -15,16 +15,13 @@ from pathlib import Path
 
 import httpx
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.admin_acts import normalize_ref, normalize_section_no, unreviewed_bands
+from app.admin_acts import normalize_ref, normalize_section_no
 from app.loaders import admin_acts as loader
-from app.main import app
 from app.models.common import Extraction, Review, ReviewDecision
 from app.models.user import AppUser
-from app.settings import Settings
 from tests.conftest import Allow
 from tests.test_loaders_admin_acts import LINE, TEXT, TEXT_WITHOUT_1_2, act_record, load_acts
 
@@ -178,7 +175,7 @@ async def test_a_repealed_section_is_not_in_force(
     assert (await _get(client, "1.1", "2026-04-08")).json()["status"] == "gap"
 
 
-async def test_a_band_outside_the_gate_and_low_are_never_returned(
+async def test_a_band_outside_the_gate_is_never_returned(
     client: httpx.AsyncClient, kb_factory: Factory, allow: Allow
 ) -> None:
     await load_acts(kb_factory)
@@ -193,12 +190,9 @@ async def test_a_band_outside_the_gate_and_low_are_never_returned(
     assert (await _get(client, "1.2", "2024-01-01")).json()["status"] == "found"
     assert (await _get(client, "1.4", "2024-01-01")).json() == unknown
 
-    # the setting refuses `low`; even a gate that named it would not open the band
-    with pytest.raises(ValidationError):
-        Settings(kb_test_source_bands=("low",))
-    app.dependency_overrides[unreviewed_bands] = lambda: frozenset({"low"})
-    assert (await _get(client, "1.4", "2024-01-01")).status_code == 404
-    assert (await client.get("/admin-acts/2020-8/sections")).status_code == 404
+    # task 38: the test phase may name `low` too; then the band is read
+    allow("high", "medium", "low")
+    assert (await _get(client, "1.4", "2024-01-01")).json()["status"] == "found"
 
 
 async def test_a_rejected_section_is_never_returned(

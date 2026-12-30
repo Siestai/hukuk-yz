@@ -10,8 +10,9 @@ from app.db import DEFAULT_MAX_OVERFLOW, DEFAULT_POOL_SIZE
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MIN_SERVICE_KEY_LENGTH = 16
-# The confidence bands an unreviewed source may be read in; `low` is not one of them.
-TestBand = Literal["high", "medium"]
+# The confidence bands an unreviewed source may be read in (decision K1; `low` too in the test
+# phase, 2026-12-30). Which of them are read is this setting alone: nothing else filters by band.
+TestBand = Literal["high", "medium", "low"]
 
 
 class Settings(BaseSettings):
@@ -100,10 +101,9 @@ class Settings(BaseSettings):
     def _band_list(cls, value: Any) -> Any:
         bands = value.split(",") if isinstance(value, str) else value
         cleaned = dict.fromkeys(band.strip().lower() for band in bands)
-        if not cleaned.keys() <= {"high", "medium"}:
+        if not cleaned.keys() <= {"high", "medium", "low"}:
             raise ValueError(
-                'KB_TEST_SOURCE_BANDS takes "high" and "medium" only, comma separated: '
-                "a low band source is never read before its review"
+                'KB_TEST_SOURCE_BANDS takes "high", "medium" and "low", comma separated'
             )
         return tuple(cleaned)
 

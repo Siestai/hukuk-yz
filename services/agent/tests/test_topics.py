@@ -261,6 +261,8 @@ STATED: dict[str, dict[str, str]] = {
     "IB-011": {},
     # Task 29b-0: the bordro fact is in the question; nothing else is stated.
     "IB-012": {"fiil": "bordro_gecersiz"},
+    # Task 38: the person is described in the question; the general template, nothing stated.
+    "IB-013": {},
 }
 # Asked beyond the case's must_ask, and why it is not out of place.
 ALSO_ASKED: dict[str, set[str]] = {
@@ -316,6 +318,7 @@ ALSO_ASKED: dict[str, set[str]] = {
     # A case on the template-free path: the general template asks any case its date and status;
     # neither changes this answer, and the question analysis drops both (task 154a).
     "IB-011": {"olay_tarihi", "statu"},
+    "IB-013": {"olay_tarihi", "statu"},
     # The same for the bilgi cases whose must_ask task 26b emptied (the facts they asked are now
     # what the answer says varies): the template still asks them of a case.
     "SB-002": {"ilk_sigortalilik_tarihi"},

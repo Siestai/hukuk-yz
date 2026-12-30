@@ -45,7 +45,7 @@ from tests.test_chunk_index import FIXTURE
 from tests.test_loaders_admin_acts import TEXT_WITHOUT_1_2, act_record, load_acts
 
 Factory = async_sessionmaker[AsyncSession]
-# Every set of bands a request can name (and `low`, which none may, to cover its rows too).
+# Every set of bands a request can name (the last one is the test phase of task 38).
 BAND_SETS: tuple[tuple[str, ...], ...] = (
     (),
     ("high",),
@@ -218,7 +218,7 @@ async def test_the_migration_backfills_what_the_write_paths_keep(
     async def snapshot() -> set[tuple[Any, ...]]:
         async with kb_factory() as session:
             rows = await session.execute(
-                text("SELECT id, band::text, searchable FROM chunk ORDER BY id")
+                text("SELECT id, band::text, searchable, ref FROM chunk ORDER BY id")
             )
             return {tuple(r) for r in rows}
 
@@ -235,6 +235,13 @@ async def test_the_migration_backfills_what_the_write_paths_keep(
             assert columns.all() == []
     finally:
         await asyncio.to_thread(command.upgrade, alembic_config, "head")
+    # Migration 0023 is frozen: its SQL still leaves a `low` genelge section out, which task 38
+    # made wait. That is the only row it may get differently; the deploy step closes it.
+    after = await snapshot()
+    assert {row[3] for row in before ^ after} == {"2020/8 m.1.4"}
+    async with kb_factory() as session:
+        assert (await check(session, fix=True)).total == 1
+        await session.commit()
     assert await snapshot() == before
     await assert_consistent(kb_factory)
 
@@ -324,10 +331,16 @@ async def test_a_genelge_reload_puts_the_section_it_no_longer_has_out(
     assert await _bands(kb_factory, ref="2020/8 m.1.2") == {
         ("extraction", ConfidenceBand.medium, True)
     }
-    # "1.4" is low: never readable as a section, so it does not wait
-    assert await _bands(kb_factory, ref="2020/8 m.1.4") == {("extraction", None, False)}
+    # task 38: "1.4" is low and waits like the others; the request's bands decide if it is read
+    assert await _bands(kb_factory, ref="2020/8 m.1.4") == {
+        ("extraction", ConfidenceBand.low, True)
+    }
     await load_acts(kb_factory, act_record(TEXT_WITHOUT_1_2, sha256="b9" * 32))
     assert await _bands(kb_factory, ref="2020/8 m.1.2") == {("extraction", None, False)}
+    # the new load still has "1.4": its newest extraction waits in the low band
+    assert await _bands(kb_factory, ref="2020/8 m.1.4") == {
+        ("extraction", ConfidenceBand.low, True)
+    }
     assert {s for _, _, s in await _bands(kb_factory, ref="2020/8 m.2")} == {True}
     await assert_consistent(kb_factory)
 

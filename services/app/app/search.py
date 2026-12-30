@@ -5,7 +5,7 @@ query's embedding, HNSW) are merged by reciprocal rank fusion, weighted lightly 
 and source rank, and grouped into records: a record scores as its best chunk. What is searched:
 
 - `rejected` sources never; records no reviewer has approved (chunks of an `extraction`) only
-  in the confidence bands of `KB_TEST_SOURCE_BANDS` (decision K1; never `low`), and then
+  in the confidence bands of `KB_TEST_SOURCE_BANDS` (decision K1), and then
   labelled `analyzed` with their `band`. Read from the chunk itself (`searchable`, `band`; kept
   by `app.searchable`), so the vector ranking can use the partial HNSW index (task 27a);
 - `as_of`: a statute version in force on that day (`valid_from <= as_of < valid_to`; a `gap` has
