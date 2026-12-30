@@ -1062,7 +1062,8 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 read = merge(read, sources)
             # The determining provisions the intake named (task 154b): one the knowledge base has
             # in a readable band is read as a must-read is; any other is counted, never cited,
-            # never reported unread. A low band is not readable (decision K1), whatever came back.
+            # never reported unread. Which bands come back is the app's setting alone
+            # (`KB_TEST_SOURCE_BANDS`, decision K1); the agent reads what the app returns.
             by_model = {"resolved": 0, "unresolved": 0}
             model_read: list[SourceRef] = []
             for ref in made.model_named:
@@ -1072,7 +1073,6 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     sources, _ = await _read_ref(
                         deps.kb, target, made.as_of, section_queries, tried_parents, reads
                     )
-                sources = [s for s in sources if s.band != "low"]
                 if not any(covers(s.ref, target.ref) for s in sources):
                     by_model["unresolved"] += 1
                     continue

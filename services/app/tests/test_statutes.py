@@ -276,8 +276,11 @@ async def test_an_unreviewed_article_is_read_only_in_a_listed_band(
     repealed = (await _get(client, headers, "gecici-1", "2010-01-01")).json()
     assert (repealed["status"], repealed["reason"]) == ("not_in_force", "repealed")
     assert (repealed["review_status"], repealed["band"]) == ("analyzed", "high")
-    # the low band is never read
+    # the low band is read only when the setting names it (task 38)
     assert (await _get(client, headers, "Ek 2", "2020-01-01")).status_code == 404
+    source_bands(("high", "medium", "low"))
+    ek2 = (await _get(client, headers, "Ek 2", "2020-01-01")).json()
+    assert (ek2["review_status"], ek2["band"], ek2["status"]) == ("analyzed", "low", "found")
 
 
 async def test_a_rejected_article_is_never_read(
@@ -293,6 +296,9 @@ async def test_a_rejected_article_is_never_read(
     async with kb_factory() as session:
         await reject_statute_article(session, statutes_loaded["5"], reviewer.id, "wrong text")
         await session.commit()
+    assert (await _get(client, headers, "5", "2020-01-01")).status_code == 404
+    # a rejected article stays unread when `low` is read as well
+    source_bands(("high", "medium", "low"))
     assert (await _get(client, headers, "5", "2020-01-01")).status_code == 404
 
 

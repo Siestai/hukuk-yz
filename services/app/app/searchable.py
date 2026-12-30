@@ -49,7 +49,7 @@ def _waiting(bands: Collection[str], scope: Scope = EVERYTHING) -> list[Select[A
     """Ids of the extractions that wait for their review in one of `bands`: the newest decision
     extraction of its source; the newest extraction of a statute article that is neither live
     nor rejected; a readable genelge section (`readable_section_ids`: newest load, newest of the
-    section, never `low`, not rejected); a readable unit of a yönetmelik, tebliğ or genel yazı
+    section, not rejected); a readable unit of a yönetmelik, tebliğ or genel yazı
     (`readable_unit_ids`, the same rule). The index is not trusted for this: a loader may write
     a newer extraction without touching the chunks of the one before. (A rejected decision is
     out by its source status, which the search joins; its reject review stays after a reopen,

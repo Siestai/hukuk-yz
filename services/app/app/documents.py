@@ -8,7 +8,7 @@
 "1.1", "m.4/2"). The units come from `app.loaders.documents`; they have no approval path, so
 which of them may be read is decided by the bands of `KB_TEST_SOURCE_BANDS` alone, as for genelge
 sections (`app.admin_acts.newest_load_ids`): the newest load, the newest extraction of each unit,
-never `low`, never a rejected one. The response carries the document's legal status
+never a rejected one. The response carries the document's legal status
 (`source.legal_status`) and date; a unit is dated by its document, and a document without a
 date is in force on any day. Genelges, iç emirleri and talimatlar are read at `/admin-acts`.
 """

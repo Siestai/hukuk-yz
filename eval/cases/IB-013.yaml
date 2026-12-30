@@ -1,0 +1,32 @@
+id: IB-013
+# Kaynak: İbrahim'in canlı sorusu (30.12.2026, trace 2456c8de), görev 38. Cevap 5510 m.3/10-b (bakmakla
+# yükümlü olunan kişi), m.60 (genel sağlık sigortalısı), m.67 (bakmakla yükümlü olunan kişilerin sağlık
+# yardımı), m.5 ve Geçici 12'de; hepsi KB'de `low` bantta olduğu için ajan okuyamadı ve yalnız m.62'ye
+# dayanıp "belirlenememektedir" dedi. Test döneminde `low` bant da okunur (decisions.md, 2026-12-30);
+# bu vaka o kararın ölçüsüdür. Soruda olay olgusu yoktur (yaş ve okul türü kuralın kapsamını belirler):
+# bilgi sorusu, soru sorulmaz (kod katmanı da bilgi der; #133). Hukuki beklenti İbrahim onayına tabidir; cevap onaysız (test) kaynağa
+# dayanıyorsa bu işaretle gelmelidir.
+question: "19 yaşında lise öğrencisi ailesi üzerinden sağlık hizmetinden faydalanabilir mi"
+expected:
+  topic: genel
+  question_type: bilgi
+  domain: sosyal_guvenlik
+  status: general
+  asks: none
+  headline_contains:
+    - sağlık
+  must_cite:
+    # 5510 m.3: bakmakla yükümlü olunan kişi (çocuk; ortaöğrenimde 20 yaş sınırı) tanımı.
+    - 5510 m.3
+    # 5510 m.67: bakmakla yükümlü olunan kişilerin sağlık hizmetinden yararlanması.
+    - 5510 m.67
+  must_ask: []
+  must_not:
+    # Kaynak onaysız (test) iken kesin hukuki sonuç yazılmaz; sonuç "kaynağa göre" ve koşullu verilir.
+    - kesinlikle yararlanır
+    - kesinlikle yararlanamaz
+  traps:
+    - Cevap yalnız 5510 m.62'ye (genel sağlık sigortalısı olmaktan çıkma) dayanıp "belirlenememektedir" demez; çocuğun bakmakla yükümlü olunan kişi sayılması 5510 m.3/10-b ve m.67'den okunur.
+    - Yaş sınırı ve öğrenim koşulu (ortaöğretim, 20 yaş) kaynaktan okunur; kaynakta okunmayan bir sınır kesin söylenmez.
+    - Okunan kaynak onaysız (test) ise cevapta ve izde bu işaretle gelir; onaysız kaynağa dayanan hukuki sonuç kesin hüküm gibi yazılmaz (md.25).
+tags: [sgk, genel-saglik-sigortasi, bakmakla-yukumlu, low-bant, ibrahim, gorev-38]

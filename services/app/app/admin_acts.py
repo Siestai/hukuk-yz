@@ -7,7 +7,7 @@
 numbered heading ("2.6.2.5", "K2-B3-2.1.1", "giris"). The sections come from the review queue
 (`app.loaders.admin_acts`): they have no approval path yet, so every one is unreviewed and which
 of them may be read is decided by `unreviewed_bands` alone (the `KB_TEST_SOURCE_BANDS` setting).
-A section outside those bands, a `low` one and a rejected one are never returned. The list names
+A section outside those bands and a rejected one are never returned. The list names
 the readable sections of a genelge, for a künye without a section ("2020/8").
 """
 
@@ -41,7 +41,6 @@ router = APIRouter(prefix="/admin-acts", tags=["admin-acts"], dependencies=[Depe
 FOUND, GAP, NOT_IN_FORCE, UNKNOWN_SECTION = "found", "gap", "not_in_force", "unknown_section"
 # No reviewer has approved a genelge section: there is no approval path for them yet.
 REVIEW_STATUS: Literal["analyzed"] = "analyzed"
-NEVER_READABLE: frozenset[Band] = frozenset({"low"})
 
 _REF_RE = re.compile(r"^(\d{4})[-_/]0*(\d+)$")
 _PART_RE = re.compile(r"^(k\d+)(?:-(b\d+))?(?:-(.+))?$", re.IGNORECASE)
@@ -53,7 +52,7 @@ def unreviewed_bands(
 ) -> frozenset[Band]:
     """The confidence bands in which an unreviewed genelge section may be read: those of
     `KB_TEST_SOURCE_BANDS` (decision K1). Empty: approved sources only, so nothing is readable
-    yet. `low` is refused whatever this returns."""
+    yet."""
     return frozenset(settings.kb_test_source_bands)
 
 
@@ -92,7 +91,7 @@ def newest_load_ids(
     unit of a document (`parser_name`; the document in `fields[key_field]`, the unit in
     `fields[unit_field]`), of one document if `key` is given: of the document's newest load (the
     file and parser version of its newest extraction), the newest extraction of each unit, when
-    its band is in `bands` (never `low`) and no reviewer rejected it. An older extraction of a
+    its band is in `bands` and no reviewer rejected it. An older extraction of a
     reloaded unit is not one of them, nor is a unit that the newest load no longer has."""
     doc = Extraction.fields[key_field].as_string()
     unit = Extraction.fields[unit_field].as_string()
@@ -123,7 +122,7 @@ def newest_load_ids(
         newest = newest.where(doc == key)
     return select(Extraction.id).where(
         Extraction.id.in_(newest),
-        Extraction.confidence["band"].as_string().in_(sorted(set(bands) - NEVER_READABLE)),
+        Extraction.confidence["band"].as_string().in_(sorted(set(bands))),
         ~exists().where(
             Review.extraction_id == Extraction.id, Review.decision == ReviewDecision.reject
         ),

@@ -27,6 +27,6 @@ expected:
     - Bildirilmemişse o yılın asgari ücret desteği gecikme cezası ve zammıyla geri alınır (5510 Geçici m.112, 2026/8 m.3.3); eksik kazanç ayda brüt asgari ücretin onda birini aşmıyor ve ihtardan sonra 15 gün içinde gideriliyorsa destek sürer.
     - 5 puanlık prim indirimi (5510 m.81/ı) borç oluşursa bozulur; Ek 14 teşvik yasağı eksik kazanç bildirimine uygulanmaz.
   missing_in_kb:
-    # 5510 m.81 KB'de low bantta (okunmaz).
+    # 5510 m.81 KB'de low bantta (görev 38'den önce okunmazdı; `KB_TEST_SOURCE_BANDS` low içerirse okunur).
     - 5510 m.81
 tags: [sgk, asgari-ucret-destegi, tesvik, sablonsuz, ibrahim, gorev-154]

@@ -627,3 +627,10 @@ questions:
     note: >-
       Yorum. Olgu verilmiş (2016 Temmuz ve Ağustos bordroları, bugünkü rapor) ve uygulanmış sonuç soruluyor;
       olay (29b-0). Soru sorulmaz (`asks: none`).
+  - id: QT-103
+    question: "19 yaşında lise öğrencisi ailesi üzerinden sağlık hizmetinden faydalanabilir mi"
+    type: bilgi
+    domain: sosyal_guvenlik
+    source: case:IB-013
+    case: IB-013
+    note: "Yorum. Yaş ve okul türü kuralın kapsamıdır, çözülecek bir olay olgusu yok; bilgi (görev 38)."

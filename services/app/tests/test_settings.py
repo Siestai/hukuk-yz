@@ -56,7 +56,12 @@ def test_search_settings_default_to_the_public_safe_values(monkeypatch: pytest.M
 
 @pytest.mark.parametrize(
     ("raw", "bands"),
-    [("high,medium", ("high", "medium")), (" Medium , high,high ", ("medium", "high"))],
+    [
+        ("high,medium", ("high", "medium")),
+        (" Medium , high,high ", ("medium", "high")),
+        ("high,medium,low", ("high", "medium", "low")),
+        ("LOW", ("low",)),
+    ],
 )
 def test_the_test_source_bands_are_a_comma_separated_list(
     monkeypatch: pytest.MonkeyPatch, raw: str, bands: tuple[str, ...]
@@ -66,8 +71,8 @@ def test_the_test_source_bands_are_a_comma_separated_list(
     assert Settings().kb_test_source_bands == bands
 
 
-@pytest.mark.parametrize("raw", ["low", "high,medium,low", "LOW", "all", "true", "high;medium"])
-def test_low_or_an_unknown_band_is_refused_as_a_test_source(
+@pytest.mark.parametrize("raw", ["all", "true", "high;medium", "high,none"])
+def test_an_unknown_band_is_refused_as_a_test_source(
     monkeypatch: pytest.MonkeyPatch, raw: str
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://unused")

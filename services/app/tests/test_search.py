@@ -176,6 +176,9 @@ async def test_unreviewed_records_show_only_in_the_listed_bands(
     assert (results[0]["review_status"], results[0]["band"]) == ("analyzed", "medium")
     await set_band(kb_factory, "low")
     assert await search(client, headers, q="işe iade kıdem") == []
+    configure((*TEST_BANDS, "low"))  # task 38: the test phase reads the low band too
+    results = await search(client, headers, q="işe iade kıdem")
+    assert [(r["review_status"], r["band"]) for r in results] == [("analyzed", "low")]
 
 
 async def test_unreviewed_articles_are_searched_by_band_and_never_when_rejected(
@@ -210,6 +213,13 @@ async def test_unreviewed_articles_are_searched_by_band_and_never_when_rejected(
         "4857 m.18": ("approved", None),
         "4857 Geçici 1": ("analyzed", "high"),
     }
+    # task 38: with `low` named, "Ek 2" is returned; the rejected m.5 still is not
+    configure((*TEST_BANDS, "low"))
+    with_low = await articles()
+    low_refs = [ref for ref, (_, band) in with_low.items() if band == "low"]
+    assert [r.rsplit(" ", 2)[-2:] for r in low_refs] == [["Ek", "2"]]
+    assert "4857 m.5" not in with_low
+    configure(TEST_BANDS)
     configure(OFF)
     assert await articles() == {"4857 m.18": ("approved", None)}
 
