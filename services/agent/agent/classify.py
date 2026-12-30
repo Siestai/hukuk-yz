@@ -9,7 +9,11 @@
    a date counts as no trace when it is the scope of the rule, the day a general subject began
    ("3.4.2006'da işe başlayan kişi", task 154d), so earlier turns cannot make such a question
    a case; only a date that opens the sentence, is older than two years, in a question with no
-   person of one's own and no time limit (154d review).
+   person of one's own and no time limit (154d review). The default is a rule question (task 40):
+   a person's definition (age, schooling, status, "işe başlayan kişi") and the date that scopes
+   the rule are no case, so the model's `somut` does not turn a question with a rule signal and
+   no trace of a case; and a question the thread's relation calls `yeni` is `bilgi` by that rule
+   even after an `olay` turn (the earlier case is no trace of a new question).
    A message that continues the former question, asks nothing of its own and carries no trace but
    a date or a number with its unit keeps that question's type (`code_thread`).
 2. The intake model's analysis decides everything else: its scope (`genel` is `bilgi`, `somut`
@@ -413,7 +417,10 @@ def classify(
         return Classified(earlier_type, domain, "code_thread")
     # A former `olay` turn is a trace: its case may rest on options alone ("4/a'lıyım, kadınım"),
     # which are no personal fact, so a follow-up ("Kaç gün prim gerekir?") is left to the model.
-    if signal.question_type == "bilgi" and earlier_type != "olay":
+    # Not for a question that is new (task 40): it has its own subject, so the earlier case
+    # tells nothing of it, and a rule question with no trace of a case is `bilgi` whatever the
+    # model's scope says.
+    if signal.question_type == "bilgi" and (earlier_type != "olay" or relation == "yeni"):
         return Classified("bilgi", domain, "code_rule")
     return Classified(model_type, domain, "model")
 

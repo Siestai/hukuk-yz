@@ -380,19 +380,64 @@ def test_a_date_given_to_a_rule_question_does_not_make_its_follow_up_a_case() ->
     assert (after_case.question_type, after_case.decided_by) == ("olay", "code_case")
 
 
-def test_a_former_olay_turn_stays_a_trace_for_a_new_question() -> None:
-    """The safe side (26b): after a case turn, code does not call a new question `bilgi`; the
-    model's analysis does."""
+def test_a_former_olay_turn_stays_a_trace_unless_the_question_is_new() -> None:
+    """The safe side (26b): after a case turn, code does not call a follow-up `bilgi`; the
+    model's analysis does. Task 40 changed one case: a question the thread's relation calls
+    `yeni` has its own subject, so the earlier case is no trace of it and code says `bilgi`
+    (was: left to the model, which turned a rule question into a case)."""
     question = "İşyeri bildirgesi vermemenin cezası nedir"
 
-    assert _run(question, model="bilgi", earlier_type="olay", relation="yeni") == (
+    assert _run(question, model="bilgi", earlier_type="olay", relation="devam") == (
         "bilgi",
         "is_hukuku",
         "model",
     )
-    assert _run(question, model="olay", earlier_type="olay", relation="yeni").question_type == (
+    assert _run(question, model="olay", earlier_type="olay", relation="devam").question_type == (
         "olay"
     )
+    assert _run(question, model="olay", earlier_type="olay", relation="yeni") == (
+        "bilgi",
+        "is_hukuku",
+        "code_rule",
+    )
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        # Task 40, 30.12 (trace 2456c8de): the person's definition is no case.
+        "19 yaşında lise öğrencisi sağlık hizmetlerinden faydalanabilir mi ailesi üzerinde",
+        # Task 40, 05.12: the date that scopes the rule is no case.
+        "3.4.2006'da işe başlayan kişi emeklilik nedeniyle hangi şartlarda kıdem tazminatına "
+        "hak kazanır",
+    ],
+)
+@pytest.mark.parametrize("earlier_type", [None, "bilgi", "olay"])
+def test_a_rule_question_is_bilgi_whatever_the_model_scope_says(
+    question: str, earlier_type: QuestionType | None
+) -> None:
+    """Task 40: a person's definition or a scope date is no case; the model's `somut` does not
+    turn the question, also a new question after an `olay` turn."""
+    got = _run(question, model="olay", earlier_type=earlier_type, relation="yeni")
+    if earlier_type is None:
+        got = _run(question, model="olay")
+    assert (got.question_type, got.decided_by) == ("bilgi", "code_rule")
+
+
+def test_a_first_person_event_stays_olay_whatever_the_thread() -> None:
+    """Task 40 control: a told event is a case, also when the model says `bilgi`."""
+    question = (
+        "Elden ücret verdiğim tespit edildi, asgari ücret desteği açısından sıkıntı yaşar mıyım"
+    )
+    for earlier_type in (None, "bilgi", "olay"):
+        got = _run(question, model="bilgi", earlier_type=earlier_type, relation="yeni")
+        assert (got.question_type, got.decided_by) == ("olay", "code_case")
+
+
+def test_a_continuing_question_after_a_case_is_still_left_to_the_model() -> None:
+    """Task 40 does not touch a follow-up: after an `olay` turn, "devam" keeps the model's type."""
+    got = _run("Kaç gün gerekir?", model="olay", earlier_type="olay", relation="devam")
+    assert (got.question_type, got.decided_by) == ("olay", "model")
 
 
 @pytest.mark.parametrize("former", ["bilgi", "olay"])

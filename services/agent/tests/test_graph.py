@@ -3495,7 +3495,7 @@ async def test_a_new_question_after_a_case_asks_nothing_and_shows_no_earlier_fac
     assert (intake["relation"], intake["relation_by"], intake["decided_by"]) == (
         "yeni",
         "model",
-        "model",
+        "code_rule",  # task 40: a new rule question after a case turn is decided by code
     )
 
 
