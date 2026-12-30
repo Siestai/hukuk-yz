@@ -976,10 +976,11 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     if private_retries_zero:
         monkeypatch.setattr("agent.llm.RETRIES", 0)
     # One more call than the draft needs: the ask guard (task 26c) before the questions.
-    # The complete draft has six branches: its rewrite (index 4) is followed by the one correction
-    # the surplus costs (index 5) and the rewrite of that (index 6); the answer then passes with
+    # The complete draft has six branches: its rewrite (index 5) is followed by the one correction
+    # the surplus costs (index 6) and the rewrite of that (index 7); the answer then passes with
     # its first two branches.
-    expected_calls = 7 if complete else 4 if private_retries_zero else 6
+    # The recorded rows are unknown: the gap read (task 39) asks once, naming nothing.
+    expected_calls = 8 if complete else 5 if private_retries_zero else 7
     recording = recorded_holding()
     holding = recording["holding"]
     # The incomplete draft is deliberately definite despite unresolved facts.
@@ -1004,7 +1005,16 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
     # facts (task 29b-1), so `needed_facts` is added by hand to the recorded intake. That the new
     # rule asks no question for a recorded `asks: none` intake is proven in test_topics, not here.
     intake = {**recording["intake"], "needed_facts": INTAKE_SB001["needed_facts"]}
-    outputs = [intake, {"answers": []}, holding, bad_draft, bad_draft, bad_draft, bad_draft]
+    outputs = [
+        intake,
+        {"answers": []},
+        holding,
+        {"provisions": []},
+        bad_draft,
+        bad_draft,
+        bad_draft,
+        bad_draft,
+    ]
     requests: list[dict] = []  # type: ignore[type-arg]
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -1015,10 +1025,10 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
         assert index < expected_calls, "unexpected model retry"
         tool_name = body["tools"][0]["function"]["name"]
         output = outputs[index]
-        if complete and index in (4, 6):
+        if complete and index in (5, 7):
             assert "Yasak biçimler" in body["messages"][-1]["content"]
             output = {**output, "headline": "Belirsizlik bulunmaktadır."}
-        if index >= 3:
+        if index >= 4:
             schema = body["tools"][0]["function"]["parameters"]
             required = schema["$defs"]["CriticalMissingInfo"]["required"]
             # Only the first two critical facts must be a branch (task 29b-2).
@@ -1104,13 +1114,13 @@ async def test_recorded_unknown_holding_http_replay_reaches_only_the_expected_ga
         assert not any(isinstance(e, ErrorEvent) for e in events)
         assert answer.headline == "Doğrulanmış kaynakla cevap verilemedi."
         assert state["gate"]["fallback"] and state["gate"]["attempts"] == 1
-        # requests[1] is the ask guard (task 26c); [2] the holding map; [3] the draft.
-        schema = requests[3]["tools"][0]["function"]["parameters"]
+        # requests: [1] ask guard (task 26c), [2] holding map, [3] gap read, [4] draft.
+        schema = requests[4]["tools"][0]["function"]["parameters"]
         missing = schema["$defs"]["RequestMissingDraft"]["properties"]["fact_key"]
         assert any("bildirim_tarihi" in branch.get("enum", []) for branch in missing["anyOf"])
         assert len(state["rows"]) == 3
         assert all(r["result"] == "unknown" for r in state["rows"])
-        prompt = requests[3]["messages"][-1]["content"]
+        prompt = requests[4]["messages"][-1]["content"]
         for candidate in holding["rows"]:
             assert candidate["condition_quote"] in prompt
             formal = candidate["fact_value"].replace("bilinmiyor", "bilinmemektedir")
@@ -4209,3 +4219,133 @@ async def test_a_definite_answer_that_names_no_assumption_shows_those_it_rests_o
     answer = only(events, AnswerEvent).answer
     assert answer.status == "definite"
     assert [a.key for a in answer.assumptions] == ["odeme_sekli"]
+
+
+# Task 39: the gap read, one extra round for the provision a row was left unknown for.
+M3_10B = "lise ve dengi öğrenim yapanlardan yirmi yaşını doldurmamış olanlar"
+M3_HIT = hit(
+    "statute:5510:m3",
+    "5510 m.3",
+    "5510 sayılı Sosyal Sigortalar ve Genel Sağlık Sigortası Kanunu m.3",
+    f"(10) {M3_10B}",
+)
+
+
+def _gap_script(named: list[str], *, second: dict[str, Any] | None = None, **fields: Any) -> Script:
+    """The first map leaves a 4857 m.18 row unknown; the second (after the gap read) adds the
+    5510 m.3 row, or `second`."""
+    unknown = row("statute:4857:m18", M18_1, "unknown", sub="1")
+    return Script(
+        holding={"rows": [unknown]},
+        holding_retry=second or {"rows": [unknown, row("statute:5510:m3", M3_10B)]},
+        gap_read={"provisions": [{"ref": r, "reason": "Satırı belirler."} for r in named]},
+        **fields,
+    )
+
+
+async def _run_gap(script: Script, kb: FakeKb | None = None) -> tuple[list[Any], dict[str, Any]]:
+    graph = make_graph(script, kb or FakeKb([*labour_law_hits(), M3_HIT]))
+    thread = unique_thread()
+    await turn(graph, ask(thread))
+    events = await turn(graph, answer_all(thread))
+    state = (await graph.aget_state({"configurable": {"thread_id": thread}})).values
+    return events, state
+
+
+async def test_the_gap_read_reads_the_named_provision_and_the_map_runs_again() -> None:
+    script = _gap_script(["5510 m.3", "5510 m.3/10"])
+    events, state = await _run_gap(script)
+
+    assert [e.node for e in events if isinstance(e, StepEvent)] == [
+        "plan",
+        "retrieve",
+        "holding_map",
+        "gap_read",
+        "draft",
+    ]
+    assert state["gap_read"] == {
+        "reason": "unknown_rows",
+        "requested": ["5510 m.3"],
+        "read": ["5510 m.3"],
+    }
+    assert len(script.of("gap_read")) == 1 and len(script.of("holding")) == 2
+    # The model sees the unknown row and what was read; the second map sees the new source.
+    asked = script.of("gap_read")[0]
+    assert "Kıdem ve işçi sayısı şartı" in asked and '"4857 m.18"' in asked
+    assert M3_10B not in script.of("holding")[0] and M3_10B in script.of("holding")[1]
+    assert "5510 m.3" in [s["ref"] for s in state["read"]]
+    assert [p["ref"] for p in state["plan"]["model_named"]] == ["5510 m.3"]
+    assert [r["citation"]["ref"] for r in state["rows"]] == ["4857 m.18/1", "5510 m.3"]
+    assert "5510 m.3" not in state["unread"]
+
+
+async def test_the_gap_read_runs_once_though_the_second_map_still_has_an_unknown_row() -> None:
+    still = {"rows": [row("statute:4857:m18", M18_1, "unknown", sub="1")]}
+    script = _gap_script(["5510 m.3"], second=still)
+    _, state = await _run_gap(script)
+
+    assert len(script.of("gap_read")) == 1 and len(script.of("holding")) == 2
+    assert [r["result"] for r in state["rows"]] == ["unknown"]
+
+
+async def test_no_gap_read_without_an_unknown_row() -> None:
+    script = Script(gap_read={"provisions": [{"ref": "5510 m.3", "reason": "x"}]})
+    events, state = await _run_gap(script)
+
+    assert script.of("gap_read") == [] and len(script.of("holding")) == 1
+    assert "gap_read" not in [e.node for e in events if isinstance(e, StepEvent)]
+    assert state["gap_read"] is None
+
+
+async def test_a_provision_already_read_is_not_asked_for_again() -> None:
+    script = _gap_script(["4857 m.18", "4857 m.18/4"])
+    _, state = await _run_gap(script)
+
+    assert state["gap_read"] == {"reason": "unknown_rows", "requested": [], "read": []}
+    assert len(script.of("holding")) == 1
+
+
+async def test_a_provision_the_knowledge_base_does_not_return_is_no_citation_and_not_unread() -> (
+    None
+):
+    script = _gap_script(["5510 m.3"])
+    events, state = await _run_gap(script, FakeKb(labour_law_hits()))
+
+    assert state["gap_read"] == {"reason": "unknown_rows", "requested": ["5510 m.3"], "read": []}
+    assert len(script.of("holding")) == 1
+    assert "5510 m.3" not in [s["ref"] for s in state["read"]]
+    assert "5510 m.3" not in state["unread"]
+    assert all(m["ref"] != "5510 m.3" for m in state["missing"])
+    answer = only(events, AnswerEvent).answer
+    assert all(c.ref != "5510 m.3" for r in answer.holding_map.rows for c in [r.citation])
+
+
+async def test_a_low_band_provision_the_app_returns_is_read_and_traced_unreviewed() -> None:
+    """The band filter is the app's setting alone (task 38): what it returns is read."""
+    script = _gap_script(["5510 m.3"])
+    low = M3_HIT.model_copy(update={"band": "low"})
+    _, state = await _run_gap(script, FakeKb([*labour_law_hits(), low]))
+
+    assert state["gap_read"] == {
+        "reason": "unknown_rows",
+        "requested": ["5510 m.3"],
+        "read": ["5510 m.3"],
+    }
+    assert "5510 m.3" in [s["ref"] for s in state["read"]]
+    assert len(script.of("holding")) == 2
+
+
+async def test_the_gap_read_asks_for_three_provisions_at_most() -> None:
+    script = _gap_script(["5510 m.3", "5510 m.4", "5510 m.5", "5510 m.6"])
+    _, state = await _run_gap(script)
+
+    assert state["gap_read"]["requested"] == ["5510 m.3", "5510 m.4", "5510 m.5"]
+
+
+async def test_a_failed_gap_read_leaves_the_map_as_it_was() -> None:
+    script = _gap_script(["5510 m.3"], gap_read_error=RuntimeError("boom"))
+    events, state = await _run_gap(script)
+
+    assert state["gap_read"] == {"reason": "unknown_rows", "requested": [], "read": []}
+    assert len(script.of("holding")) == 1
+    assert only(events, AnswerEvent).answer.headline
