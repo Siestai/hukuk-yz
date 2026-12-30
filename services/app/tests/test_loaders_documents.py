@@ -182,7 +182,8 @@ async def test_chunks_carry_band_and_searchable_and_the_check_is_clean(
         "2026-01-15",
     )
     low = [r for r in rows if r.ref.startswith("yonetmelik-taranmis-yonetmelik ")]
-    assert low and all(r.band is None and not r.searchable for r in low)
+    # task 38: a `low` unit waits like any other; only the request's bands keep it unread
+    assert low and all(r.band is ConfidenceBand.low and r.searchable for r in low)
     assert report.total == 0
 
 

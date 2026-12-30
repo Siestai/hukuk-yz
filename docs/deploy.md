@@ -219,7 +219,10 @@ ayarı belirler:
 - `KB_TEST_SOURCE_BANDS=high,medium,low`: test döneminde (görev 38, `docs/decisions.md` 2026-12-30)
   `low` bantlı onaysız kaynak da okunur; cevapta aynı "onaysız (test)" işaretiyle gelir. Tanınmayan
   bir değer `app` açılışta hata verir. Reddedilmiş kaynak hiçbir ayarda dönmez. Ajan ayrıca bant
-  süzmez: app'in döndürdüğünü okur.
+  süzmez: app'in döndürdüğünü okur. **Görev 38 deploy sonrası:** `low` genelge bölümleri ve
+  doküman birimleri artık "bekleyen" sayılır, ama 0023 backfill'i (değiştirilmez) `low` genelge
+  bölümünü dışarıda bırakmıştı; canlı DB'de `python -m app.loaders.chunks --check-searchable --fix`
+  bir kez koşulur (önce `--fix`siz çalıştırıp farkı görmek serbest; çıkış 0 olmalı).
 - Eski `KB_SEARCH_INCLUDE_UNREVIEWED` kalktı ve okunmaz. Ortamda tanımlıysa silin; onaysız kaynak
   isteniyorsa yerine `KB_TEST_SOURCE_BANDS=high,medium` yazın (eski anahtar `true` kalsa bile
   onaysız kaynak açılmaz).

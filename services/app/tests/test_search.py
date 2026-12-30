@@ -219,7 +219,6 @@ async def test_unreviewed_articles_are_searched_by_band_and_never_when_rejected(
     low_refs = [ref for ref, (_, band) in with_low.items() if band == "low"]
     assert [r.rsplit(" ", 2)[-2:] for r in low_refs] == [["Ek", "2"]]
     assert "4857 m.5" not in with_low
-    configure(TEST_BANDS)
     configure(OFF)
     assert await articles() == {"4857 m.18": ("approved", None)}
 
