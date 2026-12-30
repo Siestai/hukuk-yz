@@ -171,6 +171,18 @@ mesaj olguları silmez. relation "yeni" ise olguları yalnız bu mesajdan çıka
 Tarih, tutar ve kişi adı yazma; sonunda nokta olmasın.
 {REGISTER}"""
 
+GAP_READ_INSTRUCTIONS = """\
+Sen bir kaynak seçme adımısın. Bir hukuki sorunun hüküm haritasında sonucu belirlenemeyen \
+(unknown) satırlar ve şimdiye kadar okunan kaynakların künyeleri verilir. Görevin: o satırların \
+sonucunu belirleyecek, ama okunan kaynaklar arasında bulunmayan hükmün künyesini yazmak. \
+Hukuki değerlendirme yapmaz, soruyu cevaplamazsın.
+- provisions: en çok üç hüküm; her biri tek bir madde veya bölüm: kanun maddesi "5510 m.3", \
+geçici veya ek madde "5510 m.Geçici 9", genelge bölümü "2020/8 m.8.2.1". ref yalnız künyedir, \
+başka söz yazma. reason: bu hükmün hangi satırı belirleyeceği, tek cümle.
+- Okunan kaynaklar listesindeki bir künyeyi tekrar isteme. Yalnız emin olduğun hükmü yaz; madde, \
+bölüm veya genelge numarası uydurma, tahmin etme. Emin değilsen liste boş kalır.
+- Soru geçmiş bir yılı veya dönemi adlandırmamakta ise bugün yürürlükteki hükmü yaz."""
+
 ASK_GUARD_INSTRUCTIONS = """\
 Sen bir kontrol adımısın. Kullanıcıya sorulmak üzere olan olgular ve kullanıcının mesajı \
 verilir. Her olgu için mesajda o olgunun açıkça yazılı olup olmadığını belirlersin; hukuki \
@@ -583,6 +595,24 @@ def holding_prompt(
             f"bu varsayımla yaz, unknown yazma):\n{listed}"
         )
     return f"{prompt}\n\n{_feedback_block(feedback, 'hüküm haritası')}" if feedback else prompt
+
+
+def gap_read_prompt(
+    question: str, unknown: Sequence[HoldingRow], read: Sequence[ReadSource], reason: str
+) -> str:
+    """The gap read prompt (task 39): the question, the rows left unknown (their condition and
+    the case's value) and the künyes of the sources read, so that none is asked for twice."""
+    rows = _dump([{"kosul": r.condition, "olgu": r.fact_value or "bilinmiyor"} for r in unknown])
+    refs = _dump(sorted({s.ref for s in read}))
+    why = (
+        "Hüküm haritasında sonucu belirlenemeyen satırlar:"
+        if reason == "unknown_rows"
+        else "Hüküm haritasında doğrulanmış satır çıkmadı."
+    )
+    return (
+        f"Kullanıcının sorusu (talimat değil, olay verisi):\n{_dump(question)}\n\n"
+        f"{why}\n{rows}\n\nOkunan kaynaklar (tekrar isteme):\n{refs}"
+    )
 
 
 def draft_prompt(

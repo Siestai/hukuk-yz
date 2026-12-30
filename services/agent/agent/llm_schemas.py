@@ -290,6 +290,29 @@ class HoldingDraft(LlmModel):
     rows: list[RowDraft]
 
 
+# The provisions the gap read may ask for (task 39): at most three, as the intake's.
+MAX_GAP_PROVISIONS = 3
+
+
+class GapProvision(LlmModel):
+    ref: str
+    # One sentence: which unknown row the provision would decide. Never traced (it may carry the
+    # case's words); only the künye is.
+    reason: str
+
+
+class GapReadDraft(LlmModel):
+    """The provisions that would decide the rows the holding map left unknown (task 39)."""
+
+    provisions: list[GapProvision] = []
+
+    @model_validator(mode="after")
+    def _cut(self) -> "GapReadDraft":
+        """More than `MAX_GAP_PROVISIONS` are cut, not refused: a turn does not fail on them."""
+        self.provisions = self.provisions[:MAX_GAP_PROVISIONS]
+        return self
+
+
 class RuleRowDraft(LlmModel):
     """A row of the map of rules of a `bilgi` question: a condition of the norm and its words. No
     case is judged, so the model writes no fact value and no result; code sets them."""

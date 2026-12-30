@@ -4,7 +4,7 @@ correction of a thin holding map."""
 import logging
 from collections.abc import Sequence
 from datetime import date
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from agent_fakes import (
@@ -740,3 +740,45 @@ async def test_a_date_fact_is_a_branch_where_the_answer_is_a_list_of_steps() -> 
     assert "bildirim_tarihi" in limit.asked and limit.branch == []
     plain = await nodes.decide_intake(_Intake(intake([])), question, nodes.Thread(), TODAY)
     assert "bildirim_tarihi" in plain.asked
+
+
+def _gap_state(rows: list[dict[str, Any]], **state: Any) -> Any:
+    return {"rows": rows, "assumed_rows": [], "gap_read": None, **state}
+
+
+def test_the_gap_read_triggers_on_an_unknown_row_or_no_row() -> None:
+    from agent_fakes import M18_1, row
+
+    from agent.nodes import gap_trigger
+
+    def rows(*results: str) -> list[dict[str, Any]]:
+        out = []
+        for result in results:
+            made = row("statute:4857:m18", M18_1, result)
+            out.append(
+                {
+                    "condition": made["condition"],
+                    "condition_quote": M18_1,
+                    "citation": {
+                        "source_id": "statute:4857:m18",
+                        "category": "statute",
+                        "label": "4857 m.18",
+                        "ref": "4857 m.18",
+                        "review_status": "approved",
+                        "verification": "not_applicable",
+                        "quote": M18_1,
+                    },
+                    "result": result,
+                }
+            )
+        return out
+
+    assert gap_trigger(_gap_state(rows("met", "unknown"))) == "unknown_rows"
+    assert gap_trigger(_gap_state([])) == "no_rows"
+    assert gap_trigger(_gap_state(rows("met", "not_met"))) is None
+    # Once per question; a rule map (bilgi) is `unknown` by code and never triggers.
+    assert gap_trigger(_gap_state(rows("unknown"), gap_read={"read": []})) is None
+    assert gap_trigger(_gap_state(rows("unknown"), question_type="bilgi")) is None
+    # An unknown row that an assumed fact alone causes is no gap.
+    state = _gap_state(rows("unknown"), assumed_rows=[["statute:4857:m18", M18_1.casefold()]])
+    assert gap_trigger(state) is None

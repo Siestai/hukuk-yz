@@ -59,6 +59,8 @@ from agent.gate import (
 from agent.holding import (
     CHARS_PER_TOKEN,
     Verified,
+    _row_key,
+    _same_row,
     assumed_unknown_rows,
     grouping_feedback,
     holding_feedback,
@@ -84,13 +86,14 @@ from agent.llm import Llm, StopRun
 from agent.llm_schemas import (
     MAX_BRANCH_FACTS,
     AskGuardOutput,
+    GapReadDraft,
     HoldingDraft,
     IntakeOutput,
     RuleMapDraft,
     ThreadRelation,
     draft_output_type,
 )
-from agent.plan import NAMED_LAW_QUOTA, Plan, make_plan, statute_first
+from agent.plan import NAMED_LAW_QUOTA, Plan, _article, make_plan, statute_first
 from agent.sources import (
     MAX_NAMED_SOURCE_CHARS,
     MAX_SOURCE_CHARS,
@@ -198,6 +201,16 @@ WHOLE_ACT_SECTIONS = 6
 PARENT_READS = WHOLE_ACT_SECTIONS
 # The ask guard's model call (task 26c) waits this long; then the questions are asked as they were.
 ASK_GUARD_SECONDS = 20.0
+# Task 39: the gap read, the one extra round after the holding map, asks for at most this many
+# provisions and waits this long for the model; then the turn goes on as it was.
+GAP_READ_QUOTA = 3
+GAP_READ_SECONDS = 30.0
+# Why the gap read has its own quota of three outside `TOTAL_READ_CAP`: that cap shapes the
+# free search, whose sources compete for the holding input; the gap sources are named by a model
+# that has seen what the first round could not decide, so they are read like the provisions of
+# the intake (the named limit, shown to the holding map as required sources, first). Three
+# keeps the whole read at `TOTAL_READ_CAP + GAP_READ_QUOTA` at most, and the holding input's
+# own character budget (`holding_input`) still binds what the model is shown.
 
 STEP_LABELS = {
     # Neutral: the step is shown before the question's type is known (task 26b).
@@ -206,6 +219,7 @@ STEP_LABELS = {
     "plan": "Okunacak kaynaklar belirleniyor",
     "retrieve": "Kaynaklar okunuyor",
     "holding_map": "Hüküm haritası çıkarılıyor",
+    "gap_read": "Eksik hüküm okunuyor",
     "draft": "Cevap hazırlanıyor ve atıflar doğrulanıyor",
 }
 
@@ -258,6 +272,9 @@ class State(TypedDict, total=False):
     # The determining provisions the intake named (task 154b), as parsed künyes
     # (`kunye.provision_ref`; `{"ref", "category"}`): never the model's own words.
     provisions: list[dict[str, Any]]
+    # The gap read of this question (task 39): None until the node ran, then
+    # `{"reason", "requested", "read"}` (künyes). Set once per question: no loop.
+    gap_read: dict[str, Any] | None
     gate: dict[str, Any]
     # The dropped rows as the model wrote them; only with `Deps.keep_dropped_text`.
     dropped_text: list[dict[str, str]]
@@ -476,6 +493,59 @@ async def _read_ref(
         None,
     )
     return ([source], []) if source is not None else ([], [_missing(ref.ref, "not_found")])
+
+
+async def _read_named(
+    kb: KbClient,
+    ref: SourceRef,
+    as_of: date,
+    queries: Sequence[str],
+    tried: set[str],
+    reads: UnitReads | None = None,
+) -> tuple[SourceRef | None, list[ReadSource]]:
+    """Reads a provision the model named (task 154b, task 39): resolved and read. Which bands
+    come back is the app's setting (`KB_TEST_SOURCE_BANDS`, decision K1); the agent filters none.
+    Returns the resolved künye and what was read, or `(None, [])` when the knowledge base returns
+    it in no band it is allowed to: that is only counted, never cited, never reported unread."""
+    target = await _resolve(kb, ref, as_of, reads)
+    sources: list[ReadSource] = []
+    if not unresolved(target):
+        sources, _ = await _read_ref(kb, target, as_of, queries, tried, reads)
+    if not any(covers(s.ref, target.ref) for s in sources):
+        return None, []
+    return target, sources
+
+
+def gap_trigger(state: State) -> str | None:
+    """Why the gap read runs after the holding map (task 39), or None: a row is `unknown` (one
+    that stays so for an assumed fact alone does not count) or no row was verified, and the gap
+    read of this question has not run. A `bilgi` question judges no case: its map is of rules,
+    every row `unknown` by code, and it never triggers."""
+    if state.get("gap_read") is not None or state.get("question_type", "olay") == "bilgi":
+        return None
+    rows = [HoldingRow.model_validate(r) for r in state.get("rows", [])]
+    if not rows:
+        return "no_rows"
+    return "unknown_rows" if _unknown_rows(state, rows) else None
+
+
+def _unknown_rows(state: State, rows: Sequence[HoldingRow]) -> list[HoldingRow]:
+    assumed = [(r[0], r[1]) for r in state.get("assumed_rows", [])]
+    return [
+        r
+        for r in rows
+        if r.result == "unknown" and not any(_same_row(_row_key(r), k) for k in assumed)
+    ]
+
+
+def after_holding_map(state: State) -> str:
+    return "gap_read" if gap_trigger(state) is not None else "draft"
+
+
+def after_gap_read(state: State) -> str:
+    """The holding map runs once more only when the gap read brought a source in."""
+    gap = state.get("gap_read") or {}
+    return "holding_map" if gap.get("read") else "draft"
 
 
 def cap_sources(
@@ -914,6 +984,7 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                 "answer": None,
                 "source_gap": None,
                 "gate": {},
+                "gap_read": None,
                 "followed_up": False,
                 "question_type": kind.question_type,
                 "domain": kind.domain,
@@ -1067,13 +1138,10 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
             by_model = {"resolved": 0, "unresolved": 0}
             model_read: list[SourceRef] = []
             for ref in made.model_named:
-                target = await _resolve(deps.kb, ref, made.as_of, reads)
-                sources = []
-                if not unresolved(target):
-                    sources, _ = await _read_ref(
-                        deps.kb, target, made.as_of, section_queries, tried_parents, reads
-                    )
-                if not any(covers(s.ref, target.ref) for s in sources):
+                target, sources = await _read_named(
+                    deps.kb, ref, made.as_of, section_queries, tried_parents, reads
+                )
+                if target is None:
                     by_model["unresolved"] += 1
                     continue
                 by_model["resolved"] += 1
@@ -1189,8 +1257,13 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         # The facts the answer takes at their ordinary value count as given for the rows (29b-2).
         assumptions = [] if rule_map else [Assumption(**a) for a in state.get("assumptions", [])]
         assumed = {a.key for a in assumptions}
-        async with trace().node("holding_map", {"sources": len(read)}) as rec:
-            _step("holding_map")
+        async with trace().node(
+            "holding_map",
+            {"sources": len(read), "after_gap_read": state.get("gap_read") is not None},
+        ) as rec:
+            # The second run, after the gap read, is the same step: shown once.
+            if state.get("gap_read") is None:
+                _step("holding_map")
             verified = Verified([], {}, 0, [])
             drafts: list[HoldingDraft] = []
             feedback: list[str] = []
@@ -1322,6 +1395,96 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
                     for d in verified.dropped_rows
                 ]
             return update
+
+    async def gap_read(state: State) -> dict[str, Any]:
+        """Task 39: the one extra round. A row the holding map left unknown (or no row at all)
+        may be unknown because the provision that decides it was never named. A small model
+        names at most `GAP_READ_QUOTA` künyes from the question, the unknown rows and what was
+        read; code reads those the knowledge base has (as the intake's provisions are read)
+        and the holding map runs once more over the whole. The model's names never make a
+        claim citable: only a source read and a verified quote do (md. 25)."""
+        made = Plan.model_validate(state["plan"])
+        read = [ReadSource.model_validate(s) for s in state["read"]]
+        rows = [HoldingRow.model_validate(r) for r in state.get("rows", [])]
+        reason = gap_trigger(state) or "unknown_rows"
+        unknown = _unknown_rows(state, rows)
+        async with trace().node(
+            "gap_read", {"reason": reason, "unknown_rows": len(unknown), "sources": len(read)}
+        ) as rec:
+            _step("gap_read")
+            requested: list[str] = []
+            read_refs: list[str] = []
+            out: dict[str, Any] = {"reason": reason, "requested": requested, "read": read_refs}
+            rec.output = {
+                "reason": reason,
+                "requested": requested,
+                "read": read_refs,
+                "not_read": 0,
+                "dropped": 0,
+                "already_read": 0,
+            }
+            try:
+                asked = await asyncio.wait_for(
+                    deps.llm.run(
+                        "fast",
+                        GapReadDraft,
+                        prompts.GAP_READ_INSTRUCTIONS,
+                        prompts.gap_read_prompt(_answered(state), unknown, read, reason),
+                    ),
+                    GAP_READ_SECONDS,
+                )
+            except StopRun:
+                raise
+            except Exception as exc:
+                # Fails open, as the ask guard: the turn goes on with the map it has.
+                logger.warning("gap read failed: %s", type(exc).__name__)
+                rec.output["error"] = type(exc).__name__
+                return {"gap_read": out}
+            parsed = [(p, provision_ref(p.ref)) for p in asked.provisions]
+            rec.output["dropped"] = sum(ref is None for _, ref in parsed)
+            # A künye already read, or one the plan required that was not readable, is not asked
+            # again; each künye once (a statute as its article, as `_model_named`).
+            have = {_article(r) for r in [*made.must_read, *made.model_named]}
+            tried = set(state.get("unread", []))
+            new: list[SourceRef] = []
+            for _, ref in parsed:
+                if ref is None:
+                    continue
+                key = _article(ref)
+                if key in have or ref.ref in tried or any(covers(s.ref, key[0]) for s in read):
+                    rec.output["already_read"] += 1
+                    continue
+                have.add(key)
+                new.append(SourceRef(ref=key[0], category=ref.category))
+            section_queries = [q for q in made.queries if q not in made.model_queries]
+            reads: UnitReads = {}
+            tried_parents: set[str] = set()
+            gained: list[SourceRef] = []
+            added: list[ReadSource] = []
+            for ref in new[:GAP_READ_QUOTA]:
+                requested.append(ref.ref)
+                target, sources = await _read_named(
+                    deps.kb, ref, made.as_of, section_queries, tried_parents, reads
+                )
+                if target is None:
+                    # Counted only: no citation, and not in the "okunamadı" list (as task 154b).
+                    rec.output["not_read"] += 1
+                    continue
+                read_refs.append(target.ref)
+                gained.append(target)
+                added = merge(
+                    added,
+                    [shown(s, MAX_NAMED_SOURCE_CHARS) for s in sources],
+                )
+            if not added:
+                return {"gap_read": out}
+            read = merge(read, added)
+            made = made.model_copy(update={"model_named": [*made.model_named, *gained]})
+            return {
+                "gap_read": out,
+                "read": _dumps(list(read)),
+                "plan": made.model_dump(mode="json"),
+            }
 
     async def draft(state: State) -> dict[str, Any]:
         topic = get_topic(state["topic"])
@@ -1543,5 +1706,6 @@ def make_nodes(deps: Deps) -> dict[str, Node]:
         "plan": plan,
         "retrieve": retrieve,
         "holding_map": holding_map,
+        "gap_read": gap_read,
         "draft": draft,
     }
