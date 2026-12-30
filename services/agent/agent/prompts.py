@@ -93,7 +93,13 @@ için sonucu ister: hak kazanır mı, açabilir mi, ne yapabilir, neler yapabili
 olur, ne kadar, nasıl hesaplanır, değişir mi, uygulanır mı, ne yapmalıyım. Özne "ben" de olsa, \
 "bir işçi" ya da üçüncü kişi de olsa fark etmez: olgu veren ve \
 sonucunu soran soru somuttur ("5 ay kıdemli bir işçi dava açabilir mi" somuttur; "bir işçi dava \
-açabilir mi" olgu vermediği için geneldir). Emin değilsen "somut" yaz.
+açabilir mi" olgu vermediği için geneldir). Kişi tanımı olgu değildir: yaş, öğrenim, statü, \
+"işe başlayan kişi", "4/c'li biri" ve kuralın kapsamını belirleyen tarih (işe giriş, ilk \
+sigortalılık) tek başına soruyu somut yapmaz ("65 yaşını doldurmuş biri yaşlılık aylığı alabilir \
+mi" geneldir). Belirli bir kişinin gerçekleşmiş olayı soruda \
+yazılı değilse "genel" yaz; "somut" yalnız birinci şahıs ya da belirli kişinin gerçekleşmiş \
+olayı (fesih edildi, tespit edildi, ceza geldi, kaza oldu), önceki olay turunun devamı ya da \
+kullanıcının kendi durumunu sorması için. Emin değilsen "somut" yaz.
 - relation: yalnız istemde önceki soru veya önceki mesajlardan bilinenler verilmişse yazılır; \
 yoksa boş kalır. "devam": mesaj önceki soruyu sürdürmekte, düzeltmekte, ona olgu veya tarih \
 eklemekte ya da onu yeniden sordurmakta ise. "yeni": mesaj kendi hukuki sorusunu sormakta ise; \
@@ -362,7 +368,11 @@ GENERAL_DRAFT = (
     "içinde ayrı noktalar olarak yaz, her birini okunan alıntıyla destekle; ana cevapta "
     "yazdığını tekrar etme. Sonucu kişinin durumuna göre değişen haller missing_info içinde "
     'koşul -> sonuç olarak yazılır ("duruma göre değişenler"; olgusu şablonda varsa fact_key, '
-    "yoksa null) ve EN ÇOK 2 tanedir; yalnız sorulan yönle ilgili olanı yaz, her birini okunan "
+    "yoksa null) ve EN ÇOK 2 tanedir; şartlar dal dal yazılır, eksik olgu sorulmaz, soruda "
+    "verilen kişi tanımı ve kapsam tarihi varsayım olarak "
+    'kullanılır ("X durumundaysa ..., Y durumundaysa ..."; hak kazanma sorusunda şartların '
+    "sağlandığı varsayılır, ücret, askerlik ve hizmet süresi gibi sorulmamış olgular gereksizdir); "
+    "yalnız sorulan yönle ilgili olanı yaz, her birini okunan "
     "alıntıyla destekle. Olgu varsayma, hesap yapma; assumptions boş kalır."
 )
 
